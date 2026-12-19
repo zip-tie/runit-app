@@ -25,7 +25,9 @@ export const gattProblems = (services: readonly GattService[]): string[] => {
   const hex = (n: number) => `0x${n.toString(16)}`
   return ways.flatMap((w, i) => {
     const label = `Bluetooth way ${w.name || hex(w.chr)}`
-    if (w.provider < FIRST_WAY_PROVIDER) return [`${label}: provider ${w.provider} is one of the board's own (below ${hex(FIRST_WAY_PROVIDER)}): give it a higher one.`]
+    if (!Number.isInteger(w.provider) || w.provider < FIRST_WAY_PROVIDER || w.provider > MAX_WAY_PROVIDER) {
+      return [`${label}: provider ${w.provider} must be an integer between ${FIRST_WAY_PROVIDER} and ${MAX_WAY_PROVIDER}.`]
+    }
     if (ways.findIndex((o) => o.provider === w.provider) !== i) return [`${label}: provider ${w.provider} is the provider of another way.`]
     return []
   })

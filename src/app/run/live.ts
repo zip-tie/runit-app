@@ -77,7 +77,9 @@ const merged = (old: LiveValue | undefined, update: TelemetryValue): LiveValue =
   }
   const before = Array.isArray(old) ? [...old] : [old as number | boolean]
   const part = Array.isArray(piece) ? piece : [piece as number | boolean]
-  before.splice(update.start, part.length, ...part)
+  const pad = typeof part[0] === 'boolean' ? false : 0
+  while (before.length < update.start) before.push(pad)
+  for (let i = 0; i < part.length; i++) before[update.start + i] = part[i]!
   return before as LiveValue
 }
 
@@ -236,13 +238,16 @@ export class LiveValues {
   /** Milliseconds until the next pulse or change stops showing; undefined when none is showing. */
   nextExpiry(now: number): number | undefined {
     let soonest: number | undefined
-    for (const cell of this.cells.values()) {
-      for (const at of [cell.changedAt, cell.value === true ? undefined : cell.trueAt]) {
-        if (at === undefined) continue
-        const left = at + this.holdMs - now
-        if (left > 0 && (soonest === undefined || left < soonest)) soonest = left
-      }
+    const consider = (at: number | undefined) => {
+      if (at === undefined) return
+      const left = at + this.holdMs - now
+      if (left > 0 && (soonest === undefined || left < soonest)) soonest = left
     }
+    for (const cell of this.cells.values()) {
+      consider(cell.changedAt)
+      if (cell.value !== true) consider(cell.trueAt)
+    }
+    for (const raw of this.byId.values()) consider(raw.changedAt)
     return soonest
   }
 

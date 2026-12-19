@@ -131,20 +131,31 @@ export const initRuntimeBundle = async (): Promise<boolean> => {
 
 const streamTransform = async (bytes: Uint8Array, transform: CompressionStream | DecompressionStream): Promise<Uint8Array> => {
   const writer = transform.writable.getWriter()
-  await writer.write(bytes as unknown as BufferSource)
-  await writer.close()
-  const chunks: Uint8Array[] = []
-  const reader = transform.readable.getReader()
-  let total = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    chunks.push(value)
-    total += value.byteLength
-  }
-  const out = new Uint8Array(total)
-  let off = 0
-  for (const c of chunks) { out.set(c, off); off += c.byteLength }
+  const writeAll = (async () => {
+    try {
+      await writer.write(bytes as unknown as BufferSource)
+      await writer.close()
+    } catch (err) {
+      await writer.abort(err).catch(() => undefined)
+      throw err
+    }
+  })()
+  const readAll = (async () => {
+    const chunks: Uint8Array[] = []
+    const reader = transform.readable.getReader()
+    let total = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      chunks.push(value)
+      total += value.byteLength
+    }
+    const out = new Uint8Array(total)
+    let off = 0
+    for (const c of chunks) { out.set(c, off); off += c.byteLength }
+    return out
+  })()
+  const [, out] = await Promise.all([writeAll, readAll])
   return out
 }
 

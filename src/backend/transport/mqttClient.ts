@@ -53,7 +53,9 @@ export class MqttClient {
   private readonly decoder = new MqttPacketDecoder()
   private readonly statusHandlers = new Set<(status: MqttBrokerStatus) => void>()
   private readonly topicHandlers = new Map<string, Set<MqttMessageHandler>>()
+  private readonly pendingSubscribes = new Map<string, Promise<void>>()
   private nextPacketId = 1
+  private connectGen = 0
   private connackWaiter: { resolve: () => void; reject: (err: Error) => void; timer: ReturnType<typeof setTimeout> } | undefined
   private readonly pendingAcks = new Map<number, { resolve: () => void; reject: (err: Error) => void; timer: ReturnType<typeof setTimeout> }>()
 
@@ -72,6 +74,7 @@ export class MqttClient {
 
   async connect(openStream: () => Promise<MqttByteStream>, options: MqttConnectOptions = {}): Promise<void> {
     if (this._status.state !== 'disconnected') await this.disconnect()
+    const gen = ++this.connectGen
     const keepAliveSec = options.keepAliveSec ?? 30
     const timeoutMs = options.timeoutMs ?? 8000
     const clientId = options.clientId?.trim() || randomClientId()
@@ -83,9 +86,14 @@ export class MqttClient {
     try {
       stream = await openStream()
     } catch (error) {
+      if (gen !== this.connectGen) throw new Error('MQTT client disconnected')
       const msg = error instanceof Error ? error.message : String(error)
       this.setStatus({ state: 'disconnected', ...(label ? { label } : {}), error: msg })
       throw error
+    }
+    if (gen !== this.connectGen) {
+      stream.close()
+      throw new Error('MQTT client disconnected')
     }
 
     this.stream = stream
@@ -125,6 +133,7 @@ export class MqttClient {
   }
 
   async disconnect(): Promise<void> {
+    this.connectGen++
     if (this.stream && this._status.state === 'connected') {
       await this.stream.write(encodeDisconnect()).catch(() => undefined)
     }
@@ -152,10 +161,18 @@ export class MqttClient {
       this.topicHandlers.set(topic, set)
     }
     set.add(handler)
+    let inFlight = this.pendingSubscribes.get(topic)
     if (first) {
       const id = this.allocPacketId()
+      const sub = this.sendWithAck(id, encodeSubscribe(id, topic), timeoutMs, `SUBACK for ${topic}`).finally(() => {
+        if (this.pendingSubscribes.get(topic) === sub) this.pendingSubscribes.delete(topic)
+      })
+      this.pendingSubscribes.set(topic, sub)
+      inFlight = sub
+    }
+    if (inFlight) {
       try {
-        await this.sendWithAck(id, encodeSubscribe(id, topic), timeoutMs, `SUBACK for ${topic}`)
+        await inFlight
       } catch (error) {
         set.delete(handler)
         if (set.size === 0) this.topicHandlers.delete(topic)
@@ -259,6 +276,7 @@ export class MqttClient {
   }
 
   private teardownStream(intentional: boolean): void {
+    this.connectGen++
     if (this.pingTimer !== undefined) {
       clearInterval(this.pingTimer)
       this.pingTimer = undefined
@@ -282,6 +300,7 @@ export class MqttClient {
       ack.reject(err)
     }
     this.pendingAcks.clear()
+    this.pendingSubscribes.clear()
     this.decoder.reset()
   }
 

@@ -340,7 +340,8 @@ export class ErrorInterpreter {
       const value = values[field.name]
       if (value === undefined) return []
       const ref = refs.get(field.name)
-      const of = field.id_kind && this.kinds.get(field.id_kind)?.set_of
+      const fk = kindOf(field)
+      const of = fk && this.kinds.get(fk)?.set_of
       const text = of ? bits(value).map((id) => this.label(withBoard(of, id))).join(', ') : this.text(field, value, ref)
       return [{ name: field.name, value, text, ...(ref ? { ref } : {}) }]
     })
@@ -370,7 +371,10 @@ export class ErrorInterpreter {
       const member = this.enums[field.enum_ref]?.members.find((m) => m.value === value)
       if (member) return member.alias ?? member.name
     }
-    if (field.format === 'hex') return `0x${value.toString(16).toUpperCase().padStart(field.size * 2, '0')}`
+    if (field.format === 'hex') {
+      const hexVal = BigInt.asUintN(field.size * 8, BigInt(Math.trunc(value)))
+      return `0x${hexVal.toString(16).toUpperCase().padStart(field.size * 2, '0')}`
+    }
     const shown = field.type === 'f32' ? Number(value.toPrecision(7)) : value  // a float32 has about 7 digits
     return field.unit ? `${shown} ${field.unit}` : String(shown)
   }
@@ -378,7 +382,7 @@ export class ErrorInterpreter {
 
 /** The bits set in a bit set field, lowest first. */
 const bits = (value: FieldValue | undefined): number[] => {
-  if (typeof value === 'string' || value === undefined) return []
+  if (typeof value === 'string' || value === undefined || (typeof value === 'number' && !Number.isInteger(value))) return []
   const mask = BigInt(value)
   const out: number[] = []
   for (let i = 0; i < 64; i++) if ((mask >> BigInt(i)) & 1n) out.push(i)

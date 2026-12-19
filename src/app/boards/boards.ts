@@ -150,8 +150,9 @@ export const linkedBoardId = (project: ProjectFile, key: string, found: { readon
 export const addBoard = (project: ProjectFile, ownId = project.boardId): { readonly project: ProjectFile; readonly id: number } => {
   const boards = project.boards ?? []
   const id = freeId(project, ownId)
+  const taken = otherNames(project, id)
   let n = boards.length + 1
-  while (boards.some((b) => b.name === `Board ${n}`)) n++
+  while (taken.some(sameName(`Board ${n}`))) n++
   return { project: { ...project, boards: [...boards, { id, name: `Board ${n}` }] }, id }
 }
 
@@ -403,10 +404,16 @@ export const remoteDeviceLabel = (deviceName: string, boardName: string): string
 export const forgetBoard = (project: ProjectFile, boardId: number): ProjectFile => {
   const dropped = new Set(devicesOn(project, boardId).map((d) => d.id))
   const remainingBoards = (project.boards ?? []).filter((b) => b.id !== boardId)
-  const { boards: _old, ...rest } = project
+  const links = project.links?.map((l): BoardLink => {
+    if (l.board !== boardId) return l
+    const { board: _removed, ...rest } = l
+    return rest
+  })
+  const { boards: _old, links: _oldLinks, ...rest } = project
   return {
     ...rest,
     ...(remainingBoards.length > 0 ? { boards: remainingBoards } : {}),
+    ...(links !== undefined ? { links } : {}),
     devices: project.devices.filter((d) => d.board !== boardId),
     pinAliases: dropped.size > 0 ? project.pinAliases.filter((a) => !dropped.has(a.device)) : project.pinAliases,
   }

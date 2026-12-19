@@ -130,8 +130,9 @@ export const LED_BRIGHT = { min: 0, max: 255, dimmest: getFirmware().lvgl.led_br
 
 /** A colour `#rrggbb` darkened to `bright` of 255, as LVGL mixes a LED's colour with black: `#rrggbb` again. */
 export const darken = (color: string, bright: number): string => {
+  const clamped = Math.max(0, Math.min(255, bright))
   const n = parseInt(color.slice(1), 16)
-  const c = (shift: number) => Math.round((((n >> shift) & 0xff) * bright) / 255).toString(16).padStart(2, '0')
+  const c = (shift: number) => Math.round((((n >> shift) & 0xff) * clamped) / 255).toString(16).padStart(2, '0')
   return `#${c(16)}${c(8)}${c(0)}`
 }
 /** A chart's points until they are set (`LV_CHART_POINT_CNT_DEF`, from `firmware.json`), the most a `u16` takes. */
@@ -185,7 +186,12 @@ export const childrenOf = (s: ProjectScreens, id: number): ScreenObject[] => s.o
 /** An object's level in its screen: a screen 0, a widget its parent's + 1. */
 export const levelOf = (s: ProjectScreens, id: number): number => {
   let level = 0
-  for (let o = objectOf(s, id); o && o.kind !== 'screen'; o = objectOf(s, o.parent)) level++
+  const seen = new Set<number>()
+  for (let o = objectOf(s, id); o && o.kind !== 'screen'; o = objectOf(s, o.parent)) {
+    if (seen.has(o.id)) break
+    seen.add(o.id)
+    level++
+  }
   return level
 }
 
@@ -197,12 +203,20 @@ export const canHold = (s: ProjectScreens, id: number): boolean => {
 
 /** The screen an object is on (itself for a screen). */
 export const screenOf = (s: ProjectScreens, id: number | undefined): ScreenObject | undefined => {
-  for (let o = objectOf(s, id); o; o = objectOf(s, o.parent)) if (o.kind === 'screen') return o
+  const seen = new Set<number>()
+  for (let o = objectOf(s, id); o; o = objectOf(s, o.parent)) {
+    if (seen.has(o.id)) return undefined
+    seen.add(o.id)
+    if (o.kind === 'screen') return o
+  }
   return undefined
 }
 
 /** The screen shown at start: the chosen one, else the first. */
-export const startScreen = (s: ProjectScreens): ScreenObject | undefined => objectOf(s, s.start) ?? screensOf(s)[0]
+export const startScreen = (s: ProjectScreens): ScreenObject | undefined => {
+  const chosen = objectOf(s, s.start)
+  return chosen?.kind === 'screen' ? chosen : screensOf(s)[0]
+}
 
 /** The lowest free ID of the table; undefined when it is full. */
 export const freeId = (s: ProjectScreens): number | undefined => {
@@ -289,7 +303,12 @@ export const addWidget = (s: ProjectScreens, kind: WidgetKind, parent: number, x
 
 /** Whether `id` is inside `ancestor` (at any depth). */
 const descends = (s: ProjectScreens, id: number, ancestor: number): boolean => {
-  for (let o = objectOf(s, objectOf(s, id)?.parent); o; o = objectOf(s, o.parent)) if (o.id === ancestor) return true
+  const seen = new Set<number>()
+  for (let o = objectOf(s, objectOf(s, id)?.parent); o; o = objectOf(s, o.parent)) {
+    if (seen.has(o.id)) return false
+    seen.add(o.id)
+    if (o.id === ancestor) return true
+  }
   return false
 }
 
@@ -548,7 +567,11 @@ export const inheritedText = (s: ProjectScreens, id: number, look: ReturnType<ty
   const o = objectOf(s, id)
   let color: string | undefined = o?.kind === 'container' || o?.kind === 'screen' ? look.container.color : undefined
   let font: number | undefined
+  const seen = new Set<number>()
+  if (o) seen.add(o.id)
   for (let p = objectOf(s, o?.parent); p && (color === undefined || font === undefined); p = objectOf(s, p.parent)) {
+    if (seen.has(p.id)) break
+    seen.add(p.id)
     if (color === undefined) color = p.textColor ?? (p.kind === 'container' ? look.container.color : undefined)
     font ??= p.font
   }
@@ -580,7 +603,8 @@ export const readScreens = (data: unknown): ProjectScreens | undefined => {
   for (const o of raw.objects) {
     if (typeof o !== 'object' || o === null) continue
     const r = o as Record<string, unknown>
-    if (!Number.isInteger(r.id) || typeof r.name !== 'string' || !['screen', ...WIDGET_KINDS].includes(r.kind as string)) continue
+    if (!Number.isInteger(r.id) || (r.id as number) < 1 || typeof r.name !== 'string' || !['screen', ...WIDGET_KINDS].includes(r.kind as string)) continue
+    if (objects.some((e) => e.id === r.id)) continue
     const kind = r.kind as ScreenKind
     if (kind !== 'screen' && !objects.some((p) => p.id === r.parent && (p.kind === 'screen' || p.kind === 'container'))) continue
     const look = Object.fromEntries(lookOf(kind).map((p) => [p, p === 'font' ? (screenFonts().some((f) => f.px === r.font) ? r.font : undefined) : isColor(r[p]) ? r[p] : undefined]))

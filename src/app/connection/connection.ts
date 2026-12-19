@@ -68,6 +68,7 @@ export class BoardConnection {
   /** The user wants the board connected: the search goes on until it is found or this is cleared. */
   private wanted = false
   private seeking = false
+  private closed = false
   private wake: (() => void) | undefined
   private readonly offStatus: () => void
 
@@ -97,7 +98,7 @@ export class BoardConnection {
 
   /** The remembered board, found and opened; with none remembered, the board the user picks. */
   async connect(): Promise<void> {
-    if (this.seeking || this.state.choosing || this.link.state !== 'idle') return
+    if (this.closed || this.seeking || this.state.choosing || this.link.state !== 'idle') return
     const board = this.state.board
     if (board) return this.seek(board, true)
     return this.choose()
@@ -105,7 +106,7 @@ export class BoardConnection {
 
   /** Connect automatically: the remembered board, when there is one and nothing is under way. */
   auto(): void {
-    if (this.state.board && !this.seeking && this.link.state === 'idle') void this.seek(this.state.board, false)
+    if (!this.closed && this.state.board && !this.seeking && !this.state.choosing && this.link.state === 'idle') void this.seek(this.state.board, false)
   }
 
   /** The board found again for a link that comes back (the platform's `find`): the remembered one. */
@@ -135,6 +136,7 @@ export class BoardConnection {
   }
 
   close(): void {
+    this.closed = true
     this.stop()
     this.offStatus()
   }
@@ -193,6 +195,7 @@ export class BoardConnection {
     this.set({ choosing: true, reason: undefined })
     try {
       const { ref, board } = await this.finder.choose()
+      if (this.closed) return
       this.remember(board)
       this.set({ choosing: false })
       this.wanted = true

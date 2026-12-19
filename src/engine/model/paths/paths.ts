@@ -126,10 +126,10 @@ const walk = (tree: readonly Variable[], start: readonly Variable[], steps: read
       if (step.kind === 'name') return fail('ERR_VM_OBJ_NOT_PTR', `${label} has no named children.`, i)
       if (step.kind === 'index') {
         const shortest = Math.min(...arrays.map((a) => a.count))
-        if (step.index < 0 || step.index >= shortest) return fail('ERR_VM_ACCESSOR_OOB', `Position ${step.index} is outside ${label} (${shortest} elements).`, i)
+        if (!Number.isInteger(step.index) || step.index < 0 || step.index >= shortest) return fail('ERR_VM_ACCESSOR_OOB', `Position ${step.index} is outside ${label} (${shortest} elements).`, i)
       }
-      const type = commonType(arrays)
-      return { ok: true, target: { variable: arrays[0]!, element: step.kind === 'index' ? step.index : null, type: type === null ? null : arrays[0]!.type, count: 1, dynamic } }
+      const elemType = arrays.every((a) => a.type === arrays[0]!.type) ? arrays[0]!.type : null
+      return { ok: true, target: { variable: arrays[0]!, element: step.kind === 'index' ? step.index : null, type: elemType, count: 1, dynamic } }
     }
 
     const next: Variable[] = []

@@ -22,7 +22,8 @@ Web and Electron desktop app for runIT (React, TypeScript, Vite). Follow root `A
 
 ## Verify before finishing
 
-- Run `npm run check:ui`, `npm run typecheck` and `npm run build` in `runit-app/`.
+- Run `npm test`, `npm run check:ui`, `npm run typecheck` and `npm run build` in `runit-app/`.
+- Write co-located `*.test.ts` / `*.test.tsx` unit tests with Vitest following FIRST rules: no real timers (`setTimeout`, `setInterval`) or wall-clock reads (`Date.now()`, `performance.now()`, `new Date()`); use `vi.useFakeTimers()` and deterministic clocks instead.
 - **Visual inspection via remote debugging (mandatory for `.tsx`/`.css` edits):**
   1. Try `npm run shot` in `runit-app/` (connects to CDP on port `9345`).
   2. If nothing listens on `9345`, start the desktop app in the background with `npm run app -- --remote-debugging-port=9345` (it starts/reuses Vite on `:2137` and strips `ELECTRON_RUN_AS_NODE`).

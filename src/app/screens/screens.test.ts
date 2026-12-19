@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest'
+import {
+  addScreen,
+  addWidget,
+  canHold,
+  darken,
+  EMPTY_SCREENS,
+  inheritedText,
+  levelOf,
+  lvglLook,
+  readScreens,
+  removeObject,
+  screenLimits,
+  screenOf,
+  startScreen,
+  type ProjectScreens,
+} from './screens'
+
+describe('screens', () => {
+  it('adds screens/widgets in parent-before-children order, enforces nesting limits and cascades removals', () => {
+    const s1 = addScreen(EMPTY_SCREENS)
+    expect(s1.id).toBeDefined()
+    const screenId = s1.id!
+
+    const w1 = addWidget(s1.screens, 'container', screenId, 10, 10)
+    expect(w1.id).toBeDefined()
+    const c1 = w1.id!
+
+    // Parent always appears before child
+    expect(w1.screens.objects.map((o) => o.id)).toEqual([screenId, c1])
+
+    // Nest containers until max level
+    let current = w1.screens
+    let parent = c1
+    for (let i = 1; i < screenLimits().levels; i++) {
+      expect(canHold(current, parent)).toBe(true)
+      const next = addWidget(current, 'container', parent)
+      expect(next.id).toBeDefined()
+      current = next.screens
+      parent = next.id!
+    }
+    expect(canHold(current, parent)).toBe(false)
+    expect(addWidget(current, 'label', parent).id).toBeUndefined()
+
+    const withStart: ProjectScreens = { ...current, start: screenId }
+    const removed = removeObject(withStart, screenId)
+    expect(removed.objects).toEqual([])
+    expect(removed.start).toBeUndefined()
+  })
+
+  it('ignores a widget id in startScreen() and clamps darken() to valid #rrggbb', () => {
+    const screens: ProjectScreens = {
+      start: 2,
+      objects: [
+        { id: 1, kind: 'screen', name: 'Main' },
+        { id: 2, kind: 'label', name: 'Title', parent: 1, text: 'Hi' },
+      ],
+    }
+    expect(startScreen(screens)?.id).toBe(1)
+
+    expect(darken('#ffffff', -50)).toBe('#000000')
+    expect(darken('#808080', 500)).toBe('#808080')
+    expect(darken('#ff0000', 128)).toMatch(/^#[0-9a-f]{6}$/)
+  })
+
+  it('rejects non-positive and duplicate object ids in readScreens()', () => {
+    const parsed = readScreens({
+      objects: [
+        { id: 0, kind: 'screen', name: 'BadZero' },
+        { id: -1, kind: 'screen', name: 'BadNeg' },
+        { id: 1, kind: 'screen', name: 'Main' },
+        { id: 1, kind: 'screen', name: 'Dup' },
+        { id: 2, kind: 'label', name: 'Ok', parent: 1, text: 'Hello' },
+        { id: 2, kind: 'label', name: 'DupWidget', parent: 1, text: 'Nope' },
+      ],
+      start: 1,
+    })
+
+    expect(parsed?.objects.map((o) => [o.id, o.name])).toEqual([
+      [1, 'Main'],
+      [2, 'Ok'],
+    ])
+  })
+
+  it('terminates cleanly on cyclic parent references', () => {
+    const cyclic: ProjectScreens = {
+      objects: [
+        { id: 1, kind: 'container', name: 'A', parent: 2 },
+        { id: 2, kind: 'container', name: 'B', parent: 1 },
+      ],
+    }
+
+    expect(levelOf(cyclic, 1)).toBeGreaterThan(0)
+    expect(screenOf(cyclic, 1)).toBeUndefined()
+    expect(inheritedText(cyclic, 1, lvglLook(320))).toEqual({
+      color: lvglLook(320).container.color,
+      font: lvglLook(320).font.size,
+    })
+    expect(removeObject(cyclic, 1).objects.map((o) => o.id)).toEqual([])
+  })
+})

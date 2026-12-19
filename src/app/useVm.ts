@@ -146,18 +146,19 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     setSafe(member ? { reason: member.name, alias: member.alias ?? member.name, ...(member.description ? { description: member.description } : {}), forMs: Number(answer.for_ms) } : undefined)
   }, [])
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (isCancelled?: () => boolean) => {
     try {
       const { value } = await services.call('VM', 'STATUS', undefined, { timeoutMs: 1500, label: 'VM STATUS' })
-      applyStatus(value)
+      if (!isCancelled?.()) applyStatus(value)
     } catch {
-      setBoard(undefined)
+      if (!isCancelled?.()) setBoard(undefined)
     }
+    if (isCancelled?.()) return
     try {
       const { value } = await services.call('SYS', 'SAFE', undefined, { timeoutMs: 1500, label: 'SYS SAFE' })
-      applySafe(value)
+      if (!isCancelled?.()) applySafe(value)
     } catch {
-      setSafe(undefined)
+      if (!isCancelled?.()) setSafe(undefined)
     }
   }, [services, applyStatus, applySafe])
 
@@ -165,10 +166,10 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     setBoard(undefined)
     setSafe(undefined)
     if (!connected) return
-    void refresh()
+    let stopped = false
+    void refresh(() => stopped)
     // The board sends the two answers by itself from here on; the watches are added again when the link comes back.
     const watches = new Watches(link)
-    let stopped = false
     const follow = (service: string, command: string, apply: (value: unknown) => void) =>
       watches
         .follow({ ...serviceCall(services.catalog, service, command, undefined, 'read'), label: `${service} ${command} (watch)` }, { trigger: 'every', periodMs: STATUS_EVERY_MS }, (value) => {
@@ -195,7 +196,10 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     clearTimeout(redraw.current.expiry)
     redraw.current.expiry = undefined
     setVersion((v) => v + 1)
-    const wait = values.current.nextExpiry(performance.now())
+    const now = performance.now()
+    const a = values.current.nextExpiry(now)
+    const b = twinValues.current.nextExpiry(now)
+    const wait = a !== undefined && b !== undefined ? Math.min(a, b) : (a ?? b)
     if (wait !== undefined) redraw.current.expiry = setTimeout(tick, wait + 10)
   }, [])
   const schedule = useCallback(() => {

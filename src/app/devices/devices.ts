@@ -839,8 +839,13 @@ export const renumberDevice = (project: ProjectFile, from: number, to: number): 
     if (value === null || typeof value !== 'object') return value
     return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, key === 'device' && v === from ? to : walk(v)]))
   }
-  const moved = walk(project) as ProjectFile
-  return { ...moved, devices: moved.devices.map((d) => (d.id === from ? { ...d, id: to } : d)) }
+  const { boards, ...rest } = project
+  const moved = walk(rest) as ProjectFile
+  return {
+    ...moved,
+    ...(boards !== undefined ? { boards } : {}),
+    devices: moved.devices.map((d) => (d.id === from ? { ...d, id: to } : d)),
+  }
 }
 
 /** The lowest action ID (1 and up) the project and the firmware's onboard actions leave free. */
@@ -857,7 +862,10 @@ export const nextActionId = (project: ProjectFile): number => {
 /* ---- showing values ---- */
 
 /** A whole number as hex, `0x46`: at least as many digits as the field's largest value (two for a byte). */
-export const hexText = (n: number, max = 255): string => hexNumber(n, Math.max(2, Math.ceil(Math.log2(max + 1) / 4)))
+export const hexText = (n: number, max = 255): string => {
+  const digits = max > 0 ? Math.max(2, Math.ceil(Math.log2(max + 1) / 4)) : 2
+  return hexNumber(n, digits)
+}
 
 /** A value of a field as a user reads it: a choice by its label, a pin by its device and name, bytes in hex, a `display: hex` number in hex. */
 export const showValue = (field: WireField, value: unknown, nameOf: (device: number) => string | undefined, pinName: PinNamer, own?: number): string => {
@@ -886,7 +894,7 @@ export const describeStep = (catalog: ServiceCatalog, step: Step, nameOf: (devic
   const entry = catalog.contracts.get(step.contract) ?? catalog.devices.get(step.contract) ?? (step.contract === POLICY.service ? catalog.service(POLICY.service) : undefined)
   const command = entry?.commands.get(step.command)
   // An edge interrupt has no window: its threshold fields are not shown (INTR takes them, ignored for an edge).
-  const window = step.args?.mode === 4 || step.args?.mode === 5
+  const window = typeof step.args?.mode === 'number' && isWindowIntrMode(step.args.mode)
   const fields = (command?.write?.args?.fields ?? []).filter((f) => (window || !WINDOW_FIELDS.includes(f.id)) && !(step.contract === POLICY.service && f.id === 'id'))
   const args = fields.map((f) => `${f.label} ${showValue(f, step.args?.[f.id] ?? f.default, nameOf, pinName, step.device)}`).join(' · ')
   return { device: step.device, command: command ? `${entry!.label}: ${command.label}` : `${step.contract} ${step.command}`, args }
@@ -897,7 +905,8 @@ export const describeStep = (catalog: ServiceCatalog, step: Step, nameOf: (devic
  * blue`), the others in runs (`#0–#21`); then how many there are.
  */
 export const showPinMask = (mask: number | bigint, pinName: PinNamer, device?: number): string => {
-  const bits = BigInt(mask)
+  if (typeof mask === 'number' && !Number.isFinite(mask)) return 'none'
+  const bits = BigInt.asUintN(64, typeof mask === 'bigint' ? mask : BigInt(Math.trunc(mask)))
   const parts: string[] = []
   let run: number[] = []
   let count = 0
@@ -906,7 +915,7 @@ export const showPinMask = (mask: number | bigint, pinName: PinNamer, device?: n
     else parts.push(...run.map((pin) => `#${pin}`))
     run = []
   }
-  for (let pin = 0; bits >> BigInt(pin) !== 0n; pin++) {
+  for (let pin = 0; pin < 64 && (bits >> BigInt(pin)) !== 0n; pin++) {
     if (((bits >> BigInt(pin)) & 1n) === 0n) continue
     count++
     const name = device === undefined ? `#${pin}` : pinName(device, pin)

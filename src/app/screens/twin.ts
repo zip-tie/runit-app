@@ -1,7 +1,7 @@
 import { bundledEnums } from '@backend'
 import type { Catalog, CompileResult, Project, WatchPlan } from '@engine'
 import type { LiveValue } from '../run/live'
-import { BIND_PROP_ENUM, defaultSlotDecimals, formatSlotSeconds, resolveSourceRef, screenSourceType, sourceLiveKey, unmarked } from './screenBindings'
+import { BIND_PROP_ENUM, defaultSlotDecimals, formatSlotSeconds, resolveSourceRef, screenSourceType, sourceLiveKey, TEMPLATE_DECIMALS_MAX, unmarked } from './screenBindings'
 import type { BindProp, MainProgram, ScreenSource, TextTemplate } from './screenBindings'
 import { CHART_POINTS, screenLimits, screenOf } from './screens'
 import type { ProjectScreens, ScreenObject } from './screens'
@@ -190,7 +190,11 @@ export const renderTemplate = (template: TextTemplate, values: TwinValues, progr
     const format = slot.format ?? 'number'
     if (x === undefined || (format !== 'number' && Math.abs(x) > 1e15)) { out += '--'; continue }
     const type = screenSourceType(program, catalog, slot.source, main)
-    out += format === 'number' ? x.toFixed(type === 'f32' ? slot.decimals ?? defaultSlotDecimals(type) : 0) : formatSlotSeconds(x, format)
+    const rawDecimals = slot.decimals ?? defaultSlotDecimals(type)
+    const decimals = type === 'f32'
+      ? Math.max(0, Math.min(TEMPLATE_DECIMALS_MAX, Number.isFinite(rawDecimals) ? Math.trunc(rawDecimals) : defaultSlotDecimals(type)))
+      : 0
+    out += format === 'number' ? x.toFixed(decimals) : formatSlotSeconds(x, format)
   }
   return fitText(out + template.text.slice(at), screenLimits().text)
 }

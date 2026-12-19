@@ -4,7 +4,8 @@
  * 1. Block direct non-merge commits on `main` (branch off `dev`).
  * 2. Enforce layer boundaries (`src/engine/` and `src/backend/` must stay UI-free).
  * 3. Enforce UI & theme rules on added lines (`@ui/components`, no hardcoded colors outside `theme.css`).
- * 4. Run `npm run typecheck` when TypeScript sources changed.
+ * 4. Enforce FIRST unit-test rules (no real timers or wall-clock reads in `*.test.ts`/`*.spec.ts`/`src/test/`).
+ * 5. Run `npm run typecheck` and `vitest run` when TypeScript sources changed.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -61,6 +62,8 @@ const COLOR_RE = /(#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(|\bhsla?\s*\()/;
 const RAW_UI_RE = /<(input|select|button)\b/;
 const ENGINE_FORBIDDEN_IMPORT = /from\s+['"](react|react-dom|@ui\/|\.\.?\/.*\/(app|backend|ui)\/)/;
 const BACKEND_FORBIDDEN_IMPORT = /from\s+['"](react|react-dom|@ui\/|\.\.?\/.*\/(app|ui)\/)/;
+const TEST_FILE_RE = /(\.(test|spec)\.(ts|tsx)$|^src\/test\/)/;
+const FIRST_FORBIDDEN_RE = /\b(setTimeout|setInterval)\s*\(|\b(Date\.now|performance\.now)\s*\(\s*\)|\bnew\s+Date\s*\(\s*\)/;
 
 function checkContent(files) {
   const errors = [];
@@ -68,6 +71,20 @@ function checkContent(files) {
     if (!/\.(ts|tsx|css)$/.test(f)) continue;
     const lines = addedLines(f);
     if (!lines.length) continue;
+
+    // FIRST unit tests: no real timers or wall-clock reads
+    if (TEST_FILE_RE.test(f)) {
+      for (const { lineNo, text } of lines) {
+        if (text.includes('first-ok')) continue;
+        const code = text.replace(/\/\/.*$/, '');
+        const m = FIRST_FORBIDDEN_RE.exec(code);
+        if (m) {
+          errors.push(
+            `${f}:${lineNo}: forbidden '${m[0].trim()}' in unit test (use vi.useFakeTimers() / deterministic clock; add '// first-ok' if intentional)`
+          );
+        }
+      }
+    }
 
     // Layer boundaries
     if (f.startsWith('src/engine/')) {
@@ -145,10 +162,17 @@ function main() {
   if (files.some((f) => /\.(ts|tsx)$/.test(f))) {
     console.log('[pre-commit] Running npm run typecheck...');
     const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-    const res = spawnSync(npm, ['run', 'typecheck'], { cwd: ROOT, stdio: 'inherit', shell: process.platform === 'win32' });
-    if (res.status !== 0) {
+    const typecheck = spawnSync(npm, ['run', 'typecheck'], { cwd: ROOT, stdio: 'inherit', shell: process.platform === 'win32' });
+    if (typecheck.status !== 0) {
       console.error('[pre-commit] ERROR: Typecheck failed.');
-      process.exit(res.status ?? 1);
+      process.exit(typecheck.status ?? 1);
+    }
+
+    console.log('[pre-commit] Running vitest run...');
+    const tests = spawnSync(npm, ['exec', '--', 'vitest', 'run'], { cwd: ROOT, stdio: 'inherit', shell: process.platform === 'win32' });
+    if (tests.status !== 0) {
+      console.error('[pre-commit] ERROR: Unit tests failed.');
+      process.exit(tests.status ?? 1);
     }
   }
 }

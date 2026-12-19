@@ -274,10 +274,14 @@ export class RunitLink {
     const answered = new Promise<Hello>((resolve) => (this.helloWaiter = resolve))
     const deadline = Date.now() + limitMs
     let hello: Hello | undefined
-    while (!hello) {
-      if (Date.now() > deadline) throw new Error(`The board did not open a session within ${limitMs} ms.`)
-      await this.sendFrame(encodeHello(this.defs, { id: this.clientId, bootId: this.bootId }))
-      hello = await Promise.race([answered, sleep(HELLO_RETRY_MS).then(() => undefined)])
+    try {
+      while (!hello) {
+        if (Date.now() > deadline) throw new Error(`The board did not open a session within ${limitMs} ms.`)
+        await this.sendFrame(encodeHello(this.defs, { id: this.clientId, bootId: this.bootId }))
+        hello = await Promise.race([answered, sleep(HELLO_RETRY_MS).then(() => undefined)])
+      }
+    } finally {
+      this.helloWaiter = undefined
     }
     this.sessionInfo = { clientId: this.clientId, boardId: hello.id, bootId: hello.bootId, buildId: hello.buildId, deadmanMs: 0 }
     const call = peersCall(this.catalog)
@@ -338,14 +342,20 @@ export class RunitLink {
         this.setStatus({ state: 'connected' })
         this.resolveWaiters()
       })
-      .catch((error: unknown) => this.recycle(`The session did not open again: ${errorText(error)}`))
-      .finally(() => (this.reopening = false))
+      .catch((error: unknown) => {
+        if (this.channel !== channel) return
+        this.recycle(`The session did not open again: ${errorText(error)}`)
+      })
+      .finally(() => {
+        if (this.channel === channel) this.reopening = false
+      })
   }
 
   /** Gives up the channel and what runs on it: its callbacks are ignored from here, the requests on the way fail. */
   private drop(code: 'not-connected' | 'link-lost', message: string): void {
     this.channel = undefined
     this.generation++
+    this.reopening = false
     this.endSession()
     this.reassembler.reset()
     this.commands.cancelAll(code, message)

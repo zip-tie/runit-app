@@ -52,7 +52,7 @@ export const mqttChannelProblems = (channels: readonly MqttChannel[], nameOf?: (
   const hex = (n: number) => `0x${n.toString(16)}`
   return channels.flatMap((ch, i) => {
     const label = `MQTT channel "${nameOf?.(ch.provider)?.trim() || ch.pubTopic || ch.subTopic || hex(ch.provider)}"`
-    if (ch.provider < FIRST_WAY_PROVIDER || ch.provider > MAX_WAY_PROVIDER) {
+    if (!Number.isInteger(ch.provider) || ch.provider < FIRST_WAY_PROVIDER || ch.provider > MAX_WAY_PROVIDER) {
       return [`${label}: provider ${ch.provider} must be between ${FIRST_WAY_PROVIDER} and ${MAX_WAY_PROVIDER}.`]
     }
     if (channels.findIndex((o) => o.provider === ch.provider) !== i) {

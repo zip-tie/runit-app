@@ -170,12 +170,25 @@ export class Watches {
   }
 
   private async addAll(): Promise<void> {
-    for (const [id, held] of this.held) {
+    for (const [id, held] of [...this.held]) {
+      if (this.closed) break
+      if (this.held.get(id) !== held || held.adding || held.onBoard) continue
+      held.adding = true
       try {
         await this.send(id, held.spec)
+        if (this.closed || this.held.get(id) !== held) {
+          if (this.link.state === 'connected') {
+            void this.services.send(watchRemoveCall(this.services.catalog, id)).catch(() => undefined).finally(() => this.release(id))
+          } else {
+            this.release(id)
+          }
+          continue
+        }
         held.onBoard = this.connected
       } catch {
         // the link went again: the next connect adds them
+      } finally {
+        held.adding = false
       }
     }
   }

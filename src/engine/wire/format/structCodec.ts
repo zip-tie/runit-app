@@ -60,7 +60,7 @@ export const encodeStruct = (nameOrDef: string | StructDef, values: StructValues
     const val = values[f.name]
     if (val === undefined) continue
     if (f.type === 'bytes') {
-      const bytes = val as Uint8Array
+      const bytes = val instanceof Uint8Array ? val : Uint8Array.from(val as readonly number[])
       out.set(bytes.subarray(0, f.size), f.offset)
     } else if (f.type === 'string') {
       const bytes = textEncoder.encode(String(val))
@@ -80,7 +80,7 @@ export const encodeStruct = (nameOrDef: string | StructDef, values: StructValues
 /** Decodes a C struct from `bytes` starting at `baseOffset` using its layout in `firmware.json`; returns undefined if truncated. */
 export const decodeStruct = (nameOrDef: string | StructDef, bytes: Uint8Array, baseOffset = 0): Record<string, StructFieldValue> | undefined => {
   const def = typeof nameOrDef === 'string' ? firmwareStruct(nameOrDef) : nameOrDef
-  if (baseOffset + def.size > bytes.length) return undefined
+  if (baseOffset < 0 || baseOffset + def.size > bytes.length) return undefined
   const view = new DataView(bytes.buffer, bytes.byteOffset + baseOffset, def.size)
   const out: Record<string, StructFieldValue> = {}
   for (const f of def.fields ?? []) {

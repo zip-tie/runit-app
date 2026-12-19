@@ -143,12 +143,11 @@ export class ErrorLog {
     const command = commandKey(report.record)
     const known = this.items.get(report.key)
     if (known) {
-      // Not new: the copy of a command's error within `duplicateMs`, or a record the entry already counted (the board's history read again).
-      const duplicate = at <= known.last || (command !== undefined && command === known.lastCommand && at - known.last <= this.duplicateMs)
-      if (!duplicate) {
-        known.count++
-        known.read = false
-      }
+      // Not new: the copy of a command's error within `duplicateMs`, or an older record already counted (the board's history read again).
+      const duplicate = at < known.last || (command !== undefined && command === known.lastCommand && at - known.last <= this.duplicateMs)
+      if (duplicate) return view(known)
+      known.count++
+      known.read = false
       known.last = Math.max(known.last, at)
       known.report = report
       known.lastCommand = command

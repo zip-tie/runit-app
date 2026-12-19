@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest'
+import { createEngine, newBlock, type Project } from '@engine'
+import { chipLabel, connect, connectWithFlow, disconnect, newBlockId, sourceLabel, wiresOf } from './blocks'
+
+describe('blocks helpers', () => {
+  const engine = createEngine()
+
+  it('picks lowest free block id and truncates long chip labels', () => {
+    expect(newBlockId([newBlock('expr1', 'expr'), newBlock('expr3', 'expr')], 'expr')).toBe('expr2')
+    expect(chipLabel('short')).toBe('short')
+    expect(chipLabel('motor.front.left.temperature', 16)).toBe('…temperature')
+    expect(chipLabel('very_long_single_identifier', 10)).toBe('…dentifier')
+  })
+
+  it('connects inputs, deduplicates enables, guards outputs, disconnects and lists wires', () => {
+    const b1 = newBlock('b1', 'expr')
+    const varSrc = { kind: 'variable' as const, path: { root: 'v1', steps: [] } }
+    const outSrc = { kind: 'output' as const, block: 'p1', pin: 0 }
+
+    const withIn = connect(b1, { block: 'b1', side: 'in', index: 1 }, varSrc)
+    expect(withIn.inputs).toEqual([null, varSrc])
+
+    const withEn1 = connect(withIn, { block: 'b1', side: 'en' }, outSrc)
+    const withEn2 = connect(withEn1, { block: 'b1', side: 'en' }, outSrc)
+    expect(withEn2.enables).toEqual([outSrc])
+
+    // Output pins only accept variable targets
+    expect(connect(withEn2, { block: 'b1', side: 'out', index: 0 }, outSrc)).toBe(withEn2)
+    const withOut = connect(withEn2, { block: 'b1', side: 'out', index: 0 }, varSrc)
+    expect(withOut.outputs).toEqual([{ path: varSrc.path }])
+
+    expect(wiresOf([newBlock('p1', 'expr'), withOut])).toEqual([
+      { from: { block: 'p1', pin: 0 }, to: { block: 'b1', side: 'en', index: 0 } },
+    ])
+
+    expect(disconnect(withOut, { block: 'b1', side: 'in', index: 1 }).inputs).toEqual([null, null])
+    expect(disconnect(withOut, { block: 'b1', side: 'en', index: 0 }).enables).toEqual([])
+    expect(disconnect(withOut, { block: 'b1', side: 'out', index: 0 }).outputs).toEqual([null])
+  })
+
+  it('auto-wires eno in connectWithFlow() except on self-loops, cycles or non-zero idle mode', () => {
+    const producer = newBlock('p1', 'expr')
+    const consumer = newBlock('c1', 'expr')
+    const flowed = connectWithFlow([producer, consumer], consumer, { block: 'c1', side: 'in', index: 0 }, { kind: 'output', block: 'p1', pin: 0 })
+    expect(flowed.enables).toEqual([{ kind: 'eno', block: 'p1' }])
+
+    // Feedback cycle: producer already reads consumer
+    const cyclicProducer = newBlock('p1', 'expr', { inputs: [{ kind: 'output', block: 'c1', pin: 0 }] })
+    expect(connectWithFlow([cyclicProducer, consumer], consumer, { block: 'c1', side: 'in', index: 0 }, { kind: 'output', block: 'p1', pin: 0 }).enables).toEqual([])
+
+    // Non-zero idle mode (e.g. brake/coast on disable)
+    const idleConsumer = newBlock('c1', 'dc_motor', { values: { idle: 1 } })
+    expect(connectWithFlow([producer, idleConsumer], idleConsumer, { block: 'c1', side: 'in', index: 0 }, { kind: 'output', block: 'p1', pin: 0 }).enables).toEqual([])
+  })
+
+  it('formats source labels for variables, outputs, eno and variable-backed outputs', () => {
+    const project: Project = {
+      variables: [{ id: 'v1', kind: 'value', name: 'speed', type: 'f32', count: 1 }],
+      blocks: [
+        newBlock('e1', 'expr', { name: 'Calc' }),
+        newBlock('e2', 'expr', { name: 'Backed', outputs: [{ path: { root: 'v1', steps: [] } }] }),
+      ],
+    }
+    const ctx = { catalog: engine.catalog, project }
+    expect(sourceLabel(ctx, { kind: 'variable', path: { root: 'v1', steps: [] } })).toBe('speed')
+    expect(sourceLabel(ctx, { kind: 'output', block: 'e1', pin: 0 })).toBe('Calc.Result')
+    expect(sourceLabel(ctx, { kind: 'eno', block: 'e1' })).toBe('Calc.When done')
+    expect(sourceLabel(ctx, { kind: 'output', block: 'e2', pin: 0 })).toBe('speed')
+  })
+})

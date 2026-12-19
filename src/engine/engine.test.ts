@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest'
+import { createEngine } from './create'
+import { newBlock } from './model/program/program'
+
+describe('Engine', () => {
+  const engine = createEngine()
+
+  it('loads catalog, wire definitions and limits from bundled descriptors', () => {
+    expect(engine.catalog.blocks.length).toBeGreaterThan(0)
+    expect(engine.wire).toBeDefined()
+    expect(engine.limits.frameMax).toBeGreaterThan(0)
+    expect(engine.limits.subscribeMax).toBeGreaterThan(0)
+  })
+
+  it('compiles an empty project into valid load frames with no errors', () => {
+    const result = engine.compile({ variables: [], blocks: [] })
+    const errors = result.diagnostics.filter((d) => d.severity === 'error')
+    expect(errors).toEqual([])
+    expect(result.frames.length).toBeGreaterThan(0)
+    expect(result.frames[0]!.op).toBe(engine.wire!.ops.open)
+  })
+
+  it('compiles and arranges a valid project with variables and a set block', () => {
+    const project = {
+      variables: [
+        { id: 'v1', kind: 'value' as const, name: 'dst', type: 'f32' as const, count: 1, initial: 0 },
+      ],
+      blocks: [
+        newBlock('b1', 'set', {
+          inputs: [null, { kind: 'variable', path: { root: 'v1', steps: [] } }],
+          values: { value: 42 },
+        }),
+      ],
+    }
+
+    const arrangement = engine.arrange(project)
+    expect(arrangement.order).toEqual(['b1'])
+
+    const result = engine.compile(project)
+    const errors = result.diagnostics.filter((d) => d.severity === 'error')
+    expect(errors).toEqual([])
+    expect(result.frames.length).toBeGreaterThan(1)
+  })
+
+  it('reports invalid project data as diagnostics without throwing', () => {
+    const duplicateVars = engine.compile({
+      variables: [
+        { id: 'dup', kind: 'value', name: 'a', type: 'u32', count: 1 },
+        { id: 'dup', kind: 'value', name: 'b', type: 'u32', count: 1 },
+      ],
+      blocks: [],
+    })
+    expect(duplicateVars.diagnostics.some((d) => d.severity === 'error')).toBe(true)
+
+    const unknownBlock = engine.compile({
+      variables: [],
+      blocks: [newBlock('bad', 'does_not_exist')],
+    })
+    expect(unknownBlock.diagnostics.some((d) => d.severity === 'error')).toBe(true)
+  })
+
+  it('builds reset, exec and speed control frames', () => {
+    const reset = engine.reset()
+    expect(reset.op).toBe(engine.wire!.ops.reset)
+    expect(reset.payload).toBeInstanceOf(Uint8Array)
+
+    const exec = engine.exec('resume')
+    expect(exec.op).toBe(engine.wire!.ops.exec)
+    expect(exec.payload.length).toBeGreaterThan(0)
+
+    const speed = engine.speed(2, 10)
+    expect(speed.op).toBe(engine.wire!.ops.speed)
+    expect(speed.payload.length).toBe(4)
+  })
+})

@@ -13,6 +13,9 @@
     "preview": "vite preview",
     "pretypecheck": "npm run sync",
     "typecheck": "tsc --noEmit",
+    "pretest": "npm run sync",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "check:ui": "node tools/check-ui.mjs",
     "shot": "node tools/shot.mjs",
     "preapp": "npm run sync",
@@ -30,7 +33,8 @@
     "electron": "^44.8.0",
     "electron-builder": "^26.15.3",
     "typescript": "^7.0.2",
-    "vite": "^8.3.0"
+    "vite": "^8.3.0",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "esptool-js": "^0.7.1",

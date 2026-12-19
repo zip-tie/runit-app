@@ -101,7 +101,7 @@
 .block-mqtt-suggestions { display: flex; flex-direction: column; gap: 4px; }
 .block-mqtt-chip { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 5px 8px; border: 1px solid var(--divider); border-radius: 5px; background: var(--panel); color: var(--active); font-size: var(--text-sm); text-align: left; cursor: pointer; }
 .block-mqtt-chip:hover { border-color: var(--accent); }
-.block-mqtt-chip > span { color: var(--muted); font-family: var(--font-mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.block-mqtt-chip > span { color: var(--muted); font-family: var(--font-mono); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .block-mqtt-create { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .block-mqtt-create > input { flex: 1; min-width: 0; }
 
@@ -110,5 +110,5 @@
 .block-live-group { display: flex; flex-direction: column; gap: 4px; }
 .block-live-leaf { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 6px; border-radius: 5px; background: var(--background); border: 1px solid var(--divider); font-size: var(--text-sm); }
 .block-live-key { font-weight: 600; color: var(--active); flex: none; }
-.block-live-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+.block-live-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-family: var(--font-mono); font-size: var(--text-sm); }
 .block-live-leaf > .badge { margin-left: auto; }

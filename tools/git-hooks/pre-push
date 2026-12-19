@@ -3,5 +3,7 @@ set -eu
 
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
+echo "[pre-push] Running npm test..."
+npm test
 echo "[pre-push] Running npm run build..."
 npm run build

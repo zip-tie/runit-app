@@ -6,16 +6,16 @@
 .first-flash-item-icon { flex: none; width: 16px; height: 16px; color: var(--accent); }
 .first-flash-item-info { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--text-sm); }
 .first-flash-item-info strong { color: var(--active); font-weight: 600; }
-.first-flash-item-info span { color: var(--muted); font-family: var(--font-mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.first-flash-item-info span { color: var(--muted); font-family: var(--font-mono); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .first-flash-file { color: var(--muted); font-family: var(--font-mono); font-size: var(--text-sm); }
 .first-flash-progress { display: flex; flex-direction: column; gap: 5px; }
 .first-flash-progress-head { display: flex; justify-content: space-between; font-size: var(--text-sm); color: var(--active); font-variant-numeric: tabular-nums; }
 .first-flash-bar { height: 8px; border-radius: 999px; overflow: hidden; background: var(--background); border: 1px solid var(--divider); }
 .first-flash-bar-fill { height: 100%; background: var(--accent); transition: width 120ms ease; }
-.first-flash-log { margin: 0; padding: 8px 10px; max-height: 180px; overflow: auto; border: 1px solid var(--divider); border-radius: 6px; background: var(--background); color: var(--muted); font: 11px/1.45 var(--font-mono); white-space: pre-wrap; word-break: break-word; }
+.first-flash-log { margin: 0; padding: 8px 10px; max-height: 180px; overflow: auto; border: 1px solid var(--divider); border-radius: 6px; background: var(--background); color: var(--muted); font-family: var(--font-mono); font-size: var(--text-sm); line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
 .first-flash-ports { display: flex; flex-direction: column; gap: 6px; min-width: 320px; }
 .first-flash-port { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 1px solid var(--divider); border-radius: 8px; background: var(--background); color: var(--active); text-align: left; cursor: pointer; }
 .first-flash-port:hover { border-color: var(--accent); }
 .first-flash-port > svg { flex: none; width: 16px; height: 16px; color: var(--accent); }
 .first-flash-port-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--text-sm); }
-.first-flash-port-info span { color: var(--muted); font-size: 11px; font-family: var(--font-mono); }
+.first-flash-port-info span { color: var(--muted); font-size: var(--text-sm); font-family: var(--font-mono); }

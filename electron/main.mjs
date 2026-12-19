@@ -130,6 +130,14 @@ const createWindow = () => {
       }, 10_000)
       socket.once('connect', () => {
         clearTimeout(timer)
+        if (settled || window.isDestroyed()) {
+          socket.destroy()
+          if (!settled) {
+            settled = true
+            reject(new Error('Window closed'))
+          }
+          return
+        }
         settled = true
         mqttSockets.set(id, socket)
         socket.on('data', (chunk) => sendToWindow('mqtt:data', id, new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength)))
@@ -212,9 +220,13 @@ const createWindow = () => {
     if (leaving) return
     leaving = true
     event.preventDefault()
-    const done = () => { if (!window.isDestroyed()) window.destroy() }
+    let leaveTimer
+    const done = () => {
+      clearTimeout(leaveTimer)
+      if (!window.isDestroyed()) window.destroy()
+    }
     ipcMain.once('app:left', done)
-    setTimeout(done, 1500)
+    leaveTimer = setTimeout(done, 1500)
     window.webContents.send('app:leaving')
   })
   window.on('closed', () => {
@@ -224,6 +236,11 @@ const createWindow = () => {
     ipcMain.removeAllListeners('ble:want')
     ipcMain.removeAllListeners('ble:select')
     ipcMain.removeAllListeners('serial:select')
+    if (answer) {
+      const cb = answer
+      answer = null
+      cb('')
+    }
     if (serialAnswer) {
       const cb = serialAnswer
       serialAnswer = null

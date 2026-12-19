@@ -146,9 +146,9 @@ export const pinViews = (ctx: BlockContext, block: BlockInstance): { readonly in
 
 /** The widest a formula makes its block: a longer one wraps onto more lines under it. */
 const FORMULA_MAX_WIDTH = 12 * GRID
-/** One character of the formula (11px monospace), its chips' padding and border, the gaps between its pieces and lines, a line's height and the line's padding (Canvas.css). */
-const MONO_CHAR = 6.4
-const MONO_FONT = '500 11px ui-monospace, SFMono-Regular, Consolas, monospace'
+/** One character of the formula (12px monospace), its chips' padding and border, the gaps between its pieces and lines, a line's height and the line's padding (Canvas.css). */
+const MONO_CHAR = 7.2
+const MONO_FONT = '500 12px ui-monospace, SFMono-Regular, Consolas, monospace'
 const CHIP_EXTRA = 14
 const FORMULA_GAP = 5
 const FORMULA_LINE = 22
