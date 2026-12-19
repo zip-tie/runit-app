@@ -1,0 +1,7 @@
+#!/usr/bin/env sh
+set -eu
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+echo "[pre-push] Running npm run build..."
+npm run build

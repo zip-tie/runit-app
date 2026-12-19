@@ -1,0 +1,30 @@
+# runit-app: rules for changing the app
+
+Web and Electron desktop app for runIT (React, TypeScript, Vite). Follow root `AGENTS.md` for git workflow (`dev` + feature branches), zero guessing and FIRST tests.
+
+## Architecture and data flow
+
+- **Facts come from the firmware.** Never hardcode op numbers, wire layouts, limits or enums: `npm run sync` generates `generated/` from `runit-esp/` descriptors.
+- **Layer boundaries:**
+  - `src/engine/` — pure TypeScript (no DOM, no UI, no board link); reads `generated/` only via `src/engine/generated/index.ts`.
+  - `src/backend/` — no UI; reads `generated/` only via `src/backend/definitions.ts`.
+  - `src/ui/` — reusable UI kit and theme tokens.
+  - `src/app/` — screens and state wiring.
+- **Project mistakes are diagnostics, never exceptions.**
+- **Board profile is static hardware config only** (`PROFILE_PARTS` / `asProfile` in `src/app/project/projectFile.ts`): devices, pins, power hardware and start commands — never program, runtime settings, links or actions.
+
+## UI and theme rules
+
+- Build screens only from `src/ui/components` (no raw `<input>`, `<select>` or `<button>` in screens). Show human names, never internal `obj-…` IDs.
+- **Single source of truth (`src/ui/styles/theme.css`):** never hardcode colors, font families or literal `font-size` values outside `theme.css`; never add `.theme-light`/`.theme-dark` rules outside `theme.css`.
+- **Zero layout shift:** keep buttons in stable positions (`disabled` instead of hiding/swapping); never place a destructive action where a safe button sat.
+- **Error reporting:** use `ErrorToast` strictly for direct user actions (never background/polling or info messages); use inline field errors strictly for form validation.
+
+## Verify before finishing
+
+- Run `npm run check:ui`, `npm run typecheck` and `npm run build` in `runit-app/`.
+- **Visual inspection via remote debugging (mandatory for `.tsx`/`.css` edits):**
+  1. Try `npm run shot` in `runit-app/` (connects to CDP on port `9345`).
+  2. If nothing listens on `9345`, start the desktop app in the background with `npm run app -- --remote-debugging-port=9345` (it starts/reuses Vite on `:2137` and strips `ELECTRON_RUN_AS_NODE`).
+  3. Navigate to each changed screen/state with `npm run shot -- --eval "<js clicking tab/control>"`, then **read the printed PNG** (`<tmpdir>/runit-shot.png`) to visually inspect layout, alignment, theme and states. If headless/impossible, state explicitly that the screen was not checked.
+- Remember Vite caches imported `generated/` JSON: after descriptor sync, touch changed files or restart dev server.

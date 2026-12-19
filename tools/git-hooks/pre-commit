@@ -1,0 +1,5 @@
+#!/usr/bin/env sh
+set -eu
+
+ROOT="$(git rev-parse --show-toplevel)"
+exec node "$ROOT/tools/git-hooks/check-commit.mjs"

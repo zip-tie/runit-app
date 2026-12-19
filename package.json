@@ -13,6 +13,8 @@
     "preview": "vite preview",
     "pretypecheck": "npm run sync",
     "typecheck": "tsc --noEmit",
+    "check:ui": "node tools/check-ui.mjs",
+    "shot": "node tools/shot.mjs",
     "preapp": "npm run sync",
     "app": "node electron/start.mjs",
     "preapp:start": "npm run sync",
