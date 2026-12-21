@@ -75,6 +75,12 @@ export const statusRuns = (status: unknown): boolean =>
 /** The safe state's reasons (`sys_safe_reason_e`), by value and by name. */
 const safeReasons = () => bundledEnums().sys_safe_reason_e?.members ?? []
 
+/** The reason in a `SYS SAFE` answer; undefined when the board is not in its safe state (reason 0). */
+export const safeReasonOf = (answer: unknown) => {
+  const reason = (answer as { readonly reason?: unknown } | null | undefined)?.reason
+  return safeReasons().find((m) => m.value === Number(reason) || m.name === reason)
+}
+
 /**
  * Run, Stop and the safe stop, and what the board says of its program.
  *
@@ -141,9 +147,8 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
       setSafe(undefined)
       return
     }
-    const answer = value as Record<string, unknown>
-    const member = safeReasons().find((m) => m.value === Number(answer.reason) || m.name === answer.reason)
-    setSafe(member ? { reason: member.name, alias: member.alias ?? member.name, ...(member.description ? { description: member.description } : {}), forMs: Number(answer.for_ms) } : undefined)
+    const member = safeReasonOf(value)
+    setSafe(member ? { reason: member.name, alias: member.alias ?? member.name, ...(member.description ? { description: member.description } : {}), forMs: Number((value as Record<string, unknown>).for_ms) } : undefined)
   }, [])
 
   const refresh = useCallback(async (isCancelled?: () => boolean) => {

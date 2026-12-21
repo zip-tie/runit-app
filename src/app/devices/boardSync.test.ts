@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { bundledLinkDefinitions, bundledServiceCatalog, recordMaxBytes } from '@backend'
+import type { RunitLink } from '@backend'
 import { newBlock } from '@engine'
 import { bundledBoard } from '../devices/boardDescriptor'
 import { DEVICE_CLASS, PROJECT_CLASS, PROJECT_RECORD_ID, SETTINGS_CLASS, USER_CLASS } from '../devices/devices'
@@ -11,6 +12,7 @@ import {
   recordSizeProblems,
   staleRecords,
   writePlan,
+  writeToBoard,
 } from './boardSync'
 
 describe('boardSync', () => {
@@ -33,6 +35,18 @@ describe('boardSync', () => {
       ['store', PROJECT_RECORD_ID],
       ['store', PROJECT_TAG_RECORD_ID],
     ])
+  })
+
+  it('writes nothing to a board in its safe state: only SYS SAFE is asked', async () => {
+    const asked: (string | undefined)[] = []
+    const request = vi.fn(async (_req: unknown, opts?: { label?: string }) => {
+      asked.push(opts?.label)
+      return new Uint8Array([1, 0, 0, 0, 0]) // sys_system_safe_t: SYS_SAFE_STOP, 0 ms
+    })
+    const link = { defs, catalog, state: 'connected', request } as unknown as RunitLink
+
+    await expect(writeToBoard(link, catalog, board, emptyProject('P'), { project: 'p', name: 'P' })).rejects.toThrow('safe state')
+    expect(asked).toEqual(['SYS SAFE'])
   })
 
   it('identifies stale records without ever touching boot list, user actions or Wi-Fi/MQTT records', () => {

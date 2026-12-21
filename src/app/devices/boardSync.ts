@@ -11,7 +11,7 @@ import { powerManagerSection, powerRecordId } from './boardProfile'
 import { RENDER, screenDisplay, screenProblems, screensOf, screensSection } from '../screens/screens'
 import { programScreens, screenBindingFrames } from '../screens/screenBindings'
 import { powerSettingsOf } from '../settings/settings'
-import { STEP_MS_BOARD } from '../useVm'
+import { safeReasonOf, STEP_MS_BOARD } from '../useVm'
 import { actionRecordOf, DEVICE_CLASS, DEVICE_COMMANDS, deviceList, deviceProblems, deviceSections, PROJECT_CLASS, PROJECT_RECORD_ID, recordClass, SETTINGS_CLASS, stepFrame, USER_CLASS } from './devices'
 import type { Section } from './devices'
 import { boardProblems } from '../boards/boards'
@@ -231,6 +231,10 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
   const records = [...sections, ...program.sections, ...(links ? [links] : []), ...actions]
   const tooBig = recordSizeProblems([...records, ...(boot ? [boot] : []), tagRecord])
   if (tooBig.length > 0) throw new Error(tooBig[0])
+
+  // In the safe state the board creates and starts nothing: refused before anything on it is removed.
+  const { value: safe } = await new Services(link, catalog).call('SYS', 'SAFE', undefined, { label: 'SYS SAFE' })
+  if (safeReasonOf(safe)) throw new Error('The board is in its safe state: nothing can be written until you resume it (Resume on the safe-state notice).')
 
   // Stop any running VM before sweeping devices so it cannot call devices being removed/recreated.
   if (defs.keys.vm !== undefined) {
