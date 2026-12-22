@@ -7,8 +7,8 @@ import { ServiceCatalog } from './catalog/services'
  * The one file of the backend that reads generated/. Every number of the link is a symbol the firmware publishes in
  * `enums.json`: the header of every frame (`cmd_frame`, `cmd_type`, `cmd_kind_e`, `cmd_src`: cmd.h), the direction byte
  * (`cmd_dir_e`), the router's flags and status, the session's control ops (`sys_session_control_e`), the module numbers that
- * are a request's key and a PUSH frame's stream (`module_id`), the runIT GATT UUIDs and the fragment bits (`ble_runit_uuid`,
- * `ble_frag`), the flags of the board's GATT table and of a BLE provider (`ble_svc_flag`, `ble_chr_flag`, `provider_ble_flag`,
+ * are a request's key and a PUSH frame's stream (`module_id`), the runIT GATT UUIDs and the packet header bits (`ble_runit_uuid`,
+ * `link_packet`), the flags of the board's GATT table and of a BLE provider (`ble_svc_flag`, `ble_chr_flag`, `provider_ble_flag`,
  * `cmd_send_flag`), the error record's header (`err_record_*`); then the errors (`errors.json`) and every command of every
  * router, device type and provider type (`bundledServiceCatalog`). Nothing here is a number typed in by hand: a symbol the
  * firmware stops publishing stops the load with a message that names it. The Kconfig limits (`limits.json`) are `bundledLimit`'s.
@@ -109,7 +109,7 @@ const linkDefinitions = (enums: EnumTables): LinkDefinitions => {
       telemetry: v('ble_runit_uuid', 'RUNIT_BLE_TELEMETRY'),
     },
     providerPortKind: v('data_matrix_port_kind_e', 'DATA_MATRIX_PORT_PROVIDER'),
-    frag: { last: v('ble_frag', 'SYS_BLE_FRAG_LAST'), first: v('ble_frag', 'SYS_BLE_FRAG_FIRST'), countMask: v('ble_frag', 'SYS_BLE_FRAG_COUNT_MASK') },
+    frag: { last: v('link_packet', 'LINK_PACKET_LAST'), first: v('link_packet', 'LINK_PACKET_FIRST'), countMask: v('link_packet', 'LINK_PACKET_COUNT_MASK') },
     ble: {
       service: { primary: v('ble_svc_flag', 'SYS_BLE_SVC_PRIMARY'), locked: v('ble_svc_flag', 'SYS_BLE_SVC_LOCKED') },
       characteristic: {
