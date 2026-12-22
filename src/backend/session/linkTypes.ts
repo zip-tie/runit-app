@@ -29,8 +29,6 @@ export interface LinkOptions {
   readonly errors?: ReadonlyMap<number, ErrorInfo>
   /** The catalog SESSION PEERS is read with (default the bundled one). */
   readonly catalog?: ServiceCatalog
-  /** Bytes of a packet written to the board, its header byte included; at most and by default `ATT_VALUE_MAX`. */
-  readonly packetBytes?: number
   /** Default wait for an answer (ms). */
   readonly timeoutMs?: number
   readonly maxInFlight?: number
@@ -65,7 +63,7 @@ export interface StreamFrame {
   readonly name?: StreamName
   /** Who made it: the board, or another board whose frame it passed on. */
   readonly src: number
-  /** The session's count of its pushes of that class (`urgent`): a gap is frames lost; undefined on a raw characteristic. */
+  /** The session's count of its pushes of that class (`urgent`): a gap is frames lost; undefined on a characteristic with no session. */
   readonly seq?: number
   readonly urgent: boolean
   readonly data: Uint8Array
@@ -74,9 +72,9 @@ export interface StreamFrame {
 }
 
 export type LinkDiagnostic =
-  /** Packets of a framed characteristic out of order: the rest of that frame is lost. */
+  /** A frame that did not arrive whole (BLE packets out of order): it is lost. */
   | { readonly kind: 'dropped'; readonly characteristic: number; readonly reason: string }
   /** A PUSH whose key is no stream the definitions name. */
   | { readonly kind: 'unknown-stream'; readonly key: number }
-  /** A notification that is no frame this client takes. */
+  /** Bytes that are no frame this client takes. */
   | { readonly kind: 'not-a-frame'; readonly characteristic: number; readonly length: number }

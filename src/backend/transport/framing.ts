@@ -3,7 +3,8 @@ import type { LinkDefinitions } from '../definitions'
 /*
  * A framed characteristic (sys_ble.md "Framing"): every packet starts with one header byte, `bit 7 LAST · bit 6 FIRST · bits 0-5
  * the packet counter (mod 64, 0 at FIRST)`, then a piece of the frame. A frame that fits one packet is `C0 <frame>`. The bits are
- * the firmware's (`ble_frag`). A raw characteristic carries a whole item per notification and needs none of this.
+ * the firmware's (`ble_frag`). A raw characteristic carries a whole item per notification and needs none of this. Only the BLE
+ * platform (webBluetooth.ts) cuts and joins: everything above it, and every other platform, has whole frames.
  */
 
 /** The longest value of a GATT attribute (BLE Core spec): the largest packet one write carries. */
@@ -73,8 +74,7 @@ export class Reassembler {
     return { frame }
   }
 
-  /** Forgets a frame on its way (the link dropped). */
-  reset(): void {
+  private reset(): void {
     this.parts = []
     this.length = 0
     this.expected = 0

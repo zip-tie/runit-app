@@ -5,7 +5,6 @@ import { bundledEnumValue, bundledLimit } from '../definitions'
 import { createDeviceCall, createProviderCall, lifecycleOf, PROVIDER_COMMANDS, serviceCall } from '../protocol/calls'
 import { decodeFrame, encodeFrame, encodeHello, requestFrame } from '../protocol/frame'
 import { WATCH_COMMANDS } from '../protocol/watches'
-import { ATT_VALUE_MAX, fragment, Reassembler } from '../transport/framing'
 import type { BleChannel, BleDeviceRef, BlePlatform, OpenHandlers, OpenSpec } from '../transport/types'
 import { bleLinkFrames, BRIDGE_BLE_PROVIDER, linksRecordId, parseBleAddr } from './bleScan'
 import type { BleBoardLink } from './bleScan'
@@ -103,7 +102,7 @@ export class ProxyPlatform implements BlePlatform {
   private readonly catalog: ServiceCatalog
   private readonly services: Services
   private readonly sessions: Sessions
-  private packets = 0
+  private frames = 0
 
   constructor(
     private readonly master: RunitLink,
@@ -121,7 +120,7 @@ export class ProxyPlatform implements BlePlatform {
   }
 
   get heard(): number {
-    return this.packets
+    return this.frames
   }
 
   requestDevice(): Promise<BleDeviceRef> {
@@ -221,7 +220,7 @@ export class ProxyPlatform implements BlePlatform {
   }
 
   async open(_device: BleDeviceRef, spec: OpenSpec, handlers: OpenHandlers): Promise<BleChannel> {
-    this.packets = 0
+    this.frames = 0
     if (this.master.state !== 'connected') throw new Error('The main board is not connected.')
     await this.ensureSlave()
 
@@ -242,14 +241,13 @@ export class ProxyPlatform implements BlePlatform {
     const buildId = peer.buildId
     const bootId = ((this.master.session?.bootId ?? 1) ^ (boardId << 8) ^ (buildId & 0xff)) >>> 0
     const defs = this.master.defs
-    const reassembler = new Reassembler(defs)
     let clientId = defs.src.clientFirst
     let closed = false
 
     const deliverSession = (raw: Uint8Array) => {
       if (closed) return
-      this.packets++
-      for (const pkt of fragment(defs, raw, ATT_VALUE_MAX)) handlers.onPacket(spec.write, pkt)
+      this.frames++
+      handlers.onFrame(spec.write, raw)
     }
 
     const offStatus = this.master.onStatus((status) => {
@@ -270,8 +268,8 @@ export class ProxyPlatform implements BlePlatform {
         copy[WATCH_OWNER_OFF] = clientId
         copy[WATCH_ID_OFF] = rawId - PROXY_WATCH_ID_OFFSET
         const raw = encodeFrame(defs, { kind: defs.kind.push, flags: sf.urgent ? defs.flags.urgent : 0, src: boardId, key: sf.key, seq: sf.seq ?? 0 }, copy)
-        this.packets++
-        handlers.onPacket(defs.gatt.telemetry, raw)
+        this.frames++
+        handlers.onFrame(defs.gatt.telemetry, raw)
         return
       }
       if (sf.name === 'errors' || sf.name === 'events' || sf.name === 'vm') {
@@ -323,11 +321,9 @@ export class ProxyPlatform implements BlePlatform {
     }
 
     return {
-      write: async (packet: Uint8Array) => {
+      write: async (bytes: Uint8Array) => {
         if (closed) throw new Error('The proxy channel is closed.')
-        const res = reassembler.push(packet)
-        if (!res || 'dropped' in res) return
-        const frame = decodeFrame(defs, res.frame)
+        const frame = decodeFrame(defs, bytes)
         if (!frame) return
         if (frame.kind === defs.kind.control) {
           if (frame.data[0] === defs.control.hello) {

@@ -89,7 +89,7 @@ describe('protocol frame and transport framing', () => {
     expect(reassembler.push(multiPackets[multiPackets.length - 1]!)).toEqual({ frame: large })
   })
 
-  it('drops packets outside a frame, out of order, or exceeding frameMax, and resets cleanly', () => {
+  it('drops packets outside a frame, out of order, or exceeding frameMax', () => {
     const reassembler = new Reassembler(defs)
     const packets = fragment(defs, new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), 5)
     expect(packets.length).toBeGreaterThanOrEqual(3)
@@ -104,13 +104,6 @@ describe('protocol frame and transport framing', () => {
     const outOfOrder = reassembler.push(packets[2]!)
     expect(outOfOrder).toBeDefined()
     expect('dropped' in outOfOrder!).toBe(true)
-
-    // Reset clears partial state
-    expect(reassembler.push(packets[0]!)).toBeUndefined()
-    reassembler.reset()
-    const afterReset = reassembler.push(packets[1]!)
-    expect(afterReset).toBeDefined()
-    expect('dropped' in afterReset!).toBe(true)
 
     // Frame exceeding frameMax
     const tooBig = new Uint8Array(defs.frameMax + 1)

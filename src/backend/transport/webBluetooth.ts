@@ -1,11 +1,14 @@
 import type { LinkDefinitions } from '../definitions'
+import { ATT_VALUE_MAX, fragment, Reassembler } from './framing'
 import type { BleChannel, BleDeviceRef, BlePlatform, OpenHandlers, OpenSpec } from './types'
 
 /*
  * The platform on Web Bluetooth (Chromium, a secure context). Opening is the shortest path to a working link: connect, ask for
  * the one service (no walk over every service), take its characteristics in one call, subscribe to the ones the link hears. The
  * browser runs one GATT operation at a time and rejects overlapping ones, so every operation goes through one chain. Web
- * Bluetooth shows neither the MTU nor the connection parameters: nothing here depends on them.
+ * Bluetooth shows neither the MTU nor the connection parameters: nothing here depends on them. The written characteristic is
+ * framed both ways (framing.ts); the others carry a whole frame per notification. A frame is one link of the chain, so the
+ * packets of two never mix: the board joins them in one buffer.
  */
 
 /** The part of the Web Bluetooth API used here (the standard DOM library does not ship it). */
@@ -208,13 +211,22 @@ export class WebBluetoothPlatform implements BlePlatform {
       return result
     }
 
-    let written: Characteristic
+    const reassembler = new Reassembler(this.defs)
+    const hear = (uuid: number, packet: Uint8Array) => {
+      if (uuid !== spec.write) return handlers.onFrame(uuid, packet)
+      const joined = reassembler.push(packet)
+      if (!joined) return
+      if ('frame' in joined) handlers.onFrame(uuid, joined.frame)
+      else handlers.onDropped(uuid, joined.dropped)
+    }
+
+    let target: Characteristic
     try {
       if (!gatt.connected) throw new Error('The board disconnected while the link opened.')
       const find = (uuid: number) => characteristics.find((c) => shortUuid(c.uuid) === uuid)
-      const target = find(spec.write)
-      if (!target) throw new Error(`The board's service ${hex(spec.service)} has no characteristic ${hex(spec.write)} to write.`)
-      written = target
+      const found = find(spec.write)
+      if (!found) throw new Error(`The board's service ${hex(spec.service)} has no characteristic ${hex(spec.write)} to write.`)
+      target = found
       const heard = [...spec.notify.map((uuid) => ({ uuid, required: true })), ...(spec.optional ?? []).map((uuid) => ({ uuid, required: false }))]
       for (const { uuid, required } of heard) {
         const characteristic = find(uuid)
@@ -224,7 +236,7 @@ export class WebBluetoothPlatform implements BlePlatform {
         }
         const listener: Listener = (event) => {
           const value = (event.target as Characteristic).value
-          if (value) handlers.onPacket(uuid, new Uint8Array(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength)))
+          if (value) hear(uuid, new Uint8Array(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength)))
         }
         characteristic.addEventListener('characteristicvaluechanged', listener)
         listeners.set(characteristic, listener)
@@ -238,9 +250,14 @@ export class WebBluetoothPlatform implements BlePlatform {
     }
 
     // Without a response when the characteristic takes it: about ten times faster. The link's window is the flow control.
-    const send = (to: Characteristic, packet: Uint8Array) => (to.properties.writeWithoutResponse ? to.writeValueWithoutResponse(packet) : to.writeValueWithResponse(packet))
+    const send = (packet: Uint8Array) => (target.properties.writeWithoutResponse ? target.writeValueWithoutResponse(packet) : target.writeValueWithResponse(packet))
     return {
-      write: (packet) => gattOp(() => send(written, packet)),
+      write: (frame) => gattOp(async () => {
+        for (const packet of fragment(this.defs, frame, ATT_VALUE_MAX)) {
+          if (ours || lost) throw new Error('The link closed before the frame was written.')
+          await send(packet)
+        }
+      }),
       close: async () => {
         ours = true
         cleanup()

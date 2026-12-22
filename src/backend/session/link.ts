@@ -4,14 +4,12 @@ import type { LinkDefinitions, StreamName } from '../definitions'
 import { serviceCall } from '../protocol/calls'
 import { decodeFrame, decodeHello, encodeControl, encodeHello } from '../protocol/frame'
 import type { Frame, Hello, Request } from '../protocol/frame'
-import { ATT_VALUE_MAX, fragment, Reassembler } from '../transport/framing'
 import type { BleChannel, BleDeviceRef, BlePlatform, OpenSpec } from '../transport/types'
 import { CommandClient, CommandError } from './commands'
 import type { CommandOptions } from './commands'
 import type { LinkDiagnostic, LinkOptions, LinkState, LinkStatus, ReconnectPolicy, SessionInfo, StreamFrame } from './linkTypes'
 import { peersCall, readPeers } from './sessions'
 
-export { ATT_VALUE_MAX } from '../transport/framing'
 export type { LinkDiagnostic, LinkOptions, LinkState, LinkStatus, ReconnectPolicy, SessionInfo, StreamFrame } from './linkTypes'
 
 /** The dead-man's command and field in the sys service's descriptor (sys_system.md "Remote"). */
@@ -20,14 +18,14 @@ export const DEADMAN_COMMANDS = { service: 'SYS', set: 'DEADMAN', timeout: 'time
 /*
  * The link to one board over BLE: the session (sys_session.md), the commands, the streams, and a connection that keeps itself up.
  *
- *   - Opening is one call of the platform: the runIT service, written on its session characteristic (framed), heard on
- *     the same one and on the raw ones the board has (`logs`: the log lines, `telemetry`: the
- *     watches' entries). Then the session: this client's HELLO (its id as the source, a boot id of its own), until the board
- *     answers with its HELLO (its id, boot id, build), then SESSION PEERS for this session's dead-man. Nothing is subscribed:
- *     the board's setup links its errors and events to the session and its logs and watches to their characteristics.
+ *   - Opening is one call of the platform: the runIT service, written on its session characteristic, heard on the same one
+ *     and on the ones with no session the board has (`logs`: the log lines, `telemetry`: the watches' entries). The platform
+ *     takes and gives whole frames, however they travel (transport/types.ts). Then the session: this client's HELLO (its id as
+ *     the source, a boot id of its own), until the board answers with its HELLO (its id, boot id, build), then SESSION PEERS for
+ *     this session's dead-man. Nothing is subscribed: the board's setup links its errors and events to the session and its logs
+ *     and watches to their characteristics.
  *   - Every frame has the header of cmd.md: an ANSWER settles its request (seq and key), a PUSH is a stream by its key (a
- *     module's number: `errors`, `events`, `logs`, `watches`, `remote`), a CONTROL is the session's own. A raw characteristic
- *     carries one whole frame per notification; the session's are fragmented (transport/framing.ts).
+ *     module's number: `errors`, `events`, `logs`, `watches`, `remote`), a CONTROL is the session's own.
  *   - With the dead-man on, something goes to the board at least every third of its time (a PING when nothing else does). A
  *     NO_SESSION or a HELLO with a new boot id (the board restarted, or ended the session) fails the requests on the way and opens
  *     the session again. `disconnect()` sends NO_SESSION first: the board ends the session at once and frees the client's id.
@@ -36,7 +34,6 @@ export const DEADMAN_COMMANDS = { service: 'SYS', set: 'DEADMAN', timeout: 'time
  *     waits for it, up to `waitForLinkMs`.
  *   - A write that fails recycles the link, and so do requests that stop being answered (`stallAfter` timeouts in a row): after
  *     a GATT change the OS invalidates the handles and reports no disconnect.
- *   - The packets of one frame never interleave with another's: the board reassembles with one buffer.
  */
 
 const DEFAULT_RECONNECT: ReconnectPolicy = { delaysMs: [0, 100, 250, 500, 1000, 2000], maxAttempts: Number.POSITIVE_INFINITY, openTimeoutMs: 10_000 }
@@ -56,7 +53,6 @@ export class RunitLink {
   /** The catalog its commands are sent with (`LinkOptions.catalog`): `Services` on this link takes it. */
   readonly catalog: ServiceCatalog
   private readonly policy: ReconnectPolicy | undefined
-  private readonly packetBytes: number
   private readonly waitForLinkMs: number
   private readonly spec: OpenSpec
   private readonly streamNames: ReadonlyMap<number, StreamName>
@@ -64,11 +60,9 @@ export class RunitLink {
   private readonly streamHandlers = new Set<(frame: StreamFrame) => void>()
   private readonly diagnosticHandlers = new Set<(diagnostic: LinkDiagnostic) => void>()
   private readonly waiters = new Set<{ resolve: () => void; reject: (error: Error) => void }>()
-  private readonly reassembler: Reassembler
   /** This client's boot id, one per link: the board sees another one as a client that started over. */
   private readonly bootId = Math.floor(Math.random() * 0x100000000) >>> 0
   private channel: BleChannel | undefined
-  private tx: Promise<unknown> = Promise.resolve()
   private generation = 0
   private wanted = false
   private looping = false
@@ -90,12 +84,10 @@ export class RunitLink {
     const { src } = this.defs
     if (!Number.isInteger(this.clientId) || this.clientId < src.clientFirst || this.clientId > src.clientLast) throw new RangeError(`A client's id is ${src.clientFirst}..${src.clientLast}, not ${this.clientId}.`)
     this.policy = options.reconnect === false ? undefined : { ...DEFAULT_RECONNECT, ...options.reconnect }
-    this.packetBytes = Math.min(options.packetBytes ?? ATT_VALUE_MAX, ATT_VALUE_MAX)
     this.waitForLinkMs = options.waitForLinkMs ?? 5000
     const { gatt } = this.defs
     this.spec = { service: gatt.service, write: gatt.session, notify: [gatt.session], optional: [gatt.logs, gatt.telemetry] }
     this.streamNames = new Map(STREAM_NAMES.map((name) => [this.defs.streams[name], name]))
-    this.reassembler = new Reassembler(this.defs)
     this.commands = new CommandClient({
       defs: this.defs,
       src: this.clientId,
@@ -227,10 +219,12 @@ export class RunitLink {
     const device = this.current
     if (!device) throw new Error('No board chosen.')
     const generation = ++this.generation
-    this.reassembler.reset()
     const opening = this.platform.open(device, this.spec, {
-      onPacket: (characteristic, packet) => {
-        if (generation === this.generation) this.onPacket(characteristic, packet)
+      onFrame: (characteristic, frame) => {
+        if (generation === this.generation) this.onFrame(characteristic, frame)
+      },
+      onDropped: (characteristic, reason) => {
+        if (generation === this.generation) this.diagnose({ kind: 'dropped', characteristic, reason })
       },
       onClosed: (reason) => {
         if (generation === this.generation) this.lost(reason)
@@ -357,7 +351,6 @@ export class RunitLink {
     this.generation++
     this.reopening = false
     this.endSession()
-    this.reassembler.reset()
     this.commands.cancelAll(code, message)
   }
 
@@ -418,32 +411,10 @@ export class RunitLink {
   private sendFrame(frame: Uint8Array): Promise<void> {
     if (!this.channel) return Promise.reject(new Error('The link is down.'))
     this.lastSentAt = Date.now()
-    return this.writePackets(fragment(this.defs, frame, this.packetBytes), this.generation)
+    return this.channel.write(frame)
   }
 
-  /** The packets one after another, after what is already on its way. */
-  private writePackets(packets: readonly Uint8Array[], generation: number): Promise<void> {
-    const channel = this.channel
-    if (!channel) return Promise.reject(new Error('The link is down.'))
-    const result = this.tx.then(async () => {
-      for (const packet of packets) {
-        if (generation !== this.generation) throw new Error('The link changed while the frame was being written.')
-        await channel.write(packet)
-      }
-    })
-    this.tx = result.catch(() => undefined)
-    return result
-  }
-
-  /** The session's characteristic is framed; the others carry one whole frame per notification. */
-  private onPacket(characteristic: number, packet: Uint8Array): void {
-    let bytes = packet
-    if (characteristic === this.defs.gatt.session) {
-      const result = this.reassembler.push(packet)
-      if (!result) return
-      if ('dropped' in result) return this.diagnose({ kind: 'dropped', characteristic, reason: result.dropped })
-      bytes = result.frame
-    }
+  private onFrame(characteristic: number, bytes: Uint8Array): void {
     const frame = decodeFrame(this.defs, bytes)
     const { kind } = this.defs
     if (!frame) return this.diagnose({ kind: 'not-a-frame', characteristic, length: bytes.length })
