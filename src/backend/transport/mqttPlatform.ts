@@ -7,7 +7,6 @@ import {
   mqttTelemetryTopic,
   randomSessionId,
 } from '../protocol/mqtt'
-import { ATT_VALUE_MAX, fragment, Reassembler } from './framing'
 import type { MqttClient } from './mqttClient'
 import type { BleChannel, BleDeviceRef, BlePlatform, OpenHandlers, OpenSpec } from './types'
 
@@ -30,10 +29,8 @@ export type { TransportKind } from './switchablePlatform'
  * `BlePlatform` implementation over MQTT (`MqttClient`), so `RunitLink`, `Services`, `Watches`, `ErrorLog` and every screen
  * work identically over MQTT as they do over BLE.
  *
- * Because `RunitLink` speaks BLE-fragmented packets on `defs.gatt.session` while `provider_mqtt` publishes whole runIT
- * frames directly on MQTT, `MqttPlatform` reassembles outgoing fragments before PUBLISH and fragments incoming PUBLISHes
- * before handing them to `handlers.onPacket`. Self-echo is dropped by comparing `cmd_hdr_t.src` against the client's
- * source ID (`0xF0..0xFC`).
+ * A message is one whole runIT frame, as `provider_mqtt` publishes it. Self-echo is dropped by comparing `cmd_hdr_t.src`
+ * against the client's source ID (`0xF0..0xFC`).
  */
 
 const FRAME_SRC_OFFSET = structOffset('cmd_hdr_t', 'src')
@@ -82,7 +79,6 @@ export class MqttPlatform implements BlePlatform {
     const wantLogs = spec.optional?.includes(this.defs.gatt.logs) ?? false
     const wantTelemetry = spec.optional?.includes(this.defs.gatt.telemetry) ?? false
 
-    const reassembler = new Reassembler(this.defs)
     const unsubs: (() => Promise<void>)[] = []
     let clientSrc: number | undefined
     let closed = false
@@ -112,18 +108,16 @@ export class MqttPlatform implements BlePlatform {
         } else if (src >= this.defs.src.clientFirst && src <= this.defs.src.clientLast) {
           return
         }
-        for (const pkt of fragment(this.defs, payload, ATT_VALUE_MAX)) {
-          handlers.onPacket(this.defs.gatt.session, pkt)
-        }
+        handlers.onFrame(this.defs.gatt.session, payload)
       }))
       if (wantLogs) {
         unsubs.push(await this.client.subscribe(logsTopic, (_topic, payload) => {
-          if (!closed && payload.length > 0) handlers.onPacket(this.defs.gatt.logs, payload)
+          if (!closed && payload.length > 0) handlers.onFrame(this.defs.gatt.logs, payload)
         }))
       }
       if (wantTelemetry) {
         unsubs.push(await this.client.subscribe(telemetryTopic, (_topic, payload) => {
-          if (!closed && payload.length > 0) handlers.onPacket(this.defs.gatt.telemetry, payload)
+          if (!closed && payload.length > 0) handlers.onFrame(this.defs.gatt.telemetry, payload)
         }))
       }
     } catch (error) {
@@ -133,18 +127,14 @@ export class MqttPlatform implements BlePlatform {
     }
 
     return {
-      write: async (packet: Uint8Array) => {
+      write: async (frame: Uint8Array) => {
         if (closed) throw new Error('MQTT session channel is closed.')
-        const res = reassembler.push(packet)
-        if (!res) return
-        if ('dropped' in res) throw new Error(`MQTT TX framing error: ${res.dropped}`)
-        if (res.frame.length >= this.defs.frameHead) clientSrc = res.frame[FRAME_SRC_OFFSET]!
-        await this.client.publish(sessionTopic, res.frame)
+        if (frame.length >= this.defs.frameHead) clientSrc = frame[FRAME_SRC_OFFSET]!
+        await this.client.publish(sessionTopic, frame)
       },
       close: async () => {
         if (closed) return
         closed = true
-        reassembler.reset()
         await cleanup()
       },
     }

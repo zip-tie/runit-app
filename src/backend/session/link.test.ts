@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { bundledLinkDefinitions, bundledServiceCatalog } from '../definitions'
 import { decodeFrame, encodeControl, encodeFrame, encodeHello } from '../protocol/frame'
-import { fragment, Reassembler } from '../transport/framing'
 import type { BleChannel, BlePlatform, OpenHandlers } from '../transport/types'
 import { RunitLink } from './link'
 
@@ -12,16 +11,11 @@ function makeFakePlatform(options: { autoAnswerHello?: boolean } = {}) {
     handlers: OpenHandlers
     written: Uint8Array[]
     close: ReturnType<typeof vi.fn>
-    reassembler: Reassembler
     answerHello: boolean
   }[] = []
 
   const sendToLink = (ch: (typeof channels)[number], characteristic: number, frame: Uint8Array) => {
-    if (characteristic === defs.gatt.session) {
-      for (const p of fragment(defs, frame, 512)) ch.handlers.onPacket(characteristic, p)
-    } else {
-      ch.handlers.onPacket(characteristic, frame)
-    }
+    ch.handlers.onFrame(characteristic, frame)
   }
 
   const platform: BlePlatform = {
@@ -33,17 +27,14 @@ function makeFakePlatform(options: { autoAnswerHello?: boolean } = {}) {
         handlers,
         written: [] as Uint8Array[],
         close: vi.fn(async () => {}),
-        reassembler: new Reassembler(defs),
         answerHello: options.autoAnswerHello ?? true,
       }
       channels.push(ch)
 
       const channel: BleChannel = {
-        write: async (packet) => {
-          ch.written.push(packet)
-          const res = ch.reassembler.push(packet)
-          if (!res || !('frame' in res)) return
-          const frame = decodeFrame(defs, res.frame)
+        write: async (bytes) => {
+          ch.written.push(bytes)
+          const frame = decodeFrame(defs, bytes)
           if (!frame) return
           if (frame.kind === defs.kind.control && frame.data[0] === defs.control.hello && ch.answerHello) {
             queueMicrotask(() => {
@@ -107,7 +98,7 @@ describe('RunitLink', () => {
     expect(link.state).toBe('idle')
     expect(ch.close).toHaveBeenCalledTimes(1)
     const lastFrame = ch.written.at(-1)!
-    const decodedLast = decodeFrame(fake.defs, lastFrame.subarray(1))!
+    const decodedLast = decodeFrame(fake.defs, lastFrame)!
     expect(decodedLast.kind).toBe(fake.defs.kind.control)
     expect(decodedLast.data[0]).toBe(fake.defs.control.noSession)
   })
