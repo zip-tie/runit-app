@@ -115,7 +115,6 @@ function CommandTester({ device, entry, command, side, state, fixedPin, addTo }:
   )
 }
 
-/** Install and Remove (a project device) and Reset, Suspend, Resume (any device), as icons, live. */
 /**
  * The selected device's lifecycle as buttons of the main toolbar (Devices view, also in the board profile mode): Install and Remove on the board
  * now (a project device: the board's own are made by the profile at boot, so the profile mode has none), Reset, Suspend, Resume.
@@ -126,6 +125,7 @@ export function DeviceLifecycleButtons({ device, state }: { device: DeviceInfo |
   const own = device && state.scope === 'app' ? state.project.devices.find((d) => d.id === device.id) : undefined
   const known = device ? state.live.get(device.id) : undefined
   const present = known?.state === 'present'
+  const installed = device !== undefined && state.isInstalled(device.id)
   const suspended = present && known.suspended
   const off = !device || !state.connected || busy
   const send = (command: string) => state.services.device(device!.id, state.lifecycle.id, command)
@@ -133,12 +133,14 @@ export function DeviceLifecycleButtons({ device, state }: { device: DeviceInfo |
     <>
       {state.scope === 'app' && (
         <>
-          <button aria-label="Install the device on the board" data-help="Installs the selected project device on the board now (CREATE)." disabled={off || !own || present}
-            title={!device ? 'Choose a device' : !own ? 'Only a project device is installed from here' : present ? 'Already on board: remove first to reinstall' : 'Install on board now'}
+          <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
+            aria-label="Install the device on the board" data-help="Installs the selected project device on the board now (CREATE)." disabled={off || !own || installed}
+            title={!device ? 'Choose a device' : !own ? 'Only a project device is installed from here' : installed ? 'Already on board: remove first to reinstall' : 'Install on board now'}
             onClick={() => own && void go(() => state.install(own))}>
             <PlugZap aria-hidden="true" />
           </button>
-          <button className="toolbar-danger" aria-label="Uninstall the device from the board" data-help="Takes the selected project device off the board now; it stays in the project." disabled={off || !own || !present}
+          <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
+            className="toolbar-danger" aria-label="Uninstall the device from the board" data-help="Takes the selected project device off the board now; it stays in the project." disabled={off || !own || !installed}
             title="Take off the board now (refused while another device uses it); it stays in the project" onClick={() => void go(() => state.uninstall(own!.id))}>
             <Unplug aria-hidden="true" />
           </button>
@@ -249,7 +251,7 @@ export function PinPanel({ device, pin, state }: { device: DeviceInfo; pin: numb
   const { showError } = useErrorToast()
   const live = state.live.get(device.id)
   // The pin is set on the board at once (when the device is there) as well as in its start settings, so what the card shows is what the pin does.
-  const onBoard = state.connected && live !== undefined && live.state !== 'missing'
+  const onBoard = state.connected && live?.state === 'present'
   const set = (next: PinStart) => {
     const nextAnalog = isAnalogMode(next.mode)
     const blocked = noIntrMode(next.mode) || (!nextAnalog && next.interrupt !== undefined && isWindowIntrMode(next.interrupt.mode))

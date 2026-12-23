@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { BluetoothOff, ChevronDown, ChevronUp, Loader2, Plug, Unplug } from 'lucide-react'
 import { mqttMac, mqttSessionFilter } from '@backend'
 import type { LinkState, TransportKind } from '@backend'
-import type { Perspective } from '../remote/remote'
 import { Badge, Button, ChoiceField, FormRow, NumberField, SegmentedSwitch, Switch, TextField } from '@ui/components'
 import type { useLink } from './useLink'
 
@@ -33,7 +32,7 @@ function AddressField({ address, disabled, onCommit }: { address: string | undef
   )
 }
 
-/** A board linked to the main one, as its row shows it. */
+/** A board linked with the connected one, as its row shows it. */
 export interface LinkedRow {
   readonly key: string
   /** Its id in the project, once detected: the board a click shows. */
@@ -72,14 +71,16 @@ function BoardRow({ status, tone, name, detail, detailTitle, active, onShow }: {
 /** The right panel when the connection button is open: the transport (Bluetooth or MQTT), the board the app connects to and the boards
  *  linked to it, each a row (its state, its name, its address or topic folded under it), the one connection button, then for Bluetooth the
  *  boards nearby to pick from (desktop app), switching to another board and connecting automatically, for MQTT the broker and the board's name. */
-export function ConnectionPanel({ main, linked = [], shown = 'main', onShow, auto, onAuto }: {
+export function ConnectionPanel({ main, own, linked, shown, onShow, auto, onAuto }: {
   /** The app's own connection (useLink). */
   main: ReturnType<typeof useLink>
-  /** The boards linked to the main one, listed under it. */
-  linked?: readonly LinkedRow[]
+  /** The board of the project that is connected, once it is known which one it is. */
+  own?: { readonly board: number; readonly name: string }
+  /** The boards linked with the connected one, listed under it. */
+  linked: readonly LinkedRow[]
   /** The board the app shows, marked while there are others; `onShow` shows another. */
-  shown?: Perspective
-  onShow?: (board: Perspective) => void
+  shown: number
+  onShow: (board: number) => void
   auto: boolean
   onAuto: (on: boolean) => void
 }) {
@@ -97,22 +98,23 @@ export function ConnectionPanel({ main, linked = [], shown = 'main', onShow, aut
   const brokerConnecting = mqtt.status.state === 'connecting'
   const brokerLocked = brokerConnected || brokerConnecting
   const { broker, address, name: boardName } = mqtt.settings
-  const mac = mqttMac(address)
-  const mainName = ble ? board?.name ?? 'no board' : boardName
-  const mainDetail = ble ? board?.address : mac ? mqttSessionFilter(mac) : undefined
+  // Over MQTT the address is the shown board's until one is connected, then that one's.
+  const topics = mqttMac(up ? main.address : address)
+  const ownName = own?.name ?? (ble ? board?.name ?? 'no board' : boardName)
+  const ownDetail = ble ? board?.address : topics ? mqttSessionFilter(topics) : undefined
   return (
     <div className="connection-panel">
       <SegmentedSwitch label="Connection transport" options={TRANSPORT_OPTIONS} value={transport} onChange={(next) => void main.setTransport(next)} />
       <div className="connection-boards">
-        <BoardRow status={view?.status ?? 'Not connected'} {...(view ? { tone: view.tone } : {})} name={mainName}
-          {...(mainDetail ? { detail: mainDetail } : {})}
+        <BoardRow status={view?.status ?? 'Not connected'} {...(view ? { tone: view.tone } : {})} name={ownName}
+          {...(ownDetail ? { detail: ownDetail } : {})}
           detailTitle={ble ? "The board's Bluetooth address: the desktop app finds it by this" : "The topics of the board's sessions: the app takes a topic of its own for each connection"}
-          {...(many ? { active: shown === 'main', ...(onShow ? { onShow: () => onShow('main') } : {}) } : {})} />
+          {...(many ? { active: shown === own?.board, ...(own ? { onShow: () => onShow(own.board) } : {}) } : {})} />
         {linked.map((r) => {
           const v = LINK_VIEW[r.state]
           const id = r.board
           return <BoardRow key={r.key} status={v?.status ?? 'Not connected'} {...(v ? { tone: v.tone } : {})} name={r.name} detail={r.detail}
-            active={id !== undefined && shown === id} {...(id !== undefined && onShow ? { onShow: () => onShow(id) } : {})} />
+            active={id !== undefined && shown === id} {...(id !== undefined ? { onShow: () => onShow(id) } : {})} />
         })}
       </div>
       {ble && !available && <p className="connection-error">This browser has no Web Bluetooth. Use Chrome or Edge.</p>}

@@ -192,8 +192,8 @@ export const offlinePreviewSnapshot = (defs: LinkDefinitions): RoutingSnapshot =
   return {
     providers: [consoleProv, bleProv, bleLogs, bleTelem],
     sessions: [
-      { provider: 1, open: false, safety: false, buildId: 0, deadmanMs: 0, modules: [m.router!, m.errors!, m.sys_event!, m.watch!, m.log!, m.remote!, m.vm!] },
-      { provider: 3, open: false, safety: false, buildId: 0, deadmanMs: 0, modules: [m.router!, m.errors!, m.sys_event!, m.remote!, m.vm!] },
+      { provider: 1, open: false, safety: false, buildId: 0, deadmanMs: 0, openSeq: 0, modules: [m.router!, m.errors!, m.sys_event!, m.watch!, m.log!, m.remote!, m.vm!] },
+      { provider: 3, open: false, safety: false, buildId: 0, deadmanMs: 0, openSeq: 0, modules: [m.router!, m.errors!, m.sys_event!, m.remote!, m.vm!] },
     ],
     links,
     gatt: [],

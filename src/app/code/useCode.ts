@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { addVariable, checkVariables, createEngine, flattenVariables, locate, moveVariable, removeVariable, updateVariable } from '@engine'
 import type { ValueType, Variable } from '@engine'
-import type { ProjectFile } from '../project/projectFile'
-import type { useProject } from '../project/useProject'
+import type { BoardPart } from '../project/projectFile'
+import type { BoardProject } from '../project/useProject'
 import { blockName } from './blocks'
 import { arrayLevels, FOLDER_DEPTH_MAX, fitsIn, newArray, newVariable, newVariableId, STR_LENGTH } from './variables'
 import type { NewKind } from './variables'
@@ -13,7 +13,7 @@ type Patch = Parameters<typeof updateVariable>[2]
  * The Code view's variables: the project's tree, the selected variable, the closed folders, and the edits (each one an undo
  * step of the project; typing in one field is one step, by its key).
  */
-export function useCode(project: ReturnType<typeof useProject>) {
+export function useCode(project: BoardProject) {
   const program = project.project.program
   const tree = program.variables
   const engine = useMemo(() => createEngine(), [])
@@ -24,7 +24,7 @@ export function useCode(project: ReturnType<typeof useProject>) {
   const selected = selectedId === undefined ? undefined : locate(tree, selectedId)
 
   const setTree = (change: (tree: readonly Variable[]) => Variable[], key?: string) =>
-    project.edit((p: ProjectFile) => ({ ...p, program: { ...p.program, variables: change(p.program.variables) } }), key)
+    project.edit((p: BoardPart) => ({ ...p, program: { ...p.program, variables: change(p.program.variables) } }), key)
 
   /** Selects a variable and opens the folders it is in. */
   const select = (id: string | undefined) => {

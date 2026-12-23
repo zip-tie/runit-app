@@ -48,12 +48,24 @@ const BYE_WAIT_MS = 300
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
+/** Where a device really is: the link to its board, and its id there. */
+export interface DeviceRoute {
+  readonly link: RunitLink
+  readonly device: number
+}
+
 export class RunitLink {
   readonly defs: LinkDefinitions
   readonly commands: CommandClient
   readonly clientId: number
   /** The catalog its commands are sent with (`LinkOptions.catalog`): `Services` on this link takes it. */
   readonly catalog: ServiceCatalog
+  /**
+   * Where a device of this board is, by its id here (the app sets it): an alias is asked for on the board its device is
+   * on, so the app never goes over two hops. Undefined for one on a board the app does not reach. Absent: every device
+   * is on this board.
+   */
+  deviceRoute?: (device: number) => DeviceRoute | undefined
   private readonly policy: ReconnectPolicy | undefined
   private readonly waitForLinkMs: number
   private readonly spec: OpenSpec

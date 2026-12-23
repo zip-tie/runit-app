@@ -4,7 +4,8 @@ import type { RunitLink } from '@backend'
 import { newBlock } from '@engine'
 import { bundledBoard } from '../devices/boardDescriptor'
 import { DEVICE_CLASS, PROJECT_CLASS, PROJECT_RECORD_ID, SETTINGS_CLASS, USER_CLASS } from '../devices/devices'
-import { emptyProject } from '../project/projectFile'
+import { boardView, emptyPart, emptyProject } from '../project/projectFile'
+import type { BoardLink, BoardPart, BoardView, Step } from '../project/projectFile'
 import {
   connectionRecords,
   programBootSections,
@@ -13,20 +14,28 @@ import {
   staleRecords,
   writePlan,
   writeToBoard,
+  writtenText,
 } from './boardSync'
 
 describe('boardSync', () => {
   const defs = bundledLinkDefinitions()
   const catalog = bundledServiceCatalog()
   const board = bundledBoard('pcb')
+  const tag = { project: 'p', name: 'P', board: 1 }
+  /** Board 1 of a project with two boards, its part with `change`. */
+  const viewOf = (change: Partial<BoardPart> = {}, links: readonly BoardLink[] = []) => {
+    const project = emptyProject('P')
+    const two = { id: 2, name: 'Two', part: emptyPart() }
+    return boardView({ ...project, boards: [{ ...project.boards[0]!, part: { ...emptyPart(), ...change } }, two], links }, 1)
+  }
 
   it('orders writePlan so boot list and tag are removed first and written last', () => {
     const rec = { id: ((DEVICE_CLASS << 24) | 10) >>> 0, frames: [new Uint8Array([1, 2])] }
     const boot = { id: PROJECT_RECORD_ID, frames: [new Uint8Array([3, 4])] }
-    const tag = { id: PROJECT_TAG_RECORD_ID, frames: [new Uint8Array([5, 6])] }
+    const tagRecord = { id: PROJECT_TAG_RECORD_ID, frames: [new Uint8Array([5, 6])] }
     const dropId = ((DEVICE_CLASS << 24) | 99) >>> 0
 
-    const plan = writePlan([PROJECT_RECORD_ID, PROJECT_TAG_RECORD_ID, dropId], [rec], [dropId], boot, tag)
+    const plan = writePlan([PROJECT_RECORD_ID, PROJECT_TAG_RECORD_ID, dropId], [rec], [dropId], boot, tagRecord)
     expect(plan.map((s) => [s.kind, s.id])).toEqual([
       ['remove', PROJECT_RECORD_ID],
       ['remove', PROJECT_TAG_RECORD_ID],
@@ -45,28 +54,45 @@ describe('boardSync', () => {
     })
     const link = { defs, catalog, state: 'connected', request } as unknown as RunitLink
 
-    await expect(writeToBoard(link, catalog, board, emptyProject('P'), { project: 'p', name: 'P' })).rejects.toThrow('safe state')
+    await expect(writeToBoard(link, catalog, board, viewOf(), tag)).rejects.toThrow('safe state')
     expect(asked).toEqual(['SYS SAFE'])
   })
 
-  it('stores every link to another board, the wired ones too', async () => {
+  it('asks a board nothing while the project gives it two links to the same other board', async () => {
+    const request = vi.fn()
+    const link = { defs, catalog, state: 'connected', request } as unknown as RunitLink
+    const wire = (uart: number, from: number, to: number): BoardLink => ({ kind: 'uart', wire: { uart, tx: 17, rx: 18, baud: 115200 }, from, to })
+
+    await expect(writeToBoard(link, catalog, board, viewOf({}, [wire(1, 1, 2), wire(2, 2, 1)]), tag)).rejects.toThrow('two links')
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('stores the links the board makes, wired and wireless, not the ones made to it', async () => {
     const writes: number[] = []
+    const asked: string[] = []
     const { key } = catalog.service('ACTIONS')
     const { op } = catalog.command(catalog.service('ACTIONS'), 'WRITE')
     const request = vi.fn(async (req: { key: number; body: Uint8Array }, opts?: { label?: string }) => {
       if (req.key === key && req.body[1] === op) writes.push(...req.body.subarray(4)) // [dir][op][offset u16][data]
+      asked.push(opts?.label ?? '')
+      if (opts?.label?.includes('PEERS')) return new Uint8Array(1) // no session
+      if (opts?.label?.includes('LIST (links)')) return new Uint8Array(0) // no device
       return new Uint8Array(opts?.label === 'SYS SAFE' ? 5 : 2) // not in its safe state; ACTIONS LIST: 0 records
     })
     const link = { defs, catalog, state: 'connected', request } as unknown as RunitLink
-    const links = [
-      { kind: 'uart' as const, wire: { uart: 1, tx: 17, rx: 18, baud: 115200 } },
-      { kind: 'ble' as const, link: { addr: 'AA:BB:CC:DD:EE:FF', addrType: 0 } },
+    const links: BoardLink[] = [
+      { kind: 'uart', wire: { uart: 1, tx: 17, rx: 18, baud: 115200 }, from: 1, to: 2 },
+      { kind: 'ble', link: { addr: 'AA:BB:CC:DD:EE:FF', addrType: 0 }, from: 1 },
     ]
+    const toIt: BoardLink = { kind: 'uart', wire: { uart: 2, tx: 4, rx: 5, baud: 57600 }, from: 2 }
 
-    await writeToBoard(link, catalog, board, { ...emptyProject('P'), links }, { project: 'p', name: 'P' })
+    await writeToBoard(link, catalog, board, viewOf({}, [...links, toIt]), tag)
 
     const image = [...frameImage(linkFrames(defs, catalog, links))].join()
     expect(writes.join()).toContain(image)
+    // Made last, once everything is stored: the Write may have come over a link.
+    expect(asked.findIndex((l) => l.includes('PEERS'))).toBeGreaterThan(asked.lastIndexOf('ACTIONS WRITE'))
+    expect(asked.filter((l) => l.includes('ATTACH'))).toHaveLength(2)
   })
 
   it('identifies stale records without ever touching boot list, user actions or Wi-Fi/MQTT records', () => {
@@ -89,26 +115,21 @@ describe('boardSync', () => {
   })
 
   it('builds programBootSections for empty, disabled, invalid and valid programs', () => {
-    expect(programBootSections(defs, catalog, board, emptyProject('E')).kind).toBe('empty')
+    expect(programBootSections(defs, catalog, board, viewOf()).kind).toBe('empty')
 
-    const disabled = {
-      ...emptyProject('D'),
+    const disabled = viewOf({
       autorun: false,
       program: {
         variables: [{ id: 'v1', kind: 'value' as const, name: 'x', type: 'f32' as const, count: 1 }],
         blocks: [],
       },
-    }
+    })
     expect(programBootSections(defs, catalog, board, disabled).kind).toBe('disabled')
 
-    const invalid = {
-      ...emptyProject('I'),
-      program: { variables: [], blocks: [newBlock('bad', 'no_such_block')] },
-    }
+    const invalid = viewOf({ program: { variables: [], blocks: [newBlock('bad', 'no_such_block')] } })
     expect(programBootSections(defs, catalog, board, invalid).kind).toBe('invalid')
 
-    const valid = {
-      ...emptyProject('V'),
+    const valid = viewOf({
       program: {
         variables: [{ id: 'v1', kind: 'value' as const, name: 'x', type: 'f32' as const, count: 1 }],
         blocks: [
@@ -118,9 +139,46 @@ describe('boardSync', () => {
           }),
         ],
       },
-    }
+    })
     const built = programBootSections(defs, catalog, board, valid)
     expect(built.kind).toBe('ok')
     expect(built.sections.length).toBeGreaterThan(0)
+  })
+})
+
+describe('what a Write puts on the board', () => {
+  const step = (device: number): Step => ({ kind: 'device', device, contract: 'IO', command: 'LEVEL', args: { pin: 0, level: 1 } })
+  const alias = (id: number, name = `PWM ${id}`) => ({ id, type: 'pca9685', name, board: 2, remoteId: id })
+  const uart = (from: number, to: number, controller = 1): BoardLink => ({ kind: 'uart', wire: { uart: controller, tx: 17, rx: 18, baud: 115200 }, from, to })
+  const part: BoardPart = { ...emptyPart(), devices: [alias(40), alias(41)], actions: [{ id: 1, name: 'Act', steps: [step(40)] }] }
+  const two = { id: 2, name: 'Two', part: emptyPart() }
+  const view: BoardView = { ...part, id: 1, name: 'One', boards: [two], links: [uart(1, 2)] }
+  const same = (change: Partial<BoardView>) => writtenText({ ...view, ...change }) === writtenText(view)
+  const showing = (board: number) => ({
+    objects: [
+      { id: 1, kind: 'screen' as const, name: 'Main' },
+      { id: 2, kind: 'bar' as const, name: 'Bar', parent: 1, bindings: { value: { source: { kind: 'variable' as const, id: 'v1', board } } } },
+    ],
+  })
+
+  it('is not changed by what stays in the app: an alias nothing uses, a name, a link another board makes', () => {
+    expect(same({ devices: [alias(40), alias(41, 'Renamed'), alias(42)], pinAliases: [{ device: 41, pin: 1, name: 'LED' }] })).toBe(true)
+    expect(same({ name: 'Rover', boards: [{ ...two, name: 'Pump', part: { ...emptyPart(), devices: [{ id: 9, type: 'pca9685', name: 'PWM' }] } }] })).toBe(true)
+    expect(same({ links: [uart(1, 2), uart(2, 1, 2)] })).toBe(true)
+    expect(same({ powerDisplay: [] })).toBe(true)
+  })
+
+  it('is changed by a used alias, and by the kind of link it goes over', () => {
+    expect(same({ actions: [{ id: 1, name: 'Act', steps: [step(40), step(41)] }] })).toBe(false)
+    expect(same({ links: [{ kind: 'ble', link: { addr: 'AA:00:00:00:00:02', addrType: 0 }, from: 2, to: 1 }, uart(1, 3)] })).toBe(false)
+  })
+
+  it('is changed by the links the board makes', () => {
+    expect(same({ links: [uart(1, 2), uart(1, 3, 2)] })).toBe(false)
+  })
+
+  it("is changed by its program's values on another board's screens, not by the others there", () => {
+    expect(same({ boards: [{ ...two, part: { ...emptyPart(), screens: showing(1) } }] })).toBe(false)
+    expect(same({ boards: [{ ...two, part: { ...emptyPart(), screens: showing(3) } }] })).toBe(true)
   })
 })

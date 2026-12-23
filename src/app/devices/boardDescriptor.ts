@@ -52,7 +52,10 @@ export interface PowerProbe {
   readonly channel: number
 }
 
-/** The board's power hardware (board.json `power`): what a project's power manager works with (`ProjectFile.powerManager`). */
+/**
+ * The board's power hardware (board.json `power`): what a project's power manager works with
+ * (`BoardPart.powerManager`).
+ */
 export interface BoardPower {
   /** The limits of the board's input (`power.limits` of board.json), which its profile gives the power manager. */
   readonly limits: { readonly max_mV: number; readonly max_mA: number; readonly reserve_mW: number; readonly unknown_source_mA: number; readonly vreg_efficiency_pct: number }
@@ -82,23 +85,17 @@ export const boardKinds = (): readonly BoardKind[] => {
   return files.map(boardFileToKind)
 }
 
-/** Default board kind for the main board (from `ui-specs/workspace.json`, falling back to the first bundled board). */
-export const defaultMainBoardKind = (): BoardKind => {
+/** The board kind a board starts on (from `ui-specs/workspace.json`, falling back to the first bundled board). */
+export const defaultBoardKind = (): BoardKind => {
   const kinds = boardKinds()
-  return kinds.includes(workspaceSpec.boards.defaultMain) ? workspaceSpec.boards.defaultMain : (kinds[0] ?? ROOT_BOARD_KIND)
-}
-
-/** Default board kind for a remote/secondary board (from `ui-specs/workspace.json`, falling back to the first bundled board). */
-export const defaultRemoteBoardKind = (): BoardKind => {
-  const kinds = boardKinds()
-  return kinds.includes(workspaceSpec.boards.defaultRemote) ? workspaceSpec.boards.defaultRemote : (kinds[0] ?? ROOT_BOARD_KIND)
+  return kinds.includes(workspaceSpec.boards.default) ? workspaceSpec.boards.default : (kinds[0] ?? ROOT_BOARD_KIND)
 }
 
 /** Every bundled board, in the order the app lists them (dynamically discovered from `common/board*.json`). */
 export const BOARD_KINDS: readonly BoardKind[] = boardKinds()
 
-/** A bundled board (`board*.json`); defaults to `defaultMainBoardKind()`. */
-export const bundledBoard = (kind: BoardKind = defaultMainBoardKind()): BoardDescriptor => {
+/** A bundled board (`board*.json`); defaults to `defaultBoardKind()`. */
+export const bundledBoard = (kind: BoardKind = defaultBoardKind()): BoardDescriptor => {
   const boards = getRuntimeBundle().boards
   const fallback = Object.values(boards)[0]
   const json = (boards[boardKindToFile(kind)] ?? boards[ROOT_BOARD_FILE] ?? fallback) as {

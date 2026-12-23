@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Watches, serviceCall } from '@backend'
 import type { RunitLink } from '@backend'
 import type { Project } from '@engine'
-import type { ProjectFile } from '../project/projectFile'
-import type { ProjectState } from '../project/useProject'
+import type { BoardPart } from '../project/projectFile'
+import type { BoardProject } from '../project/useProject'
 import type { DevicesState } from '../devices/useDevices'
 import {
   addScreen, addWidget, buildCommands, contentSize, diffCommands, displayChain, displayOrientation, displaySize, effectiveRotation,
@@ -11,9 +11,8 @@ import {
   startScreen, updateObject,
 } from './screens'
 import type { ProjectScreens, ScreenCall, ScreenObject, ScreenRotation, WidgetKind } from './screens'
-import { twinSources, twinTrails } from './twin'
+import { twinAsks, twinSources, twinTrails } from './twin'
 import type { TwinRequest } from '../useVm'
-import type { MainTwinAsk } from './mainTwin'
 
 /** How often the board looks whether its display shows another screen (a watch ON_CHANGE: it sends only a change). */
 const SHOWN_EVERY_MS = 100
@@ -28,10 +27,10 @@ interface LiveState {
   readonly rotation: ScreenRotation
 }
 
-/** The project with `screens` (none left and default rotation: the part goes). */
-const withScreens = (project: ProjectFile, screens: ProjectScreens): ProjectFile => {
-  if (screens.objects.length > 0 || screens.rotation !== undefined) return { ...project, screens }
-  const { screens: _gone, ...rest } = project
+/** The board's part with `screens` (none left and default rotation: they go). */
+const withScreens = (part: BoardPart, screens: ProjectScreens): BoardPart => {
+  if (screens.objects.length > 0 || screens.rotation !== undefined) return { ...part, screens }
+  const { screens: _gone, ...rest } = part
   return rest
 }
 
@@ -46,7 +45,7 @@ const withScreens = (project: ProjectFile, screens: ProjectScreens): ProjectFile
  * which screen it shows (`SCREEN SHOWN`, watched on change), and `twinRequest` asks `useVm` for the program's values bound on
  * that screen alone; leaving the view stops both. The twin and the live view exclude each other.
  */
-export function useScreens(project: ProjectState, devices: DevicesState, onError: (message: string) => void, visible: boolean, link: RunitLink, written?: Project) {
+export function useScreens(project: BoardProject, devices: DevicesState, onError: (message: string) => void, visible: boolean, link: RunitLink, written?: Project) {
   const screens = project.project.screens ?? EMPTY_SCREENS
   const [selectedId, setSelectedId] = useState<number | undefined>()
   // The widget picked in the palette: the next click on the canvas puts it there.
@@ -84,13 +83,11 @@ export function useScreens(project: ProjectState, devices: DevicesState, onError
   const twinRequest = useMemo<TwinRequest | undefined>(() => (twinOn ? { sources: twinSources(screens, twinScreen), trails: twinTrails(screens, twinScreen), ...(written ? { written } : {}) } : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [twinOn, twinKey, written])
-  // On another board: the main board's values on the screen its display shows, asked of the main board (mainTwin.ts).
-  const mainKey = JSON.stringify([twinSources(screens, twinScreen, true), [...twinTrails(screens, twinScreen, true)]])
-  const mainTwinAsk = useMemo<MainTwinAsk | undefined>(() => {
-    const sources = twinSources(screens, twinScreen, true)
-    return twinOn && sources.length > 0 ? { sources, trails: twinTrails(screens, twinScreen, true) } : undefined
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [twinOn, mainKey])
+  // The other boards' values on the screen the display shows, asked of those boards (boardTwins.ts).
+  const asks = twinOn ? twinAsks(screens, twinScreen) : undefined
+  const asksKey = asks && JSON.stringify([...asks].map(([board, ask]) => [board, ask.sources, [...ask.trails]]))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const boardAsks = useMemo(() => asks, [asksKey])
 
   const shown = twinScreen !== undefined ? objectOf(screens, twinScreen) : screenOf(screens, selectedId) ?? startScreen(screens)
   const rotation: ScreenRotation = display ? effectiveRotation(screens, display) : (screens.rotation ?? 0)
@@ -219,7 +216,7 @@ export function useScreens(project: ProjectState, devices: DevicesState, onError
     newScreen, newWidget, armed, arm: setArmed, remove, update, preview, setStart, setRotation, rotate,
     live, liveBusy, toggleLive, canLive: connected && display !== undefined,
     /** The twin: on (the button), following the board now (`twinOn`: connected, a display, the view open), the screen the board shows (0: none; undefined: not said yet), the request for `useVm`. */
-    twin, twinOn, boardShown, toggleTwin, twinRequest, mainTwinAsk,
+    twin, twinOn, boardShown, toggleTwin, twinRequest, boardAsks,
   }
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createEngine, type Project } from '@engine'
 import type { ProjectScreens } from './screens'
-import { renderTemplate, twinPlan, twinScreens, twinSources, twinTrails, type TwinValues } from './twin'
+import { renderTemplate, twinAsks, twinPlan, twinScreens, twinSources, twinTrails, type TwinValues } from './twin'
 
 describe('twin', () => {
   const engine = createEngine()
@@ -118,5 +118,25 @@ describe('twin', () => {
 
     expect(renderTemplate({ text: '{0}', slots: [{ source: { kind: 'variable', id: 'missing' } }] }, values, program, engine.catalog))
       .toBe('--')
+  })
+
+  it('asks each board for the values of its program on the screen shown, as that program names them', () => {
+    const of = (id: string, board?: number) => ({ source: { kind: 'variable' as const, id, ...(board !== undefined ? { board } : {}) } })
+    const screens: ProjectScreens = {
+      objects: [
+        { id: 1, kind: 'screen', name: 'Main' },
+        { id: 2, kind: 'chart', name: 'C', parent: 1, points: 30, bindings: { value: of('v_num', 2) } },
+        { id: 3, kind: 'label', name: 'L', parent: 1, textTemplate: { text: '{0}{1}', slots: [of('v_sec'), of('v_sec', 3)] } },
+        { id: 4, kind: 'screen', name: 'Hidden' },
+        { id: 5, kind: 'bar', name: 'B', parent: 4, bindings: { value: of('v_num', 4) } },
+      ],
+    }
+    const asks = twinAsks(screens, 1)!
+    expect([...asks.keys()]).toEqual([2, 3])
+    expect(asks.get(2)).toEqual({ sources: [{ kind: 'variable', id: 'v_num' }], trails: new Map([['variable:v_num', 30]]) })
+    expect(asks.get(3)!.sources).toEqual([{ kind: 'variable', id: 'v_sec' }])
+    expect(twinSources(screens, 1)).toEqual([{ kind: 'variable', id: 'v_sec' }])
+    expect(twinTrails(screens, 1).size).toBe(0)
+    expect(twinAsks(screens, undefined)).toBeUndefined()
   })
 })

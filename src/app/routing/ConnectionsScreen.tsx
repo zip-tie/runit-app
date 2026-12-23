@@ -10,7 +10,7 @@ import workspaceSpec from '../ui-specs/workspace.json'
 import { ErrorsCard } from '../console/ErrorView'
 import { buildProviderRegistry } from './providerRegistry'
 import type { ProviderRegistry } from './providerRegistry'
-import type { ProjectFile } from '../project/projectFile'
+import type { BoardPart } from '../project/projectFile'
 import type { DeviceInfo } from '../devices/devices'
 import { chipLinks, chipState, sessionChipState } from './connections'
 import type { Endpoint } from './connections'
@@ -226,7 +226,7 @@ export interface WiredConnections {
   readonly name: string
   readonly link: RunitLink
   readonly connected: boolean
-  readonly project: ProjectFile
+  readonly project: BoardPart
   readonly devices: readonly DeviceInfo[]
   readonly onName: (id: number, name: string) => void
 }

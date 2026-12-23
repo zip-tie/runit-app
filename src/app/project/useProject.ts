@@ -3,43 +3,22 @@ import { bundledServiceCatalog } from '@backend'
 import { bundledProfiles } from '../devices/profileLibrary'
 import { changeProfileLibrary, profileLibrary } from '../devices/profileStore'
 import { adoptProfiles, embeddedProfiles } from '../devices/projectProfiles'
-import { editEverywhere, editTracked, redoTracked, resetTracked, startTracked, undoTracked } from './history'
 import type { TrackedHistory } from './history'
-import { boardProject, emptyProject, parseProject, PROJECT_EXTENSION, projectFileName, serializeProject, withBoardProject } from './projectFile'
-import type { ProjectFile } from './projectFile'
+import { boardView, emptyProject, keepView, parseProject, PROJECT_EXTENSION, projectFileName, serializeProject } from './projectFile'
+import type { BoardPart, BoardView, ProjectFile } from './projectFile'
+import { editPart, editWhole, openHistory, projectOf, redoPart, redoWhole, renumber, reportPart, reportWhole, startProject, undoPart, undoWhole } from './projectHistory'
+import type { ProjectHistory } from './projectHistory'
 import { newProjectId, readIndex, readProjectText, removeProjectText, writeIndex, writeProjectText } from './projectStore'
 import type { ProjectIndex } from './projectStore'
-import { useTrackedHistory } from './useTrackedHistory'
+import type { UndoStore } from './useUndoTimeline'
 
 /*
- * The open project and the list of projects the app keeps (projectStore.ts): its undo history, New, Import and Export, switching
- * to another project of the list and deleting one. The open project is written to storage on every change; a switch starts a
- * new undo history. One project holds every board: another board's view edits its part (`useBoardView`) with an undo history of its
- * own, so Undo on one board never takes back what was done on another.
+ * The open project and the list of projects the app keeps (projectStore.ts): its undo histories (projectHistory.ts),
+ * New, Import and Export, switching to another project of the list and deleting one. The open project is written to
+ * storage on every change; a switch starts the histories again. One project holds every board, and each board's view is
+ * the same thing (`useBoardView`): it edits that board's part, with an undo history of its own, and has the whole
+ * project beside it.
  */
-
-/**
- * `next` with each board's own project as `now` has it: the main board's Undo and Redo move its own part, never a board's (that
- * board's view has its history). A board `now` lacks (forgotten, Undo brings it back) keeps the one `next` has.
- */
-export const withBoardProjectsOf = (next: ProjectFile, now: ProjectFile): ProjectFile => {
-  if (!next.boards || next.boards === now.boards) return next
-  const boards = next.boards.map((b) => {
-    const kept = now.boards?.find((o) => o.id === b.id)
-    if (!kept || kept.project === b.project) return b
-    const { project: _past, ...rest } = b
-    return kept.project ? { ...rest, project: kept.project } : rest
-  })
-  return boards.every((b, i) => b === next.boards![i]) ? next : { ...next, boards }
-}
-
-/** Undo or Redo of the main board's history, the boards' own projects left as they are. */
-const keepingBoards = (move: (t: TrackedHistory<ProjectFile>) => TrackedHistory<ProjectFile>) => (t: TrackedHistory<ProjectFile>): TrackedHistory<ProjectFile> => {
-  const moved = move(t)
-  if (moved === t) return t
-  const present = withBoardProjectsOf(moved.history.present, t.history.present)
-  return present === moved.history.present ? moved : { ...moved, history: { ...moved.history, present } }
-}
 
 /** The index the app starts with: the stored one when its open project reads, else a new empty project is made and opened. */
 const startIndex = (): { index: ProjectIndex; project: ProjectFile } => {
@@ -82,12 +61,11 @@ const download = (name: string, text: string) => {
 export function useProject(onError?: (text: string) => void) {
   const [start] = useState(startIndex)
   const [index, setIndex] = useState<ProjectIndex>(start.index)
-  const [tracked, setTracked] = useState<TrackedHistory<ProjectFile>>(() => startTracked(start.project))
+  const [histories, setHistories] = useState<ProjectHistory>(() => startProject(start.project))
   const reportError = useCallback((text: string, problems?: readonly string[]) => {
     onError?.(problems && problems.length > 0 ? `${text} ${problems[0]}` : text)
   }, [onError])
-  const { history, recordSeq, resetSeq } = tracked
-  const project = history.present
+  const project = projectOf(histories)
   const text = serializeProject(project)
 
   /* The text the open project had when it was opened: storing it again is no change (its time stays). */
@@ -103,21 +81,33 @@ export function useProject(onError?: (text: string) => void) {
     })
   }, [text, index.current, project.name])
 
-  /** An edit of the project, undone with Undo. Edits with the same `key` in quick succession are undone together. */
+  /**
+   * An edit of the whole (its name, boards, links or broker; never a board's part), undone with Undo. Edits with the
+   * same `key` in quick succession are undone together.
+   */
   const edit = useCallback((change: (project: ProjectFile) => ProjectFile, key?: string) => {
     const now = Date.now()
-    setTracked((t) => editTracked(t, change, key, now))
+    setHistories((h) => editWhole(h, change, key, now))
   }, [])
-  /** A change that is no step of this history (a board's view's own edit of its part). */
-  const editQuiet = useCallback((change: (project: ProjectFile) => ProjectFile) => setTracked((t) => {
-    const next = change(t.history.present)
-    return next === t.history.present ? t : { ...t, history: { ...t.history, present: next } }
+  /**
+   * What a board says of itself (its address, its name, who is on a link): in every state, so Undo never takes it back.
+   */
+  const editReported = useCallback((change: (project: ProjectFile) => ProjectFile) => setHistories((h) => reportWhole(h, change)), [])
+  /** Board `from` has the id `to`, wherever the project names it. */
+  const renumberTo = useCallback((from: number, to: number) => setHistories((h) => renumber(h, from, to)), [])
+  /** The same for the part of one board (`useBoardView`). */
+  const parts = useMemo(() => ({
+    edit: (id: number, change: (part: BoardPart) => BoardPart, key?: string) => {
+      const now = Date.now()
+      setHistories((h) => editPart(h, id, change, key, now))
+    },
+    editReported: (id: number, change: (part: BoardPart) => BoardPart) => setHistories((h) => reportPart(h, id, change)),
+    undo: (id: number) => setHistories((h) => undoPart(h, id)),
+    redo: (id: number) => setHistories((h) => redoPart(h, id)),
   }), [])
-  /** What a board reports of itself (its id, address, name, the boards linked to it): in every state, so Undo never takes it back. */
-  const editReported = useCallback((change: (project: ProjectFile) => ProjectFile) => setTracked((t) => editEverywhere(t, change)), [])
   const rename = useCallback((name: string) => edit((p) => (p.name === name ? p : { ...p, name }), 'name'), [edit])
-  const undo = useCallback(() => setTracked(keepingBoards(undoTracked)), [])
-  const redo = useCallback(() => setTracked(keepingBoards(redoTracked)), [])
+  const undo = useCallback(() => setHistories(undoWhole), [])
+  const redo = useCallback(() => setHistories(redoWhole), [])
 
   /** Opens project `id` of `next` (the index with it in), `opened` its contents: a new undo history starts. */
   const show = (next: ProjectIndex, id: string, contents: ProjectFile) => {
@@ -125,7 +115,7 @@ export function useProject(onError?: (text: string) => void) {
     opened.current = serializeProject(contents)
     writeIndex(shown)
     setIndex(shown)
-    setTracked((t) => resetTracked(t, contents))
+    setHistories((h) => openHistory(h, contents))
   }
 
   /** Adds `contents` to the list as a new project (`id`: the one a board names) and opens it. */
@@ -186,15 +176,14 @@ export function useProject(onError?: (text: string) => void) {
   return {
     project,
     edit,
-    editQuiet,
     editReported,
+    renumber: renumberTo,
+    parts,
+    histories,
     rename,
     undo,
     redo,
-    canUndo: history.past.length > 0,
-    canRedo: history.future.length > 0,
-    recordSeq,
-    resetSeq,
+    ...storeOf(histories.whole),
     /** The open project's text as it is stored (its size is shown). */
     text,
     /** The projects of the list and the open one's id. */
@@ -211,20 +200,37 @@ export function useProject(onError?: (text: string) => void) {
 
 export type ProjectState = ReturnType<typeof useProject>
 
+/** What the undo timeline needs of a history (useUndoTimeline.ts). */
+const storeOf = (tracked: TrackedHistory<unknown> | undefined): Omit<UndoStore, 'undo' | 'redo'> => ({
+  canUndo: !!tracked && tracked.history.past.length > 0,
+  canRedo: !!tracked && tracked.history.future.length > 0,
+  recordSeq: tracked?.recordSeq ?? 0,
+  resetSeq: tracked?.resetSeq ?? 0,
+})
+
 /**
- * The project as the view of board `id` (another board of the project) sees it: that board's own project (`ProjectBoard.project`),
- * with an undo history of its own; each edit is put in the whole project quietly (no step of the main board's history). The file
- * actions and the list stay the whole project's. A change of that part from elsewhere (another project opened) starts the history again.
+ * One board of the project as its view works on it: what it sees (`BoardView`), the edits of its part and their undo,
+ * and the whole project.
  */
-export function useBoardView(main: ProjectState, id: number): ProjectState {
-  const { editQuiet } = main
-  const project = useMemo(() => boardProject(main.project, id), [main.project, id])
-  const { edit, undo, redo, canUndo, canRedo, recordSeq, resetSeq } = useTrackedHistory(project, (present) => editQuiet((p) => withBoardProject(p, id, present)))
-  const rename = useCallback((name: string) => edit((p) => (p.name === name ? p : { ...p, name }), 'name'), [edit])
-  return {
-    ...main, project, edit, rename, undo, redo,
-    editQuiet: (change) => editQuiet((p) => withBoardProject(p, id, change(boardProject(p, id)))),
-    editReported: (change) => main.editReported((p) => withBoardProject(p, id, change(boardProject(p, id)))),
-    canUndo, canRedo, recordSeq, resetSeq,
-  }
+export interface BoardProject extends UndoStore {
+  readonly project: BoardView
+  readonly edit: (change: (part: BoardPart) => BoardPart, key?: string) => void
+  /** What the board says of itself: in every state, so Undo never takes it back. */
+  readonly editReported: (change: (part: BoardPart) => BoardPart) => void
+  readonly whole: ProjectState
+}
+
+/** The project as the view of board `id` works on it. */
+export function useBoardView(whole: ProjectState, id: number): BoardProject {
+  const { project, parts, histories } = whole
+  const next = useMemo(() => boardView(project, id), [project, id])
+  const last = useRef(next)
+  last.current = keepView(last.current, next)
+  const edits = useMemo(() => ({
+    edit: (change: (part: BoardPart) => BoardPart, key?: string) => parts.edit(id, change, key),
+    editReported: (change: (part: BoardPart) => BoardPart) => parts.editReported(id, change),
+    undo: () => parts.undo(id),
+    redo: () => parts.redo(id),
+  }), [parts, id])
+  return { project: last.current, ...edits, ...storeOf(histories.parts.get(id)), whole }
 }

@@ -146,20 +146,19 @@ const CREATE = 'CREATE'
 const CREATE_REMOTE = 'CREATE_REMOTE'
 
 /**
- * CREATE of a device of type `type` (a device descriptor's id or type id) under `device`: the device contract's write, whose
- * fields are the type, the flags and the type's config struct (sys_device.md: `[type u16][flags u8][config]`). `system`: the
- * device is the board's own (`SYS_DEVICE_CREATE_SYSTEM`).
+ * CREATE of a device of type `type` (a device descriptor's id or type id) under `device`: the device contract's write,
+ * whose fields are the type, the flags and the type's config struct (sys_device.md: `[type u16][flags u8][config]`).
+ * `flag`: the device is the board's own (`system`), or one the REMOVE sweep leaves (`keep`).
  */
-export const createDeviceCall = (catalog: ServiceCatalog, device: number, type: string | number, config?: FieldValues, system = false): ServiceCall => {
+export const createDeviceCall = (catalog: ServiceCatalog, device: number, type: string | number, config?: FieldValues, flag?: 'system' | 'keep'): ServiceCall => {
   const deviceType = catalog.device(type)
   const lifecycle = lifecycleOf(catalog)
   const create = catalog.command(lifecycle, CREATE)
   const [typeField, flagsField, configField] = create.write?.args?.fields ?? []
   if (!typeField || !flagsField || !configField) throw new Error(`${lifecycle.id} ${CREATE} has no write with a type, flags and config fields.`)
-  if (system && catalog.createSystem === undefined) throw new Error('The flag of the board\'s own device is not published (device_create_flag).')
   if (!deviceType.config && config && Object.keys(config).length > 0) throw new PayloadError(`${deviceType.id} has no config.`)
   const body = deviceType.config ? encodeFields(deviceType.config, config) : new Uint8Array(0)
-  const args = { [typeField.id]: deviceType.typeId!, [flagsField.id]: system ? catalog.createSystem! : 0, [configField.id]: body }
+  const args = { [typeField.id]: deviceType.typeId!, [flagsField.id]: flag ? catalog.createFlags[flag] : 0, [configField.id]: body }
   const call = deviceCall(catalog, device, lifecycle.id, CREATE, args, 'write')
   return { ...call, label: `device ${device} ${lifecycle.id} ${CREATE} ${deviceType.id}` }
 }
@@ -255,7 +254,7 @@ export const readDeviceFrame = (catalog: ServiceCatalog, frame: Uint8Array, type
       const type = catalog.typeOf(Number(head[args.fields[0]!.id]))
       if (!type) return undefined
       const body = head[args.fields[2]!.id] as Uint8Array
-      const system = catalog.createSystem !== undefined && (Number(head[args.fields[1]!.id]) & catalog.createSystem) !== 0
+      const system = (Number(head[args.fields[1]!.id]) & catalog.createFlags.system) !== 0
       return { device, entry, command, side, create: { type, system, ...(type.config ? { config: decodeFields(type.config, body) } : {}) } }
     }
     return { device, entry, command, side, ...(args ? { args: decodeFields(args, payload) } : {}) }

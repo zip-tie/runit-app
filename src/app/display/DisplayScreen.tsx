@@ -8,7 +8,7 @@ import { JsonLayoutRenderer } from '@ui/framework'
 import type { LayoutNode } from '@ui/framework'
 import workspaceSpec from '../ui-specs/workspace.json'
 import type { Choice } from '@ui/components'
-import type { ProjectFile } from '../project/projectFile'
+import type { PartState } from '../devices/useBoardProfile'
 import { FieldsForm } from '../devices/FieldsForm'
 import { boardDisplays, spiBus, withScreen } from './display'
 import { displayOrientation, effectiveRotation, EMPTY_SCREENS, isRotation, setScreenRotation } from '../screens/screens'
@@ -176,7 +176,7 @@ function DisplayPanel({ device, devices, onBeforeRemove, tools }: {
 export function DisplayScreen({ devices, owner, profileMode = false, locked = false }: {
   devices: DevicesState
   /** Where the screen turned on is made: the project, or the board profile in its mode. */
-  owner: { readonly project: ProjectFile; readonly edit: (change: (p: ProjectFile) => ProjectFile) => void }
+  owner: PartState
   profileMode?: boolean
   locked?: boolean
 }) {

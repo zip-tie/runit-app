@@ -1,21 +1,24 @@
 import type { CatalogEntry, FieldValues, PinRef, ServiceCatalog } from '@backend'
-import { emptyProject } from '../project/projectFile'
-import type { ProfileReservedPin, ProjectDevice, ProjectFile, Step } from '../project/projectFile'
+import { emptyProfile } from '../project/projectFile'
+import type { BoardProfile, ProfileReservedPin, ProjectDevice, Step } from '../project/projectFile'
 import { boardType, createConfig } from './devices'
 import type { BoardDescriptor, BoardDevice } from './boardDescriptor'
 
 /*
- * The board's profile as the app edits and keeps it, pure. The board is a list of devices, each its install (type and config, its
- * pins and place on an I2C bus inside the config) and its boot package (`defaults`: the commands it gets after it is created, at
- * every start of the board), the way a project's devices are: the profile is a project file whose `devices` are the board's, an I2C
- * bus or a UART port among them (a device of its own). What is not a device (the reserved pins, the power layout) stays the bundled board's.
+ * The board's profile as the app edits and keeps it, pure. The board is a list of devices, each its install (type and
+ * config, its pins and place on an I2C bus inside the config) and its boot package (`defaults`: the commands it gets
+ * after it is created, at every start of the board), the way a project's devices are: the profile has a board part's
+ * shape (`BoardProfile`) and its `devices` are the board's, an I2C bus or a UART port among them (a device of its own).
+ * What is not a device (the reserved pins, the power layout) stays the bundled board's.
  *
  *   profileFromBoard   the profile a board starts from: its bundled devices
- *   boardFromProfile   the board descriptor the app and the board's record are made of: the bundled board's static parts and the
- *                      profile's devices, each after the devices whose pins it uses (the board can only create in that order)
+ *   boardFromProfile   the board descriptor the app and the board's record are made of: the bundled board's static
+ *                      parts and the profile's devices, each after the devices whose pins it uses (the board can only
+ *                      create in that order)
  *   bootSteps          the boot package of each device, by id
  *
- * The profile is kept by the app (`useBoardProfile`, one entry of its library: profileLibrary.ts) and by the board (sys_board.md, as the JSON of the project file).
+ * The profile is kept by the app (`useBoardProfile`, one entry of its library: profileLibrary.ts) and by the board
+ * (sys_board.md, as the profile's JSON).
  */
 
 /** The config fields a device's `i2c` is kept in (`createConfig` writes them). */
@@ -23,8 +26,8 @@ const I2C_BUS = 'i2c_bus'
 const I2C_ADDR = 'i2c_addr'
 
 /** The profile a board starts from: its bundled devices, each as the config its CREATE carries. */
-export const profileFromBoard = (board: BoardDescriptor, catalog: ServiceCatalog): ProjectFile => ({
-  ...emptyProject(board.name),
+export const profileFromBoard = (board: BoardDescriptor, catalog: ServiceCatalog): BoardProfile => ({
+  ...emptyProfile(board.name),
   reservedPins: ownReserved(board),
   power: board.power,
   ...(board.platform ? { platform: board.platform } : {}),
@@ -46,7 +49,7 @@ const MODE = 'MODE'
 const LEVEL = 'LEVEL'
 
 /** The pins a profile's Run at start sets up (a MODE of the IO contract, and a LEVEL after it): what the app shows of them. */
-const pinSetupOf = (profile: ProjectFile): BoardDescriptor['pinSetup'] =>
+const pinSetupOf = (profile: BoardProfile): BoardDescriptor['pinSetup'] =>
   profile.devices.flatMap((d) => (d.defaults ?? []).flatMap((s, i, all) => {
     if (s.kind !== 'device' || s.contract !== IO || s.command !== MODE || typeof s.args?.pin !== 'number') return []
     const pin = s.args.pin
@@ -123,7 +126,7 @@ const inCreationOrder = (devices: readonly BoardDevice[], catalog: ServiceCatalo
 }
 
 /** The board the profile makes: `base`'s static parts and the profile's devices (a device whose type no descriptor describes is left out). */
-export const boardFromProfile = (profile: ProjectFile, base: BoardDescriptor, catalog: ServiceCatalog): BoardDescriptor => {
+export const boardFromProfile = (profile: BoardProfile, base: BoardDescriptor, catalog: ServiceCatalog): BoardDescriptor => {
   const full = withBoard(profile, base)
   const platform = full.platform ?? base.platform
   // Everything from the profile; of the bundled board only its name and revision.
@@ -147,7 +150,7 @@ export const boardFromProfile = (profile: ProjectFile, base: BoardDescriptor, ca
 const ownReserved = (board: BoardDescriptor): ProfileReservedPin[] => board.reservedPins.map((r) => ({ ...r }))
 
 /** A whole profile: one kept (or read from a board) without its reserved pins, power or platform has the bundled board's. */
-export const withBoard = (profile: ProjectFile, base: BoardDescriptor): ProjectFile => ({
+export const withBoard = (profile: BoardProfile, base: BoardDescriptor): BoardProfile => ({
   ...profile,
   reservedPins: profile.reservedPins ?? ownReserved(base),
   power: profile.power ?? base.power,
@@ -155,5 +158,5 @@ export const withBoard = (profile: ProjectFile, base: BoardDescriptor): ProjectF
 })
 
 /** The boot package of every device of the profile that has one. */
-export const bootSteps = (profile: ProjectFile): ReadonlyMap<number, readonly Step[]> =>
+export const bootSteps = (profile: BoardProfile): ReadonlyMap<number, readonly Step[]> =>
   new Map(profile.devices.flatMap((d) => (d.defaults && d.defaults.length > 0 ? [[d.id, d.defaults] as const] : [])))

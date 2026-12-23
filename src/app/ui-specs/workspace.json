@@ -10,7 +10,7 @@
   ],
   "projectTabs": {
     "board": [
-      { "id": "boards", "icon": "network", "label": "Boards", "title": "This board's id and the board wired to it: its UART, its id and devices", "profile": false },
+      { "id": "boards", "icon": "network", "label": "Boards", "title": "The boards of the project: their names, links, profiles and devices", "profile": false },
       { "id": "connections", "icon": "waypoints", "label": "Connections", "title": "Providers (Bluetooth, UART, the console), what each carries, their sessions and the Bluetooth ways", "profile": false },
       { "id": "wifi-mqtt", "icon": "wifi", "label": "Wi-Fi & MQTT", "title": "Connect the board to Wi-Fi, configure the MQTT broker and open a session over MQTT", "profile": false },
       { "id": "power", "icon": "zap", "label": "Power", "title": "The power manager's settings and what the right panel shows of the board's power", "profile": false },
@@ -110,7 +110,7 @@
             "title": "App MQTT session",
             "icon": "plug",
             "subheadSlot": "session-subhead",
-            "help": "Connects this app to the project's broker and opens a full runIT session with the main board on a topic of its own: runit/session/{mac}/{session id}, the session id random for each connection.",
+            "help": "Connects this app to the project's broker and opens a full runIT session with the board shown on a topic of its own: runit/session/{mac}/{session id}, the session id random for each connection.",
             "children": [
               { "kind": "slot", "id": "session-body" }
             ]
@@ -131,22 +131,12 @@
               { "kind": "slot", "id": "problems" }
             ]
           },
-          {
-            "kind": "card",
-            "title": "This board",
-            "icon": "cpu",
-            "children": [
-              { "kind": "slot", "id": "this-board" }
-            ]
-          },
-          { "kind": "slot", "id": "remote-boards" },
-          { "kind": "slot", "id": "undetected-boards" },
+          { "kind": "slot", "id": "boards" },
           {
             "kind": "card",
             "title": "Add a board",
             "icon": "plus",
-            "when": "canAddBoard",
-            "subhead": "Scan: the main board looks for boards nearby over Bluetooth. Offline: set one up now and link it later.",
+            "subhead": "Scan: the connected board looks for boards nearby over Bluetooth. Offline: set one up now and link it later.",
             "actionsSlot": "add-board-actions",
             "children": [
               { "kind": "slot", "id": "add-board" }
@@ -184,7 +174,6 @@
         "kind": "stack",
         "children": [
           { "kind": "slot", "id": "errors" },
-          { "kind": "slot", "id": "board" },
           { "kind": "slot", "id": "settings" },
           { "kind": "slot", "id": "extra-settings" },
           { "kind": "slot", "id": "policy" },
@@ -342,8 +331,7 @@
   "boards": {
     "rootFile": "board.json",
     "rootKind": "pcb",
-    "defaultMain": "pcb",
-    "defaultRemote": "devkit"
+    "default": "pcb"
   },
   "bridge": {
     "defaultWire": { "uart": 1, "tx": 17, "rx": 18, "baud": 921600 }

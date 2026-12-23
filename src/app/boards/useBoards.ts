@@ -1,51 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { decodeErrorRecord, errorCatalog, lifecycleOf, Services, Sessions } from '@backend'
-import type { LinkState, RunitLink, ServiceCatalog } from '@backend'
-import { normalAddress } from '../connection/board'
-import type { RememberedBoard } from '../connection/board'
-import { readBoardProfile } from '../devices/boardProfile'
-import { withBoard } from '../devices/boardEditor'
-import type { BoardDescriptor } from '../devices/boardDescriptor'
-import type { KnownBoardDevice, ProjectFile } from '../project/projectFile'
-import type { ProjectState } from '../project/useProject'
-import type { RemotesState } from '../remote/useRemotes'
-import { DEVICE_COMMANDS } from '../devices/devices'
-import { readProjectTag } from '../devices/boardSync'
+import { decodeErrorRecord, errorCatalog } from '@backend'
+import type { RunitLink, ServiceCatalog } from '@backend'
 import { readProjectText } from '../project/projectStore'
-import { statusRuns } from '../useVm'
-import { boardNameError, linkedBoardDevices, linkedBoardId, mainBoardId, mainBoardName, partOf, rememberBoard } from './boards'
+import type { ProjectState } from '../project/useProject'
+import { targetFrom } from '../remote/remote'
+import type { RemotesState } from '../remote/useRemotes'
+import { withLinkEnd } from './boards'
+import { meetLinked, meetOwn, OWN_PLACE } from './meet'
+import type { LinkedBoard, MeetContext } from './meet'
+import type { ConnectedBoard } from './useConnectedBoard'
 
 /*
- * The app gives the boards their ids (`mainBoardId`, `linkedBoardId`): the board takes it with no restart. With a program
- * running and other boards linked it asks first (`ask`), since their sessions with it start over. A linked board that says the main
- * board's id is refused by it (`ERR_SESSION_ID_TAKEN` on the errors stream) and never reached: the main board takes another id.
+ * The app meets every board it reaches, whichever view is open (meet.ts): the connected one once it is known which
+ * board of the project it is, and the one on each of its links when the link opens. Each is met again when its link
+ * opens anew, and on `refreshKey`.
  *
- * The board's name is kept with its id on the board (BLE and MQTT announce it) and in the project, where it is the one the board is
- * given: no two boards of the project share a name (`mainBoardName`, `freeBoardName`); a board that says another is given the
- * project's, over its session (the name only: its links stay).
- *
- * What the app keeps of the boards by itself, whichever screen is open: this board's id, BLE MAC and name as the board says
- * them when it connects (a new name is written only when the user gives one, BoardsScreen.tsx), and each linked board,
- * detected over its link (its id, BLE MAC, the profile it holds, and its devices: the profile's and those its registry lists,
- * LIST, made since, and the project it was written with, `readProjectTag`) and remembered in the project with the link it came on:
- * as the board of this project its tag names, and, written with another project of the list, with that project's part while its
- * own part here is empty (it opens the project the board runs).
+ * Two boards with one id never open a session: the connected one refuses the other (`ERR_SESSION_ID_TAKEN` on its
+ * errors stream), so that one is not reached. The connected board takes another id then, and the project's board
+ * follows it.
  */
-
-/** A linked board as last read: the profile it holds (none: it keeps none) and its devices. */
-export interface LinkedBoard {
-  readonly id: number
-  readonly profile?: ProjectFile
-  /** The profile could not be read. */
-  readonly unread?: boolean
-  readonly devices: readonly KnownBoardDevice[]
-}
-
-/** The name the board on `link` keeps with its id (none while it says none). */
-const readBoardName = async (link: RunitLink, catalog: ServiceCatalog): Promise<string | undefined> => {
-  const { name } = await new Sessions(link, new Services(link, catalog)).identity()
-  return name || undefined
-}
 
 /** An id waiting for the user's yes: giving it now touches a running program. */
 export interface IdQuestion {
@@ -54,47 +27,45 @@ export interface IdQuestion {
   readonly later: () => void
 }
 
-/** Whether the program on `link`'s board runs. A board that does not say runs none. */
-const programRuns = async (link: RunitLink, catalog: ServiceCatalog): Promise<boolean> => {
-  try {
-    const { value } = await new Services(link, catalog).call('VM', 'STATUS', undefined, { timeoutMs: 1500, label: 'VM STATUS' })
-    return statusRuns(value)
-  } catch {
-    return false
-  }
-}
-
-/** `base`: the bundled board a linked board's profile is read over (its static parts). `refreshKey`: a change reads every board again. */
+/**
+ * `renumber`: a board of the project has another id, wherever the app names it. `refreshKey`: a change meets every
+ * board again.
+ */
 export function useBoards(
   project: ProjectState,
   main: RunitLink,
-  mainState: LinkState,
+  connected: ConnectedBoard,
   remotes: RemotesState,
   catalog: ServiceCatalog,
-  base: BoardDescriptor,
+  renumber: (from: number, to: number) => void,
   refreshKey = 0,
-  mainBoard?: RememberedBoard,
 ) {
-  const { editReported: edit, current } = project
-  const currentRef = useRef(current)
-  currentRef.current = current
-  const ownId = mainState === 'connected' ? main.session?.boardId : undefined
-  const ownAddress = mainState === 'connected' && mainBoard?.address ? normalAddress(mainBoard.address) : undefined
-  const projectRef = useRef(project.project)
-  projectRef.current = project.project
+  const latest = useRef({ project, renumber, remotes })
+  latest.current = { project, renumber, remotes }
 
-  const [ask, setAsk] = useState<IdQuestion | undefined>()
-  /** Gives the board on `link` id `id`; `linked` boards share its sessions. */
-  const giveId = useCallback(async (link: RunitLink, id: number, linked: boolean, after?: () => void) => {
-    const write = () => {
-      new Sessions(link).setBoardId(id).then(after, () => undefined)
+  // One question at a time; one whose board is gone is answered with no.
+  const [asks, setAsks] = useState<readonly (IdQuestion & { readonly link: RunitLink })[]>([])
+  const ask = useCallback((link: RunitLink, id: number) => new Promise<boolean>((resolve) => {
+    let off = () => {}
+    const answer = (yes: boolean) => {
+      off()
+      setAsks((list) => list.filter((q) => q !== question))
+      resolve(yes)
     }
-    if (linked && await programRuns(link, catalog)) {
-      setAsk({ id, give: () => { setAsk(undefined); write() }, later: () => setAsk(undefined) })
-    } else write()
-  }, [catalog])
+    const question = { id, link, give: () => answer(true), later: () => answer(false) }
+    setAsks((list) => [...list, question])
+    off = link.onStatus((status) => { if (status.state !== 'connected') answer(false) })
+  }), [])
+  const context = useMemo<MeetContext>(() => ({
+    catalog,
+    now: () => latest.current.project,
+    renumber: (from, to) => latest.current.renumber(from, to),
+    ask,
+    readProject: readProjectText,
+    given: new Map(),
+  }), [catalog, ask])
 
-  // The id a board on one of the main board's links says when the main board refuses its hello as its own.
+  // The id a board on one of the connected board's links says when that one refuses its hello as its own.
   const [heard, setHeard] = useState<number | undefined>()
   const errors = useMemo(() => errorCatalog(), [])
   useEffect(() => {
@@ -105,95 +76,52 @@ export function useBoards(
       if (typeof board === 'number' && board === main.session?.boardId) setHeard(board)
     })
   }, [main, errors])
-  const newOwnId = ownId === undefined ? undefined : mainBoardId(project.project, ownId, heard === ownId ? heard : undefined)
-  const hasLinks = remotes.boards.length > 0
-  useEffect(() => {
-    if (newOwnId !== undefined) void giveId(main, newOwnId, hasLinks)
-  }, [newOwnId, main, giveId, hasLinks])
 
+  // The connected board, once for each connection and open project, and again when its id is refused.
+  const { board: own, address, read: ownRead } = connected
+  const ownSeq = ownRead?.seq
+  const refused = heard !== undefined && heard === main.session?.boardId
+  const linked = remotes.boards.length > 0
+  const place = useRef({ own, linked, tag: ownRead?.tag })
+  place.current = { own, linked, tag: ownRead?.tag }
+  const { current } = project
+  const known = own !== undefined
+  useEffect(() => { context.given.delete(OWN_PLACE) }, [context, ownSeq])
   useEffect(() => {
-    // An id still to be given is not the project's.
-    const keptId = newOwnId === undefined ? ownId : undefined
-    if (keptId === undefined && ownAddress === undefined) return
-    edit((p) => {
-      const nextId = keptId ?? p.boardId
-      const nextAddr = ownAddress ?? p.bleAddress
-      if (nextId === p.boardId && nextAddr === p.bleAddress) return p
-      return { ...p, ...(nextId !== undefined ? { boardId: nextId } : {}), ...(nextAddr !== undefined ? { bleAddress: nextAddr } : {}) }
-    })
-  }, [ownId, newOwnId, ownAddress, edit])
+    const { own: board, linked: hasLinks, tag } = place.current
+    if (!known || board === undefined) return
+    void meetOwn(context, { link: main, board, ...(address ? { address } : {}), ...(tag ? { tag } : {}), linked: hasLinks, refused })
+  }, [context, main, known, ownSeq, current, address, refused, refreshKey])
 
-  // The main board's name, once its id is settled: the project's when it has one, else the board's; written when they differ.
-  useEffect(() => {
-    if (mainState !== 'connected' || ownId === undefined || newOwnId !== undefined) return
-    let alive = true
-    readBoardName(main, catalog).then((said) => {
-      if (!alive || !said) return
-      const name = mainBoardName(projectRef.current, said)
-      edit((p) => (p.boardName === name ? p : { ...p, boardName: name }))
-      if (name !== said) void new Sessions(main).setIdentity(ownId, name).catch(() => undefined)
-    }, () => undefined)
-    return () => { alive = false }
-  }, [mainState, main, catalog, edit, ownId, newOwnId])
-
-  // Each link whose board is connected is read once per board id (and again on `refreshKey`), then remembered in the project.
+  // The board on each link, once for each opening of its session. One at a time: two boards never met are not taken for
+  // the same one.
   const [read, setRead] = useState<ReadonlyMap<string, LinkedBoard>>(new Map())
-  const reading = useRef(new Set<string>())
-  const connected = remotes.boards.filter((r) => r.state === 'connected' && r.link.session?.boardId !== undefined)
-  const wanted = connected.map((r) => `${r.key}#${r.link.session!.boardId}#${refreshKey}`).join('|')
+  const meeting = useRef(new Set<string>())
+  const chain = useRef<Promise<void>>(Promise.resolve())
+  const open = remotes.boards.filter((r) => own !== undefined && r.state === 'connected' && r.session !== undefined && r.link.session?.boardId !== undefined)
+  const openings = open.map((r) => ({ remote: r, opening: `${current}/${r.key}#${r.session!.openSeq}#${refreshKey}` }))
+  const wanted = openings.map((o) => o.opening).join('|')
   const { finishDetect } = remotes
   useEffect(() => {
-    const live = new Set(connected.map((r) => r.key))
+    const live = new Set(open.map((r) => r.key))
     setRead((m) => ([...m.keys()].every((k) => live.has(k)) ? m : new Map([...m].filter(([k]) => live.has(k)))))
-    for (const remote of connected) {
-      const id = remote.link.session!.boardId!
-      const tag = `${remote.key}#${id}#${refreshKey}`
-      if (reading.current.has(tag)) continue
-      reading.current.add(tag)
-      const address = remote.target.kind === 'ble' ? remote.target.link.addr : undefined
-      const give = linkedBoardId(projectRef.current, remote.key, { id, ...(address ? { addr: address } : {}) }, main.session?.boardId)
-      if (give !== undefined) {
-        // Read under its new id: the link opens again on it.
-        void giveId(remote.link, give, true, () => remotes.reconnect(remote.key))
-        continue
-      }
-      const listed = async () => {
-        if (catalog.allDevices === undefined) return []
-        const { value } = await new Services(remote.link, catalog).device(catalog.allDevices, lifecycleOf(catalog).id, DEVICE_COMMANDS.list, undefined, { side: 'read', label: 'linked board devices LIST' })
-        return value as readonly { readonly id: unknown; readonly type_id: unknown; readonly remote: unknown }[]
-      }
-      void Promise.allSettled([readBoardProfile(remote.link, catalog), listed(), readBoardName(remote.link, catalog), readProjectTag(remote.link, catalog)]).then(([profileResult, listResult, boardNameResult, tagResult]) => {
-        const stored = profileResult.status === 'fulfilled' ? profileResult.value : undefined
-        const rows = listResult.status === 'fulfilled' ? listResult.value : []
-        const boardName = boardNameResult.status === 'fulfilled' ? boardNameResult.value : undefined
-        const tag = tagResult.status === 'fulfilled' ? tagResult.value : undefined
-        const other = tag && tag.project !== currentRef.current ? readProjectText(tag.project) : undefined
-        const part = other ? partOf(other, tag!.board) : undefined
-        const ownDevices = projectRef.current.boards?.find((b) => b.id === id)?.project?.devices ?? []
-        const profile = stored ? withBoard(stored, base) : undefined
-        const devices = linkedBoardDevices(catalog, stored ? stored.devices.map((d) => ({ id: d.id, type: d.type, name: d.name })) : [], rows, ownDevices, profile?.platform ?? base.platform)
-        setRead((m) => new Map(m).set(remote.key, { id, ...(profile ? { profile } : {}), ...(profileResult.status === 'rejected' ? { unread: true } : {}), devices }))
-        const ble = remote.target.kind === 'ble' ? { ...remote.target.link, ...(boardName ? { name: boardName } : {}) } : undefined
-        const detected = {
-          id,
-          ...(boardName ? { name: boardName } : profile ? { name: profile.name } : {}),
-          ...(ble ? { ble } : {}),
-          ...(devices.length > 0 ? { knownDevices: devices } : {}),
-          ...(tag ? { tag } : {}),
-          ...(part ? { part } : {}),
-        }
-        // The project's name for it is the one it is given (a new board's is the one it says, or a free one beside it).
-        const named = (rememberBoard(projectRef.current, remote.key, detected, currentRef.current) ?? projectRef.current).boards?.find((b) => b.id === id)?.name
-        edit((p) => rememberBoard(p, remote.key, detected, currentRef.current) ?? p)
-        if (boardName && named && named !== boardName && !boardNameError(projectRef.current, named, id)) {
-          void new Sessions(remote.link).setIdentity(id, named).catch(() => undefined)
-        }
+    for (const done of meeting.current) if (!openings.some((o) => o.opening === done)) meeting.current.delete(done)
+    for (const { remote, opening } of openings) {
+      if (meeting.current.has(opening)) continue
+      meeting.current.add(opening)
+      const target = targetFrom(remote.made, own!)
+      const present = () => new Set([own!, ...latest.current.remotes.boards.flatMap((r) => (r.key !== remote.key && r.state === 'connected' && r.board !== undefined ? [r.board] : []))])
+      chain.current = chain.current.then(async () => {
+        const board = await meetLinked(context, { key: remote.key, target, link: remote.link, present })
+        if (!board) return
+        setRead((m) => new Map(m).set(remote.key, board))
+        latest.current.project.editReported((p) => withLinkEnd(p, remote.key, board.id))
         finishDetect(remote.key)
-      })
+      }).catch(() => undefined)
     }
-    // `connected` is `wanted`.
+    // `open` and `openings` are `wanted`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wanted, catalog, base, edit, finishDetect, giveId, main])
+  }, [wanted, context, finishDetect])
 
-  return { read, ask }
+  return { read, ask: asks[0] as IdQuestion | undefined }
 }

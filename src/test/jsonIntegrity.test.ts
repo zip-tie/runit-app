@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { bundledEnums, bundledServiceCatalog, createDeviceCall, deviceCall, encodeFields } from '@backend'
 import { createEngine } from '@engine'
 import { bundledProfiles } from '../app/devices/profileLibrary'
-import { asProfile, parseProject } from '../app/project/projectFile'
+import { asProfile, parseProfile } from '../app/project/projectFile'
 import { WIDGET_KINDS } from '../app/screens/screens'
 import widgetsJson from '../app/ui-specs/widgets.json'
 import workspaceJson from '../app/ui-specs/workspace.json'
@@ -51,18 +51,18 @@ describe('JSON integrity', () => {
     })
 
     for (const file of profileFiles) {
-      it(`${file} matches project schema, profile purity and firmware descriptors`, () => {
+      it(`${file} matches the profile format, profile purity and firmware descriptors`, () => {
         const raw = readFileSync(join(PROFILES_DIR, file), 'utf8')
-        const parsed = parseProject(raw)
+        const parsed = parseProfile(raw)
         expect(parsed.ok, parsed.ok ? '' : `${file}: ${parsed.error}`).toBe(true)
         if (!parsed.ok) return
 
-        expect(parsed.problems, `${file}: project problems`).toEqual([])
-        const { project } = parsed
-        expect(asProfile(project), `${file}: contains non-profile runtime fields`).toBe(project)
+        expect(parsed.problems, `${file}: profile problems`).toEqual([])
+        const { profile } = parsed
+        expect(asProfile(profile), `${file}: contains non-profile runtime fields`).toBe(profile)
 
         const deviceIds = new Set<number>()
-        for (const d of project.devices) {
+        for (const d of profile.devices) {
           expect(Number.isInteger(d.id) && d.id >= 0 && d.id <= 255, `${file}: invalid device id ${d.id}`).toBe(true)
           expect(deviceIds.has(d.id), `${file}: duplicate device id ${d.id}`).toBe(false)
           deviceIds.add(d.id)
@@ -95,10 +95,10 @@ describe('JSON integrity', () => {
           }
         }
 
-        for (const alias of project.pinAliases) {
+        for (const alias of profile.pinAliases) {
           expect(deviceIds.has(alias.device), `${file}: pinAlias references missing device ${alias.device}`).toBe(true)
         }
-        for (const reserved of project.reservedPins ?? []) {
+        for (const reserved of profile.reservedPins ?? []) {
           expect(deviceIds.has(reserved.device), `${file}: reservedPin references missing device ${reserved.device}`).toBe(true)
         }
       })

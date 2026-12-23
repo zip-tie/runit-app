@@ -13,7 +13,9 @@ import { FieldsForm } from '../devices/FieldsForm'
 import { DEVICE_COMMANDS, isBuiltinType, isBusField, showValue } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 import { I2C_SCAN, scanAddresses, scanBitmap } from '../devices/i2cScan'
-import type { ProjectState } from '../project/useProject'
+import type { BoardProject } from '../project/useProject'
+import { boardNameOf } from '../boards/boards'
+import { farEnd, linkKey } from '../remote/remote'
 import type { RemotesState } from '../remote/useRemotes'
 import { DeadmanFields } from '../routing/DeadmanFields'
 import { activate, busAddress, controllerKindOf, controllers, devicesOnBus, holder, isInterfaceType } from './interfaces'
@@ -38,15 +40,17 @@ const isRaw = (d: DeviceInfo): boolean => FRAMED !== undefined && Number(d.confi
 
 interface Props {
   kind: ControllerKind
-  project: ProjectState
+  project: BoardProject
   devices: DevicesState
   /** The board's profile in the board profile mode: onboard controllers are edited there. */
   profile: DevicesState
   link: RunitLink
   connected: boolean
-  /** Present on the main board: its links to the other boards (a UART can be one, each to its own board). */
-  remotes?: RemotesState
-  mainConnected?: boolean
+  /**
+   * The links between boards: one this board makes on a UART is set up here (made at once on the connected board, else
+   * at its Write).
+   */
+  remotes: RemotesState
   onOpenDevice: (id: number) => void
   /** Opened from the board profile: a controller turned on goes into the profile (the board makes it at its next start, after
    *  Write), nothing is changed while the profile is locked, and the project's own (the board link, Install, Turn off) is not here. */
@@ -200,11 +204,11 @@ const turnOn = (props: Props, controller: Controller, install: ReturnType<typeof
   if (inProfile) {
     if (inProfile.current.locked) return
     const made = activate(inProfile.project, devices.board, devices.catalog, controller, rawMode)
-    return inProfile.edit(() => made.project)
+    return inProfile.editPart(() => made.part)
   }
   const made = activate(project.project, devices.board, devices.catalog, controller, rawMode)
-  project.edit(() => made.project)
-  const d = made.project.devices.find((x) => x.id === made.id)!
+  project.edit(() => made.part)
+  const d = made.part.devices.find((x) => x.id === made.id)!
   if (props.connected && hasPins(d.config ?? {})) void install.install(d.id, d.type, d.config ?? {})
 }
 
@@ -218,28 +222,31 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
 
   if (held.kind === 'console') return <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead="System console" />
 
-  const remote = remotes?.boards.find((r) => r.target.kind === 'uart' && r.target.wire.uart === controller.port)
-  if (held.kind === 'link' && remotes && remote?.target.kind === 'uart') {
-    const shown = remote.target.wire
-    const linked = remote.state === 'connected'
-    const board = project.project.boards?.find((b) => b.id === remote.board)
-    const peer = remote.session
-    const reason = remote.linkError ?? (!linked ? remote.reason : undefined)
+  const { id: own, links } = project.project
+  const made = links.find((l) => l.from === own && l.kind === 'uart' && l.wire.uart === controller.port)
+  if (held.kind === 'link' && made?.kind === 'uart') {
+    const key = linkKey(made)
+    const shown = made.wire
+    const far = farEnd(made, own)
+    // The connected board says how the link is; another board's is known once that one is connected.
+    const remote = remotes.boards.find((r) => r.key === key)
+    const up = props.connected && remote?.session?.open === true
+    const reason = remote?.linkError ?? (remote && remote.state !== 'connected' ? remote.reason : undefined)
     return (
       <Card title={controller.label} icon={<Cable aria-hidden="true" />}
         subhead={`TX ${shown.tx} · RX ${shown.rx} · ${shown.baud.toLocaleString('en-US')} baud`}
-        actions={<Button size="sm" variant="danger" onClick={() => void remotes.disconnect(remote.key)}><Unplug aria-hidden="true" />Disconnect</Button>}>
+        actions={<Button size="sm" variant="danger" onClick={() => void remotes.disconnect(key)}><Unplug aria-hidden="true" />Disconnect</Button>}>
         <div className="interfaces-row">
-          <span className="interfaces-row-item"><strong>{board ? `${board.name} · ID ${board.id}` : 'Board not detected yet'}</strong></span>
-          <span className={`interfaces-row-item ${props.mainConnected && peer?.open ? 'is-ok' : 'is-warn'}`.trim()}>
-            {props.mainConnected && peer?.open ? 'Connected' : reason ? `Disconnected · ${reason}` : 'Not connected'}
+          <span className="interfaces-row-item"><strong>{far !== undefined ? `${boardNameOf(project.project, far) ?? 'Board'} · ID ${far}` : 'Board not detected yet'}</strong></span>
+          <span className={`interfaces-row-item ${up ? 'is-ok' : 'is-warn'}`.trim()}>
+            {up ? 'Connected' : reason ? `Disconnected · ${reason}` : remote ? 'Not connected' : `Made when ${project.project.name} is written`}
           </span>
         </div>
         <DeadmanFields
           deadmanMs={shown.deadmanMs ?? 0}
           safety={shown.safety ?? false}
-          onDeadman={(deadmanMs) => void remotes.apply(remote.key, { kind: 'uart', wire: { ...shown, deadmanMs } })}
-          onSafety={(safety) => void remotes.apply(remote.key, { kind: 'uart', wire: { ...shown, safety } })}
+          onDeadman={(deadmanMs) => void remotes.apply(key, { kind: 'uart', wire: { ...shown, deadmanMs } })}
+          onSafety={(safety) => void remotes.apply(key, { kind: 'uart', wire: { ...shown, safety } })}
         />
       </Card>
     )
@@ -259,7 +266,7 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
     <Card title={controller.label} icon={<Cable aria-hidden="true" />}
       actions={(
         <ActionRow inline>
-          {remotes && !props.inProfile && (
+          {!props.inProfile && (
             <Button size="sm" variant={linking ? 'primary' : 'default'} aria-pressed={linking}
               title="Use this UART as the link to another runIT board"
               onClick={() => setLinking((l) => !l)}>
@@ -269,7 +276,7 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
           <ControllerSwitch on={false} disabled={!canTurnOn(props)} title={turnOnTitle(props)} onChange={on} />
         </ActionRow>
       )}>
-      {linking && remotes && (
+      {linking && (
         <>
           <FormGrid>
             <FormRow label="TX pin" note="Connects to the other board's RX."><NumberField aria-label="TX pin" integer min={0} max={48} value={wire.tx} onCommit={(tx) => tx !== undefined && setWire({ ...wire, tx })} /></FormRow>
@@ -283,7 +290,7 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
             onSafety={(safety) => setWire({ ...wire, safety })}
           />
           <ActionRow>
-            <Button size="sm" variant="primary" title={props.mainConnected ? undefined : 'Kept in the project: it links when this board connects'} onClick={() => { remotes.connect({ kind: 'uart', wire }); setLinking(false) }}>
+            <Button size="sm" variant="primary" title={remotes.own === own && props.connected ? undefined : `Kept in the project: ${project.project.name} makes it when it is written, or connected`} onClick={() => { remotes.connect(own, { kind: 'uart', wire }); setLinking(false) }}>
               <Plug aria-hidden="true" />Connect
             </Button>
             <Button size="sm" onClick={() => setLinking(false)}>Cancel</Button>

@@ -4,12 +4,13 @@ import type { BlockInstance, BlockType, Catalog, Diagnostic, Engine, ObjectPath,
 import { onboardActions } from '@backend'
 import { boardDeviceId, changesPin, devicePins, pinList, isReserved, pinIoEvents, pinReady, pinStateOf, usedBy } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
-import type { DevicesState, LiveDevice } from '../devices/useDevices'
-import type { ProjectFile } from '../project/projectFile'
+import type { LiveDevice } from '../devices/liveDevices'
+import type { DevicesState } from '../devices/useDevices'
+import type { BoardPart } from '../project/projectFile'
 import { EMPTY_SCREENS, screensOf } from '../screens/screens'
 import { FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER } from '../settings/gatt'
 import { findMqttChannelsByTopic, mqttChannelLabel } from '../settings/mqttChannels'
-import type { useProject } from '../project/useProject'
+import type { BoardProject } from '../project/useProject'
 import { blockName, copyBlocks, newBlockId, removeBlocks, withStartFormula } from './blocks'
 import type { BlockContext } from './blocks'
 import { blockRect, blockShape, chipFor, DEFAULT_VIEWPORT, freeSpot, GRID, newChipId, positionOf, screenToCanvas, snapPoint, withoutBlocks } from './canvas/layout'
@@ -106,7 +107,7 @@ export const programDeviceDiagnostics = (
           diagnostics.push({
             severity: 'error',
             code: 'device-not-on-board',
-            message: `'${info.name}' is not installed on the board yet. Write the project to the board first.`,
+            message: `'${info.name}' is not installed on ${info.board === undefined ? 'the board' : 'its board'} yet. Write the project to ${info.board === undefined ? 'the board' : 'that board'} first.`,
             where: { kind: 'block', id: block.id },
           })
         } else if (boardDev?.state === 'present' && info.type && boardDev.typeId !== info.type.typeId) {
@@ -183,11 +184,12 @@ export const eventPinChoices = (state: Pick<DevicesState, 'catalog'>, device: De
 }
 
 /**
- * The Code view's blocks: the project's blocks and where they sit on the canvas, the selected ones, what the compiler says of them,
- * the clipboard, the canvas's viewport (this session's), and the edits (each one an undo step of the project).
+ * The Code view's blocks: the board's blocks and where they sit on the canvas, the selected ones, what the compiler
+ * says of them, the clipboard, the canvas's viewport (this session's), and the edits (each one an undo step of the
+ * project).
  */
 export function useBlocks(
-  project: ReturnType<typeof useProject>,
+  project: BoardProject,
   engine: Engine,
   devices: DevicesState,
   freeProviderId?: () => number | undefined,
@@ -252,7 +254,7 @@ export function useBlocks(
   const selected = selectedIds.length === 1 ? program.blocks.find((b) => b.id === selectedIds[0]) : undefined
 
   /** Blocks and the canvas in one edit: one undo step. */
-  const edit = (change: (p: ProjectFile) => ProjectFile, key?: string) => project.edit(change, key)
+  const edit = (change: (p: BoardPart) => BoardPart, key?: string) => project.edit(change, key)
   const setLayout = (change: (layout: CanvasLayout) => CanvasLayout) => edit((p) => ({ ...p, canvas: change(p.canvas) }))
 
   const select = (id: string | undefined) => setSelectedIds(id === undefined ? [] : [id])
@@ -344,7 +346,7 @@ export function useBlocks(
     const trimmed = topic.trim()
     if (!trimmed) return undefined
     const existing = project.project.settings.mqttChannels ?? []
-    const bindBlock = (p: ProjectFile, providerId: number): ProjectFile => ({
+    const bindBlock = (p: BoardPart, providerId: number): BoardPart => ({
       ...p,
       program: {
         ...p.program,

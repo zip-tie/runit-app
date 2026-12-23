@@ -5,7 +5,7 @@ import { errorText } from '@ui/components'
 import { editTracked, redoTracked, resetTracked, startTracked, undoTracked } from '../project/history'
 import type { TrackedHistory } from '../project/history'
 import type { GattService, MqttChannel, ProjectSettings, SettingsRow } from '../project/projectFile'
-import type { useProject } from '../project/useProject'
+import type { BoardProject } from '../project/useProject'
 import { bleProviders, gattApply, gattProblems, sameGatt } from './gatt'
 import { customMqttProviderRows, mqttChannelApply, mqttChannelProblems, sameMqttChannels } from './mqttChannels'
 import type { LiveMqttChannel } from './mqttChannels'
@@ -25,8 +25,6 @@ import type { BoardPowerSettings, SettingGroup, SettingSection, SettingTable } f
  * only while the board runs one (`powerRuns`).
  */
 
-type ProjectState = ReturnType<typeof useProject>
-
 /** What the board has now. */
 export interface LiveSettings {
   readonly values: Readonly<Record<string, FieldValues>>
@@ -45,7 +43,7 @@ const MQTT_CHANNELS_KEY = 'MQTT_CHANNELS'
 /** Where a setting's values come from: the project, the board (the project keeps none), or nowhere yet. */
 export type SettingSource = 'project' | 'board' | 'none'
 
-export function useBoardSettings(link: RunitLink, connected: boolean, project: ProjectState, power: BoardPowerSettings, onError?: (text: string) => void, powerRuns = true) {
+export function useBoardSettings(link: RunitLink, connected: boolean, project: BoardProject, power: BoardPowerSettings, onError?: (text: string) => void, powerRuns = true) {
   const services = useMemo(() => new Services(link), [link])
   const sections: readonly SettingSection[] = useMemo(() => boardSettingSections(services.catalog, power), [services, power.manager, power.usbPd])
   const [live, setLive] = useState<LiveSettings>({ values: {}, tables: {} })
@@ -334,7 +332,7 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: P
 }
 
 /** Gives a provider its name in the project; an empty name takes it out. */
-export const setProviderName = (project: Pick<ProjectState, 'edit'>, id: number, name: string): void =>
+export const setProviderName = (project: Pick<BoardProject, 'edit'>, id: number, name: string): void =>
   project.edit((p) => {
     const { [String(id)]: _, ...rest } = p.providerNames ?? {}
     return { ...p, providerNames: name.trim() ? { ...rest, [String(id)]: name } : rest }

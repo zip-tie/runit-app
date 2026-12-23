@@ -1,9 +1,10 @@
 import { HISTORY_LIMIT } from './history'
 
 /*
- * Chronological undo/redo timeline across independent histories in a workspace (the project, the board profile and unwritten
- * board-only settings). Each recorded edit pushes its store tag onto `past` and clears `future`; Undo / Redo routes to the most
- * recent store that still has a step available, and resetting one store drops only its own tags.
+ * Chronological undo/redo timeline across independent histories in a workspace (the board's part, the whole project,
+ * the board profile and unwritten board-only settings). Each recorded edit pushes its store tag onto `past` and clears
+ * `future`; Undo / Redo routes to the most recent store that still has a step available, and resetting one store drops
+ * only its own tags.
  */
 
 export interface UndoTimeline<T extends string> {
@@ -17,7 +18,7 @@ export const pushTarget = <T extends string>(
   timeline: UndoTimeline<T>,
   target: T,
   count = 1,
-  limit = HISTORY_LIMIT * 3,
+  limit = HISTORY_LIMIT * 4,
 ): UndoTimeline<T> => {
   if (count <= 0) return timeline
   const added = Array.from({ length: count }, () => target)

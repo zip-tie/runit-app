@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeftRight, ListChecks, Lock, Play, Plus, RotateCcw } from 'lucide-react'
 import { bundledEnums, deviceCall, frameRequest, onboardActions, PIN_REF_SIZE } from '@backend'
-import type { Request } from '@backend'
 import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, DeviceTile, EditableField, FormGrid, FormRow, PageShell, PaletteSearch, PanelHeader, RefPill, ScreenNote, TreeSlab, bestMatch, deviceIcon, matchesSearch, useErrorToast } from '@ui/components'
 import { JsonLayoutRenderer } from '@ui/framework'
 import type { LayoutNode } from '@ui/framework'
@@ -300,29 +299,6 @@ function LinksCard({ device, state }: { device: DeviceInfo; state: DevicesState 
   )
 }
 
-/*
- * The board a project device is on: this one, or another board of the project (Boards page). On another board it is created
- * there with its config and start commands, and is an alias here that the program uses like any device (boards/boards.ts).
- */
-function BoardCard({ device, state }: { device: DeviceInfo; state: DevicesState }) {
-  const boards = state.project.boards ?? []
-  if (device.system || (boards.length === 0 && device.board === undefined)) return null
-  // A board's own device (its GPIO) of another board stays there: this board has its own.
-  const fixed = isBuiltinType(device.type)
-  const choices: Choice<number>[] = [{ value: -1, label: 'This board' }, ...boards.map((b) => ({ value: b.id, label: b.name, description: `Id ${b.id}` }))]
-  return (
-    <Card title="Board" subhead={device.board === undefined ? 'On the board the app is connected to.' : `On ${boardNameOf(state.project, device.board) ?? `board ${device.board}`}: created there, used here through its alias.`}>
-      <FormRow label="On" note={fixed ? "A board's own GPIO stays on its board." : 'Write puts it on that board.'}>
-        <ChoiceField<number> aria-label="Board" value={device.board ?? -1} choices={choices} disabled={fixed}
-          onChange={(id) => state.updateDevice(device.id, (d) => {
-            const { board: _b, remoteId: _r, ...rest } = d
-            return id === undefined || id < 0 ? rest : { ...rest, board: id }
-          })} />
-      </FormRow>
-    </Card>
-  )
-}
-
 function RemoteGhostScreen({ device, state, onOpenRemoteDevice, onOpenBoards }: {
   device: DeviceInfo
   state: DevicesState
@@ -331,7 +307,7 @@ function RemoteGhostScreen({ device, state, onOpenRemoteDevice, onOpenBoards }: 
 }) {
   const boardId = device.board!
   const remoteId = device.remoteId ?? device.id
-  const boardName = boardNameOf(state.project, boardId) ?? `Board ${boardId}`
+  const boardName = boardNameOf(state.view!, boardId) ?? `Board ${boardId}`
   return (
     <>
       <PanelHeader icon={<DeviceTile tags={device.type?.tags} />}
@@ -377,7 +353,6 @@ function DeviceScreen({ device, state }: { device: DeviceInfo; state: DevicesSta
         nodes={workspaceSpec.screens.device as unknown as readonly LayoutNode[]}
         slots={{
           errors: () => <ErrorsCard about={`device:${device.id}`} />,
-          board: () => <BoardCard device={device} state={state} />,
           settings: () => <SettingsCard device={device} state={state} />,
           'extra-settings': () => <>{extraSettingCommands(device.type).map((cmd) => <OwnSettingCard key={cmd.id} device={device} command={cmd} state={state} />)}</>,
           policy: () => <PolicyCard device={device} state={state} />,
@@ -390,14 +365,17 @@ function DeviceScreen({ device, state }: { device: DeviceInfo; state: DevicesSta
   )
 }
 
-/** The request of a step (a write), to send it live. */
-const stepRequest = (state: DevicesState, step: Step): Request =>
-  step.kind === 'frame' ? frameRequest(Uint8Array.from(step.bytes)) : stepCall(state.services.link.defs, state.catalog, step).request
+/** Sends a step (a write) live: a device's to where the device is, its policy and a raw frame to this board. */
+const sendStep = async ({ services, catalog }: DevicesState, step: Step, label: string): Promise<void> => {
+  if (step.kind === 'frame') await services.link.request(frameRequest(Uint8Array.from(step.bytes)), { label })
+  else if (step.contract === POLICY.service) await services.send(stepCall(services.link.defs, catalog, step), { label })
+  else await services.device(step.device, step.contract, step.command, step.args, { side: 'write', label })
+}
 
 function ActionScreen({ action, state }: { action: ProjectAction; state: DevicesState }) {
   const { busy, run } = useBusy(state.explain)
   const runNow = () => run(async () => {
-    for (const step of action.steps) await state.services.link.request(stepRequest(state, step), { label: `action ${action.name}` })
+    for (const step of action.steps) await sendStep(state, step, `action ${action.name}`)
   })
   return (
     <>
@@ -424,7 +402,7 @@ const DEVICE_CATEGORY_LABELS: Readonly<Record<string, string>> = workspaceSpec.d
 const categoryLabel = (key: string): string => DEVICE_CATEGORY_LABELS[key] ?? `${key.charAt(0).toUpperCase()}${key.slice(1)}`
 
 /** Every type that can be installed, as a tile, by category; a tile adds the device and opens it. The controllers are turned on in Interfaces. */
-function AddScreen({ state, onBoard }: { state: DevicesState; onBoard?: number }) {
+function AddScreen({ state }: { state: DevicesState }) {
   const [query, setQuery] = useState('')
   const q = query.trim()
   const platform = state.board.platform
@@ -437,19 +415,18 @@ function AddScreen({ state, onBoard }: { state: DevicesState; onBoard?: number }
     const group = t.category ?? (t.tags[0] ?? 'other')
     groups.set(group, [...(groups.get(group) ?? []), t])
   }
-  const boardName = onBoard !== undefined ? boardNameOf(state.project, onBoard) ?? `Board ${onBoard}` : undefined
   return (
     <>
-      <PanelHeader icon={<DeviceTile icon={Plus} />} title={boardName ? `Add device on ${boardName}` : 'Add device'} />
+      <PanelHeader icon={<DeviceTile icon={Plus} />} title="Add device" />
       <PaletteSearch value={query} onChange={setQuery} placeholder="Filter device types…" label="Filter device types"
-        onEnter={() => { const hit = bestMatch(all, (t) => [t.label, ...(t.category ? [categoryLabel(t.category)] : [])], q); if (hit) state.addDevice(hit, onBoard) }} />
+        onEnter={() => { const hit = bestMatch(all, (t) => [t.label, ...(t.category ? [categoryLabel(t.category)] : [])], q); if (hit) state.addDevice(hit) }} />
       <CardStack>
         {groups.size === 0 && <ScreenNote>No matching device types.</ScreenNote>}
         {[...groups].sort(([a], [b]) => categoryLabel(a).localeCompare(categoryLabel(b))).map(([group, types]) => (
           <Card key={group} title={categoryLabel(group)}>
             <div className="devices-types">
               {types.map((t) => (
-                <Button key={t.id} className="devices-type" title={t.description} data-key={`type:${t.id}`} onClick={() => state.addDevice(t, onBoard)}>
+                <Button key={t.id} className="devices-type" title={t.description} data-key={`type:${t.id}`} onClick={() => state.addDevice(t)}>
                   <DeviceTile tags={t.tags} />
                   <span className="devices-type-label">{t.label}</span>
                   {t.description && <span className="devices-type-note">{t.description}</span>}
@@ -476,7 +453,7 @@ export function DevicesScreen({ state, onOpenRemoteDevice, onOpenBoards }: {
     // A click in the centre outside a pin (its row, or its Run at start line) leaves the pin: the right panel is the device's again.
     <PageShell className="devices-screen" onClick={(event) => { if (state.pinSelection && !(event.target as HTMLElement).closest('.devices-pin, .devices-pin-start')) state.clearPin() }}>
       {selection?.kind === 'add'
-        ? <AddScreen state={state} onBoard={selection.board} />
+        ? <AddScreen state={state} />
         : device && device.board !== undefined
         ? <RemoteGhostScreen device={device} state={state} onOpenRemoteDevice={onOpenRemoteDevice} onOpenBoards={onOpenBoards} />
         : device

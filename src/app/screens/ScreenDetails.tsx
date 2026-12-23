@@ -10,7 +10,7 @@ import { useLive } from '../run/live'
 import {
   defaultBindMode, hasDragSource, listScreenSources, readDragSource, screenSourceLabel, sourceLiveKey,
 } from './screenBindings'
-import type { BindMode, BindProp, MainProgram, PropertyBinding, ScreenSource, ScreenSourceInfo } from './screenBindings'
+import type { BindMode, BindProp, OtherProgram, PropertyBinding, ScreenSource, ScreenSourceInfo } from './screenBindings'
 import {
   CHART_POINTS, CHART_POINTS_MAX, RADIUS_ROUND, defaultSize, effectiveBackground, hasPoints, hasRange, hasShape, hasValue,
   inheritedText, kindLabel, lookOf, lvglLook, rangeOf, screenFonts, startScreen, valueRange,
@@ -37,8 +37,8 @@ const colorLabel = (kind: ScreenKind, p: Exclude<LookProp, 'font'>): string =>
 
 interface BindContext {
   readonly program: Project
-  /** Another board's screens: the main board's program, whose values they may show. */
-  readonly main?: MainProgram
+  /** The linked boards' programs, whose values the screens may show too. */
+  readonly others?: readonly OtherProgram[]
   readonly catalog: Catalog
   readonly picked: ScreenSource | undefined
 }
@@ -56,13 +56,14 @@ const VARIABLES = 'Variables'
 
 /**
  * The link picker's rows: the variables by their path under Variables, each block's outputs and When done by their own names
- * under the block's; the main board's under its name.
+ * under the block's; another board's under its name.
  */
-const sourceChoices = (sources: readonly ScreenSourceInfo[], main: MainProgram | undefined): (LinkChoice & { readonly source: ScreenSource })[] =>
+const sourceChoices = (sources: readonly ScreenSourceInfo[], others: readonly OtherProgram[] = []): (LinkChoice & { readonly source: ScreenSource })[] =>
   sources.map((s) => {
     const owner = s.block ?? VARIABLES
-    const label = s.block ? s.name : s.source.main && main ? s.label.slice(main.name.length + 2) : s.label
-    return { key: s.key, label, group: s.source.main && main ? `${main.name}: ${owner}` : owner, ...(s.type ? { type: s.type } : {}), source: s.source }
+    const other = others.find((o) => o.board === s.source.board)
+    const label = s.block ? s.name : other ? s.label.slice(other.name.length + 2) : s.label
+    return { key: s.key, label, group: other ? `${other.name}: ${owner}` : owner, ...(s.type ? { type: s.type } : {}), source: s.source }
   })
 
 /**
@@ -84,7 +85,7 @@ function BindableRow({ o, prop, label, hint, state, ctx, children }: {
   const live = useLive()
   const binding = o.bindings?.[prop]
   const mode: BindMode = binding?.mode ?? defaultBindMode(o.kind, prop)
-  const choices = useMemo(() => (open ? sourceChoices(listScreenSources(ctx.program, ctx.catalog, ctx.main), ctx.main) : []), [open, ctx.program, ctx.catalog, ctx.main])
+  const choices = useMemo(() => (open ? sourceChoices(listScreenSources(ctx.program, ctx.catalog, ctx.others), ctx.others) : []), [open, ctx.program, ctx.catalog, ctx.others])
 
   const bindTo = (source: ScreenSource) => {
     const def = defaultBindMode(o.kind, prop)
@@ -98,7 +99,7 @@ function BindableRow({ o, prop, label, hint, state, ctx, children }: {
     setBinding(state, o, prop, { source: binding.source, mode: next })
   }
 
-  const pickedLabel = ctx.picked ? screenSourceLabel(ctx.program, ctx.catalog, ctx.picked, ctx.main) : undefined
+  const pickedLabel = ctx.picked ? screenSourceLabel(ctx.program, ctx.catalog, ctx.picked, ctx.others) : undefined
 
   const dropHandlers = {
     onDragOver: (event: React.DragEvent) => {
@@ -124,8 +125,8 @@ function BindableRow({ o, prop, label, hint, state, ctx, children }: {
         {binding ? (
           <div className="bind-chip">
             <Link2 className="bind-chip-icon" aria-hidden="true" />
-            <span className="bind-chip-name" title={screenSourceLabel(ctx.program, ctx.catalog, binding.source, ctx.main)}>
-              {screenSourceLabel(ctx.program, ctx.catalog, binding.source, ctx.main)}
+            <span className="bind-chip-name" title={screenSourceLabel(ctx.program, ctx.catalog, binding.source, ctx.others)}>
+              {screenSourceLabel(ctx.program, ctx.catalog, binding.source, ctx.others)}
             </span>
             {live.text(sourceLiveKey(binding.source)) !== undefined && (
               <Badge size="compact" tone="success" className="live-value">
@@ -170,7 +171,7 @@ function BindableRow({ o, prop, label, hint, state, ctx, children }: {
         )}
         {open && !binding && trigger.current && (
           <LinkPicker anchor={trigger.current} title={`Bind ${label}`} choices={choices} empty="No matching variables or block outputs."
-            folds={(group) => group !== VARIABLES && group !== `${ctx.main?.name}: ${VARIABLES}`}
+            folds={(group) => group !== VARIABLES && !ctx.others?.some((o) => group === `${o.name}: ${VARIABLES}`)}
             onPick={(c) => bindTo(c.source)} onClose={() => setOpen(false)} />
         )}
       </div>
@@ -302,10 +303,10 @@ function ValueRows({ o, state, ctx }: { o: ScreenObject; state: ScreensState; ct
  * label text/template, value, range and points), one for Look (colour dials + font), and one for Position & size on widgets.
  * Every single-value property can be bound to a VM variable or block output.
  */
-export function ScreenDetails({ state, program, main, catalog, picked }: {
+export function ScreenDetails({ state, program, others, catalog, picked }: {
   state: ScreensState
   program: Project
-  main?: MainProgram
+  others?: readonly OtherProgram[]
   catalog: Catalog
   picked?: ScreenSource
 }) {
@@ -313,7 +314,7 @@ export function ScreenDetails({ state, program, main, catalog, picked }: {
   if (!o) return null
   const own = defaultSize(o.kind)
   const isStart = o.kind === 'screen' && startScreen(state.screens)?.id === o.id
-  const ctx: BindContext = { program, ...(main ? { main } : {}), catalog, picked }
+  const ctx: BindContext = { program, ...(others ? { others } : {}), catalog, picked }
   const bindCount = Object.keys(o.bindings ?? {}).length + (o.textTemplate?.slots.length ? 1 : 0)
   return (
     <div className="screens-details">
@@ -331,7 +332,7 @@ export function ScreenDetails({ state, program, main, catalog, picked }: {
                 text={o.text ?? ''}
                 template={o.textTemplate}
                 program={program}
-                {...(main ? { main } : {})}
+                {...(others ? { others } : {})}
                 catalog={catalog}
                 picked={picked}
                 onCommit={(nextText, nextTemplate) => state.update(o.id, { text: nextText, textTemplate: nextTemplate }, `text:${o.id}`)}

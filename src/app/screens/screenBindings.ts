@@ -6,19 +6,19 @@ import type { Catalog, CompileResult, Project, ValueKind, ValueType, Variable } 
 import { blockName, blockPinName, pinsOf } from '../code/blocks'
 import { VARIABLE_DRAG_TYPE } from '../code/VariablesExplorer'
 import { pathOf } from '../code/variables'
-import type { ProjectFile } from '../project/projectFile'
-import { MAIN_KEY } from './mainTwin'
+import type { BoardView } from '../project/projectFile'
+import { boardKey } from './boardTwins'
 import type { ProjectScreens, ScreenKind, ScreenObject } from './screens'
 
 /*
  * VM-to-screen bindings & text templates, pure:
- *   - ScreenSource: a VM variable (scalar, string, or static element idx of an array), a block output pin, or a block's When done,
- *     of the program of the screens' own board or (`main`, on another board's screens) of the main board's: that one sets the
- *     widget, by a binding with this board's id (`BoundScreens`).
- *   - PropertyBinding: direct binding of one ScreenSource to any single-value widget property (X, Y, WIDTH, HEIGHT, VALUE, POINTS,
- *     colours, FONT, TEXT) in `latest` or `every` mode.
- *   - TextTemplate: formatted label text (`{0}`, `{1}` slots in project JSON -> compiled on wire to 0xFF markers + packed
- *     `vm_screen_slot_t` array + UTF-8 bytes for `VM_SCREEN` `BIND_TEMPLATE`; `{}` never reaches the board).
+ *   - ScreenSource: a VM variable (scalar, string, or static element idx of an array), a block output pin, or a block's
+ *     When done, of the program of the screens' own board or (`board`) of another linked board's: that one sets the
+ *     widget, by a binding with the id of the screens' board (`BoundScreens`).
+ *   - PropertyBinding: direct binding of one ScreenSource to any single-value widget property (X, Y, WIDTH, HEIGHT,
+ *     VALUE, POINTS, colours, FONT, TEXT) in `latest` or `every` mode.
+ *   - TextTemplate: formatted label text (`{0}`, `{1}` slots in project JSON -> compiled on wire to 0xFF markers +
+ *     packed `vm_screen_slot_t` array + UTF-8 bytes for `VM_SCREEN` `BIND_TEMPLATE`; `{}` never reaches the board).
  */
 
 /** Marker byte in compiled template text indicating where the next slot is inserted (`VM_SCREEN_TEMPLATE_SLOT_MARK`, from `firmware.json`). */
@@ -44,24 +44,25 @@ export const BIND_PROP_ENUM: Readonly<Record<BindProp, string>> =
   widgetsSpec.bindProps as Readonly<Record<BindProp, string>>
 
 /**
- * What a widget property or template slot reads from a running VM program: the program of the screens' board, or with `main` (on
- * another board's screens only) the main board's.
+ * What a widget property or template slot reads from a running VM program: of the screens' own board, or of `board`
+ * (its id).
  */
 export type ScreenSource = (
   | { readonly kind: 'variable'; readonly id: string; readonly idx?: number }
   | { readonly kind: 'output'; readonly block: string; readonly pin: number }
   | { readonly kind: 'done'; readonly block: string }
-) & { readonly main?: true }
+) & { readonly board?: number }
 
-/** The main board's program as another board's screens read it: the program and the main board's name. */
-export interface MainProgram {
+/** Another board's program as a screen reads it: the board's id, the program and the board's name. */
+export interface OtherProgram {
+  readonly board: number
   readonly program: Project
   readonly name: string
 }
 
-/** The program `source` reads: the screens' own (`own`), else the main board's; undefined when that one is not known. */
-const programOf = (own: Project, source: ScreenSource, main: MainProgram | undefined): Project | undefined =>
-  source.main ? main?.program : own
+/** The program `source` reads and, for another board's, that board's name; undefined when that one is not known. */
+const programOf = (own: Project, source: ScreenSource, others: readonly OtherProgram[]): { readonly program: Project; readonly name?: string } | undefined =>
+  source.board === undefined ? { program: own } : others.find((o) => o.board === source.board)
 
 /** Direct binding of one VM source to a single-value widget property. */
 export interface PropertyBinding {
@@ -147,30 +148,33 @@ export const defaultBindMode = (kind: ScreenKind, prop: BindProp): BindMode =>
 
 /** Stable string key for a `ScreenSource`. */
 export const sourceKey = (s: ScreenSource): string =>
-  `${s.main ? 'm' : ''}${s.kind === 'variable' ? `v:${s.id}:${s.idx ?? 0}` : s.kind === 'output' ? `o:${s.block}:${s.pin}` : `d:${s.block}`}`
+  `${s.board !== undefined ? `b${s.board}:` : ''}${s.kind === 'variable' ? `v:${s.id}:${s.idx ?? 0}` : s.kind === 'output' ? `o:${s.block}:${s.pin}` : `d:${s.block}`}`
 
 export const sameSource = (a: ScreenSource | undefined, b: ScreenSource | undefined): boolean =>
   a !== undefined && b !== undefined && sourceKey(a) === sourceKey(b)
 
-/** Telemetry key for a `ScreenSource` (`LiveView`): one of the main board's program is its key there under `MAIN_KEY` (mainTwin.ts). */
+/**
+ * Telemetry key for a `ScreenSource` (`LiveView`): one of another board's program is its key there under `boardKey`
+ * (boardTwins.ts).
+ */
 export const sourceLiveKey = (s: ScreenSource): string =>
-  `${s.main ? MAIN_KEY : ''}${s.kind === 'variable' ? variableKey(s.id) : s.kind === 'output' ? outputKey(s.block, s.pin) : doneKey(s.block)}`
+  `${s.board !== undefined ? boardKey(s.board) : ''}${s.kind === 'variable' ? variableKey(s.id) : s.kind === 'output' ? outputKey(s.block, s.pin) : doneKey(s.block)}`
 
 /** Maps a block pin's `ValueKind` to the `ValueType` the board creates for its owned output object. */
 const pinValueType = (kind: ValueKind): ValueType =>
   kind === 'float' || kind === 'any' ? 'f32' : kind === 'int' ? 'i32' : 'bool'
 
 /**
- * Every bindable VM source in `program`: scalar/string variables (and array elements) + block outputs and When done; then, with
- * `main`, the main board's program's, each marked `main` and its label under the main board's name.
+ * Every bindable VM source in `program`: scalar/string variables (and array elements) + block outputs and When done;
+ * then those of the `others`' programs, each marked with its `board` and its label under the board's name.
  */
-export const listScreenSources = (program: Project, catalog: Catalog, main?: MainProgram): ScreenSourceInfo[] => [
-  ...programSources(program, catalog, false),
-  ...(main ? programSources(main.program, catalog, true).map((i) => ({ ...i, label: `${main.name}: ${i.label}`, liveKey: sourceLiveKey(i.source) })) : []),
+export const listScreenSources = (program: Project, catalog: Catalog, others: readonly OtherProgram[] = []): ScreenSourceInfo[] => [
+  ...programSources(program, catalog),
+  ...others.flatMap((o) => programSources(o.program, catalog, o.board).map((i) => ({ ...i, label: `${o.name}: ${i.label}`, liveKey: sourceLiveKey(i.source) }))),
 ]
 
-const programSources = (program: Project, catalog: Catalog, fromMain: boolean): ScreenSourceInfo[] => {
-  const mark = fromMain ? { main: true as const } : {}
+const programSources = (program: Project, catalog: Catalog, board?: number): ScreenSourceInfo[] => {
+  const mark = board === undefined ? {} : { board }
   const out: ScreenSourceInfo[] = []
   const walk = (list: readonly Variable[], prefix: string) => {
     for (const v of list) {
@@ -222,12 +226,15 @@ const programSources = (program: Project, catalog: Catalog, fromMain: boolean): 
   return out
 }
 
-/** Human-readable name for a `ScreenSource` (`sensor.temp`, `gains[2]`, `PID.Out`; the main board's under its name: `Main board: sensor.temp`). */
-export const screenSourceLabel = (own: Project, catalog: Catalog, source: ScreenSource, main?: MainProgram): string => {
-  const program = programOf(own, source, main)
-  if (!program) return 'a value of the main board'
-  const label = sourceLabelIn(program, catalog, source)
-  return source.main ? `${main!.name}: ${label}` : label
+/**
+ * Human-readable name for a `ScreenSource` (`sensor.temp`, `gains[2]`, `PID.Out`; another board's under its name:
+ * `Pump: sensor.temp`).
+ */
+export const screenSourceLabel = (own: Project, catalog: Catalog, source: ScreenSource, others: readonly OtherProgram[] = []): string => {
+  const of = programOf(own, source, others)
+  if (!of) return 'a value of a board that is not linked'
+  const label = sourceLabelIn(of.program, catalog, source)
+  return of.name !== undefined ? `${of.name}: ${label}` : label
 }
 
 const sourceLabelIn = (program: Project, catalog: Catalog, source: ScreenSource): string => {
@@ -246,9 +253,12 @@ const sourceLabelIn = (program: Project, catalog: Catalog, source: ScreenSource)
   return `${bName}.${pName}`
 }
 
-/** The `ValueType` of a `ScreenSource`, or undefined when the target no longer exists (or the main board's program is not known). */
-export const screenSourceType = (own: Project, catalog: Catalog, source: ScreenSource, main?: MainProgram): ValueType | undefined => {
-  const program = programOf(own, source, main)
+/**
+ * The `ValueType` of a `ScreenSource`, or undefined when the target no longer exists (or the other board's program is
+ * not known).
+ */
+export const screenSourceType = (own: Project, catalog: Catalog, source: ScreenSource, others: readonly OtherProgram[] = []): ValueType | undefined => {
+  const program = programOf(own, source, others)?.program
   if (!program) return undefined
   if (source.kind === 'variable') {
     const found = locate(program.variables, source.id)?.variable
@@ -269,7 +279,7 @@ export const defaultSlotDecimals = (type: ValueType | undefined): number => (typ
 export const setDragSource = (dt: DataTransfer, source: ScreenSource, label: string) => {
   dt.setData(SCREEN_SOURCE_DRAG_TYPE, JSON.stringify(source))
   dt.setData('text/plain', label)
-  if (source.kind === 'variable' && !source.main) dt.setData(VARIABLE_DRAG_TYPE, source.id)
+  if (source.kind === 'variable' && source.board === undefined) dt.setData(VARIABLE_DRAG_TYPE, source.id)
 }
 
 export const hasDragSource = (dt: DataTransfer): boolean =>
@@ -320,7 +330,7 @@ export const previewTemplateParts = (
   program: Project,
   catalog: Catalog,
   liveText?: (key: string) => string | undefined,
-  main?: MainProgram,
+  others: readonly OtherProgram[] = [],
 ): PreviewPart[] => {
   const parts: PreviewPart[] = []
   let at = 0
@@ -332,7 +342,7 @@ export const previewTemplateParts = (
     const live = slot ? liveText?.(sourceLiveKey(slot.source)) : undefined
     if (!slot) parts.push({ text: '?' })
     else if (live !== undefined) parts.push({ text: slot.format === 'time' || slot.format === 'duration' ? formatSlotSeconds(Number(live), slot.format) : live })
-    else parts.push({ text: screenSourceLabel(program, catalog, slot.source, main), name: true })
+    else parts.push({ text: screenSourceLabel(program, catalog, slot.source, others), name: true })
   }
   if (at < template.text.length) parts.push({ text: template.text.slice(at) })
   return parts
@@ -350,31 +360,56 @@ export const hasBindings = (o: ScreenObject): boolean =>
 /* ---- compilation to VM_SCREEN wire frames ---- */
 
 /**
- * Screens a program sets: its own board's (`board` absent: `CMD_SRC_SELF`, the sources of its own program) or, for the main board's
- * program, another board's (`board` its id: only the sources marked `main`; the rest are that board's own program's).
+ * Screens a program sets: its own board's (`board` absent: `CMD_SRC_SELF`, the sources with no board) or another
+ * board's (`board` its id, `by` the id of the program's board: only the sources marked with that one; the rest are
+ * other programs').
  */
 export interface BoundScreens {
   readonly screens: ProjectScreens | undefined
   readonly board?: number
+  readonly by?: number
 }
 
-/** The screens `project`'s program sets: its own, and on the main board each other board's (`boards`: their `main` sources). */
-export const programScreens = (project: ProjectFile): BoundScreens[] => [
-  { screens: project.screens },
-  ...(project.boards ?? []).map((b) => ({ screens: b.project?.screens, board: b.id })),
+/** The screens the program of `view`'s board sets: its own, and each other board's (their sources of this board). */
+export const programScreens = (view: Pick<BoardView, 'id' | 'screens' | 'boards'>): BoundScreens[] => [
+  { screens: view.screens },
+  ...view.boards.map((b) => ({ screens: b.part.screens, board: b.id, by: view.id })),
 ]
 
-/** `source` as its own program names it: without the mark of the main board's. */
+/** `source` as its own program names it: without the mark of its board. */
 export const unmarked = (source: ScreenSource): ScreenSource => {
-  if (!source.main) return source
-  const { main: _main, ...rest } = source
+  if (source.board === undefined) return source
+  const { board: _board, ...rest } = source
   return rest
+}
+
+/** Every source bound on object `o`: its properties' and its template's. */
+export const sourcesOf = (o: ScreenObject): ScreenSource[] => [
+  ...Object.values(o.bindings ?? {}).flatMap((b) => (b ? [b.source] : [])),
+  ...(o.textTemplate?.slots.map((s) => s.source) ?? []),
+]
+
+/** The screens with every source of board `from` marked `to`; the same object when there is none. */
+export const renumberSources = (screens: ProjectScreens, from: number, to: number): ProjectScreens => {
+  const move = (source: ScreenSource): ScreenSource => (source.board === from ? { ...source, board: to } : source)
+  if (!screens.objects.some((o) => sourcesOf(o).some((s) => s.board === from))) return screens
+  return {
+    ...screens,
+    objects: screens.objects.map((o) => ({
+      ...o,
+      ...(o.bindings ? { bindings: Object.fromEntries(Object.entries(o.bindings).map(([prop, b]) => [prop, b && { ...b, source: move(b.source) }])) } : {}),
+      ...(o.textTemplate ? { textTemplate: { ...o.textTemplate, slots: o.textTemplate.slots.map((s) => ({ ...s, source: move(s.source) })) } } : {}),
+    })),
+  }
 }
 
 const boardValue = (board: number | undefined): number => board ?? bundledEnumValue('cmd_src', 'CMD_SRC_SELF')
 
-/** Whether `source` is set by the program of `target`: the own one's unmarked sources, the main board's on another board's screens. */
-const setBy = (target: BoundScreens, source: ScreenSource): boolean => (target.board !== undefined) === (source.main === true)
+/**
+ * Whether the program that sets `target` has `source`: on its own screens one with no board, on another board's one
+ * marked with its.
+ */
+const setBy = (target: BoundScreens, source: ScreenSource): boolean => source.board === target.by
 
 const modeValue = (mode: BindMode): number =>
   bundledEnumValue('vm_screen_mode_e', mode === 'every' ? 'VM_SCREEN_MODE_EVERY' : 'VM_SCREEN_MODE_LATEST')
@@ -512,7 +547,7 @@ export const readSource = (data: unknown): ScreenSource | undefined => {
   if (typeof data !== 'object' || data === null) return undefined
   const r = data as Record<string, unknown>
   const source = readOwnSource(r)
-  return source && r.main === true ? { ...source, main: true } : source
+  return source && Number.isInteger(r.board) ? { ...source, board: r.board as number } : source
 }
 
 const readOwnSource = (r: Record<string, unknown>): ScreenSource | undefined => {
