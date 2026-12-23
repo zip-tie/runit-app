@@ -78,6 +78,13 @@ const compactTemplate = (rawText: string, rawSlots: readonly TemplateSlot[], mod
   return { text: out, slots: nextSlots, ...(mode && mode !== 'latest' ? { mode } : {}) }
 }
 
+/** The slots of a plain text: one list for every render, since a new one is a change of the label (the editor's effect). */
+const NO_SLOTS: readonly TemplateSlot[] = []
+
+/** What the project keeps of a label: its template's text, slots and mode, else its plain text. Nothing changed: the same `slots` list. */
+export const storedLabel = (text: string, template: TextTemplate | undefined): Required<TextTemplate> =>
+  template ? { text: template.text, slots: template.slots, mode: template.mode ?? 'latest' } : { text, slots: NO_SLOTS, mode: 'latest' }
+
 export function TemplateEditor({ text, template, program, others, catalog, picked, onCommit }: {
   readonly text: string
   readonly template: TextTemplate | undefined
@@ -92,9 +99,7 @@ export function TemplateEditor({ text, template, program, others, catalog, picke
   const textLimit = screenLimits().text
   const sources = useMemo(() => listScreenSources(program, catalog, others), [program, catalog, others])
 
-  const storedText = template ? template.text : text
-  const storedSlots = template ? template.slots : []
-  const storedMode: BindMode = template?.mode ?? 'latest'
+  const { text: storedText, slots: storedSlots, mode: storedMode } = storedLabel(text, template)
 
   const [draft, setDraft] = useState(storedText)
   const [slots, setSlots] = useState<readonly TemplateSlot[]>(storedSlots)

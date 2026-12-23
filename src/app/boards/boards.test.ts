@@ -127,20 +127,30 @@ describe('the id of a board', () => {
 })
 
 describe('the project of a board', () => {
-  const has = (id: string) => id === 'p2'
+  const open = { current: PROJECT, settled: undefined, changed: false, has: (id: string) => id === 'p2' }
 
   it.each([
-    ['is the open one for a board with no tag', undefined, {}],
-    ['is the open one', { project: PROJECT }, {}],
-    ['is another one of the list', { project: 'p2' }, { open: 'p2' }],
-    ['is one this app does not have', { project: 'p3' }, { missing: true }],
-  ])('%s', (_what, tag, expected) => {
-    expect(projectOfTag(tag, PROJECT, has)).toEqual(expected)
+    ['is the open one for a board with no tag', undefined, {}, 'stay'],
+    ['is the open one', { project: PROJECT }, {}, 'stay'],
+    ['is another one of the list: it opens', { project: 'p2' }, {}, 'open'],
+    ['is another one while the open one was changed', { project: 'p2' }, { changed: true }, 'ask'],
+    ['is one this app does not have', { project: 'p3' }, {}, 'ask'],
+    ['was opened or turned down before: a link that comes back changes nothing', { project: 'p2' }, { settled: 'p2' }, 'stay'],
+    ['is another one than the board before it had', { project: 'p2' }, { settled: 'p4' }, 'open'],
+  ])('%s', (_what, tag, change, expected) => {
+    expect(projectOfTag(tag, { ...open, ...change })).toBe(expected)
   })
 })
 
 describe('the boards of a project', () => {
   it('get a free id, a free name and a profile when they are added', () => {
+    // Board 2 was forgotten, a device of its and a value of board 4 are still used here.
+    const used: BoardPart = {
+      ...emptyPart(),
+      devices: [{ id: 40, type: GPIO, name: 'PWM', board: 2, remoteId: 5 }],
+      screens: { objects: [{ id: 1, kind: 'screen', name: 'Main' }, { id: 2, kind: 'bar', name: 'Bar', parent: 1, bindings: { value: { source: { kind: 'variable', id: 'var1', board: 4 } } } }] },
+    }
+    expect(addBoard(project([board(1, 'One', { part: used }), board(3, 'Three')])).boards.map((b) => b.id)).toEqual([1, 3, 5])
     const added = addBoard(project([board(1, 'board 2'), board(3, 'Three')]))
     expect(added.boards[2]).toMatchObject({ id: 2, name: 'Board 3' })
     expect(added.boards[2]!.part.profile).toBeDefined()

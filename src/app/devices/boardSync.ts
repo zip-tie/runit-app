@@ -3,7 +3,7 @@ import type { LoadFrame } from '@engine'
 import { ACTIONS_COMMANDS, BoardLinks, bundledEnumValue, deviceCall, frameImage, lifecycleOf, linkFrames, linksRecordId, listRecords, onboardActionIds, PROVIDER_COMMANDS, readRecord, recordMaxBytes, removeRecord, requestFrame, runRecord, serviceCall, Services, storeRecord } from '@backend'
 import type { LinkDefinitions, RunitLink, ServiceCatalog } from '@backend'
 import type { BoardPart, BoardView } from '../project/projectFile'
-import { programDeviceDiagnostics } from '../code/useBlocks'
+import { projectDiagnostics } from '../code/useBlocks'
 import { bleProviders, gattProblems, gattRemoves } from '../settings/gatt'
 import { customMqttProviders, mqttChannelProblems, mqttChannelRemoves } from '../settings/mqttChannels'
 import { settingsRecords } from '../settings/settingsRecords'
@@ -73,8 +73,7 @@ export const programBootSections = (
   if (defs.keys.vm === undefined) return { kind: 'empty', sections: [] }
   const engine = createEngine()
   const result = engine.compile(view.program, { allEnableOuts: true })
-  const deviceDiags = programDeviceDiagnostics(engine.catalog, view.program, deviceList(view, catalog, board))
-  const errors = [...result.diagnostics, ...deviceDiags].filter((d) => d.severity === 'error')
+  const errors = [...result.diagnostics, ...projectDiagnostics(engine.catalog, view, deviceList(view, catalog, board))].filter((d) => d.severity === 'error')
   if (!result.ok || errors.length > 0) {
     return { kind: 'invalid', reason: errors[0]?.message ?? 'program has errors', sections: [] }
   }

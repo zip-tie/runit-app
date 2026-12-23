@@ -18,6 +18,12 @@ import {
 
 describe('screens', () => {
   it('adds screens/widgets in parent-before-children order, enforces nesting limits and cascades removals', () => {
+    // Screen 1 is gone and a block still shows it: nothing new takes its place.
+    const gone = new Set([1])
+    const next = addScreen(EMPTY_SCREENS, gone)
+    expect(next.id).toBe(2)
+    expect(addWidget(next.screens, 'label', 2, 0, 0, undefined, gone).id).toBe(3)
+
     const s1 = addScreen(EMPTY_SCREENS)
     expect(s1.id).toBeDefined()
     const screenId = s1.id!

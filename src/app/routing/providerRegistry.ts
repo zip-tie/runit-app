@@ -1,4 +1,5 @@
 import type { BoardPart } from '../project/projectFile'
+import { freshId, namedIds } from '../project/references'
 import type { LiveProvider } from './routing'
 import { PROV_TYPE, providerTypeLabel, uartProviderNames } from './routing'
 import type { DeviceInfo } from '../devices/devices'
@@ -24,7 +25,7 @@ export interface ProviderRegistry {
   readonly entries: ReadonlyMap<number, ProviderEntry>
   /** Nothing holds the id (`except`: an id the caller itself holds counts as free). */
   readonly isFree: (id: number, except?: number) => boolean
-  /** The lowest free id in `from`..`to`. */
+  /** The id of a new provider: the lowest of `from`..`to` nothing holds, nor a block or a name left of a removed one names (`freshId`). */
   readonly freeFrom: (from: number, to: number) => number | undefined
   /** How the app shows a provider: its name. The id is never shown. */
   readonly name: (id: number) => string
@@ -58,7 +59,7 @@ export function buildProviderRegistry(inputs: {
   return {
     entries,
     isFree: (id, except) => id === except || !entries.has(id),
-    freeFrom: (from, to) => { for (let id = from; id <= to; id++) if (!entries.has(id)) return id; return undefined },
+    freeFrom: (from, to) => freshId(from, to, new Set(entries.keys()), new Set([...namedIds(project, 'mqtt_channel'), ...Object.keys(project.providerNames ?? {}).map(Number)])),
     name: (id) => entries.get(id)?.name ?? names[String(id)]?.trim() ?? 'Provider',
   }
 }

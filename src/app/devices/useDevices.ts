@@ -8,7 +8,7 @@ import { serializeProfile } from '../project/projectFile'
 import type { BoardProfile, BoardView, ProjectAction, ProjectDevice, Step } from '../project/projectFile'
 import { profileDiff } from './profileDiff'
 import { boardLinkKind } from '../remote/remote'
-import { boardHoldsJson, otherBoardProfile, readBoardProfile, writeBoardProfile } from './boardProfile'
+import { boardHoldsJson, chipProblem, otherBoardProfile, readBoardProfile, writeBoardProfile } from './boardProfile'
 import { bootSteps, withBoard } from './boardEditor'
 import { removeProjectBoot, writeToBoard, writtenText } from './boardSync'
 import type { ProjectTag, SyncProgress } from './boardSync'
@@ -23,7 +23,10 @@ import type { InstalledDevice, LiveDevice } from './liveDevices'
  */
 export type DeviceSelection = { readonly kind: 'device'; readonly id: number } | { readonly kind: 'action'; readonly id: number } | { readonly kind: 'add' }
 
-/** A line for the user about the last thing sent to the board. */
+/**
+ * A line for the user in the toolbar: what became of the last thing they sent to the board, or (`error`) what is wrong with the
+ * board, found without asking. A failure of what the user did is a toast instead (`onError`).
+ */
 export interface DevicesNote {
   readonly tone: 'info' | 'error'
   readonly text: string
@@ -57,6 +60,13 @@ export interface DevicesOptions {
   readonly onError?: (text: string) => void
   readonly tag?: ProjectTag
   readonly connection?: { readonly foreign: boolean; readonly onWritten: () => void }
+}
+
+/** What a Write would put on the board: the part (or the profile) as text, the program in it, and the project it is of. */
+interface Snapshot {
+  readonly text: string
+  readonly program?: Project
+  readonly project?: string
 }
 
 export function useDevices({ link, linkState, project, view, profile, scope = 'app', remoteContext, routes, onWriting, onError, tag, connection }: DevicesOptions) {
@@ -97,11 +107,14 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
 
   // What the board holds, as the part was at the last write or read: a difference is something to write (the toolbar's
   // Write). The program on it is the one of that part, compiled: its ids lead an error's objects, accessors and blocks
-  // back to the user's variables and blocks (`programRefs`). A program that does not compile was never written.
-  const snapshot = useMemo(() => (view ? { text: writtenText(view), program: view.program } : { text: serializeProfile(profile.project) }), [view, profile.project])
-  const [synced, setSynced] = useState<{ readonly text: string; readonly program?: Project } | undefined>()
-  useEffect(() => { setSynced((s) => s ?? snapshot) }, [snapshot])
-  const pending = synced !== undefined && synced.text !== snapshot.text
+  // back to the user's variables and blocks (`programRefs`). A program that does not compile was never written. Another project
+  // opened is as its board has it, until it is changed; a board that runs another one than the open has all of it to be written.
+  const openProject = tag?.project
+  const snapshot = useMemo<Snapshot>(() => (view ? { text: writtenText(view), program: view.program, ...(openProject !== undefined ? { project: openProject } : {}) } : { text: serializeProfile(profile.project) }), [view, profile.project, openProject])
+  const [kept, setSynced] = useState<Snapshot | undefined>()
+  useEffect(() => { setSynced((s) => (s && s.project === snapshot.project ? s : snapshot)) }, [snapshot])
+  const synced = kept?.project === snapshot.project ? kept : undefined
+  const pending = (connected && foreign) || (synced !== undefined && synced.text !== snapshot.text)
   const writtenProgram = synced?.program
   const boardRefs = useMemo(() => {
     if (!writtenProgram) return undefined
@@ -240,6 +253,11 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
   /* ---- edits of the project ---- */
 
   const { edit } = project
+  /** The IDs taken beside the project's own devices: what the board has, and what the other boards' aliases call devices of this one. */
+  const elsewhere = useMemo(
+    () => new Set([...(here?.keys() ?? []), ...(view?.boards ?? []).flatMap((b) => b.part.devices.filter((d) => d.board === view!.id).map(boardDeviceId))]),
+    [here, view],
+  )
 
   // A project device whose ID the board gives to another type (a device left there by an earlier project) moves to a free ID:
   // the board keeps the other device, and the project's references follow. A profile's devices never move: the profile says what
@@ -251,17 +269,17 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
       return !d.system && d.type !== undefined && known !== undefined && known.typeId !== d.type.typeId
     })
     if (!clash) return
-    const to = nextDeviceId(project.project, board, new Set(here?.keys()))
+    const to = nextDeviceId(project.project, board, elsewhere)
     edit((p) => renumberDevice(p, clash.id, to))
     setSelection((s) => (s?.kind === 'device' && s.id === clash.id ? { kind: 'device', id: to } : s))
     setNote({ tone: 'info', text: `${clash.name} is ID ${to} now: ID ${clash.id} is another device on the board.` })
-  }, [scope, here, devices, board, project.project, edit])
+  }, [scope, here, devices, board, project.project, edit, elsewhere])
   const updateDevice = useCallback((id: number, change: (d: ProjectDevice) => ProjectDevice, key?: string) =>
     edit((p) => ({ ...p, devices: p.devices.map((d) => (d.id === id ? change(d) : d)) }), key), [edit])
 
   const addDevice = useCallback((type: CatalogEntry) => {
     if (isBuiltinType(type)) return
-    const id = nextDeviceId(project.project, board, new Set(here?.keys()))
+    const id = nextDeviceId(project.project, board, elsewhere)
     const taken = new Set(project.project.devices.map((d) => d.name))
     let n = 1
     while (taken.has(`${type.label} ${n}`)) n++
@@ -270,10 +288,11 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
       devices: [...p.devices, { id, type: type.id, name: `${type.label} ${n}`, config: baseConfig(type, board, scope), defaults: [] }],
     }))
     setSelection({ kind: 'device', id })
-  }, [edit, project.project, board, scope, here])
+  }, [edit, project.project, board, scope, elsewhere])
 
   const dropLocalDevice = useCallback((id: number) => {
-    edit((p) => ({ ...p, devices: p.devices.filter((d) => d.id !== id) }))
+    // Its pins' names are its own and go with it; what else names it is a mistake the user is told of.
+    edit((p) => ({ ...p, devices: p.devices.filter((d) => d.id !== id), pinAliases: p.pinAliases.filter((a) => a.device !== id) }))
     setSelection((s) => (s?.kind === 'device' && s.id === id ? undefined : s))
   }, [edit])
 
@@ -290,9 +309,7 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
       } catch (failure) {
         const cause = failure instanceof CommandError && failure.record ? interpreter.interpret(failure.record).cause?.name : undefined
         if (cause !== 'ERR_DEV_NOT_FOUND') {
-          const msg = explain(failure)
-          setNote({ tone: 'error', text: msg })
-          onError?.(msg)
+          onError?.(explain(failure))
           void probe()
           return
         }
@@ -354,9 +371,7 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
     try {
       setNote({ tone: 'info', text: await work() })
     } catch (failure) {
-      const msg = explain(failure)
-      setNote({ tone: 'error', text: msg })
-      onError?.(msg)
+      onError?.(explain(failure))
     } finally {
       setBusy(undefined)
       // The work changed what the board has, also when it failed half way.
@@ -372,6 +387,8 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
   }, [note])
 
   const write = useCallback(() => run(async () => {
+    const otherChip = await chipProblem(link, catalog, profile.board, profile.project)
+    if (otherChip) throw new Error(otherChip)
     if (scope === 'board') {
       // The profile, then a restart: only a boot creates the devices. What the board would refuse at boot is refused here.
       const problems = deviceProblems(project.project, catalog, board)
@@ -432,10 +449,10 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
           const text = serializeProfile(loaded)
           setSynced({ text })
           if (text === serializeProfile(now.project)) return setHeld(undefined)
-          setHeld(loaded)
-          setNote({ tone: 'error', text: `The board holds another profile (${loaded.name}): Write puts the project's on it, or take the board's.` })
-          return
+          return setHeld(loaded)
         }
+        const otherChip = await chipProblem(link, catalog, now.board, now.project)
+        if (otherChip) return setNote({ tone: 'error', text: otherChip })
         if (profileProvisioned.current) return setNote({ tone: 'error', text: 'The board does not hold the profile written to it.' })
         profileProvisioned.current = true
         setNote({ tone: 'info', text: 'The board keeps no profile: writing this one, it restarts to create its devices.' })
@@ -464,17 +481,19 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
     setNote({ tone: 'info', text: `The project runs the board's profile now: ${held.name}.` })
   }, [held, profile])
 
-  // A link that comes up or drops forgets the pins' states; what failed while the board was away ("not connected") is no longer true.
+  // A link that comes up or drops forgets the pins' states and what was wrong with the board.
   useEffect(() => {
     setPinKinds(new Map())
-    if (connected) setNote((n) => (n?.tone === 'error' ? undefined : n))
+    setNote((n) => (n?.tone === 'error' ? undefined : n))
   }, [connected])
+  const shownNote: DevicesNote | undefined = note
+    ?? (mismatch && { tone: 'error', text: `The board holds another profile (${mismatch.board.name}): the Project page shows what differs.` })
 
   return {
     scope, project: project.project, view, locked: scope === 'board' && Boolean(profile.current.locked), catalog, board, services, lifecycle, connected, devices, selection, select, selectPin, clearPin, pinSelection, selectedDevice,
     live, ops, probe, isPresent, isInstalled, install, uninstall, nameOf, pinName, explain, interpreter, setPinAlias, pinKinds, setPinKind, resetPinKinds,
     updateDevice, addDevice, removeDevice, setDefaults, addAction, updateAction, removeAction,
-    write: () => void write(), read: () => void read(), pending, writtenProgram, busy, note, mismatch, takeBoardProfile,
+    write: () => void write(), read: () => void read(), pending, writtenProgram, busy, note: shownNote, mismatch, takeBoardProfile,
   }
 }
 

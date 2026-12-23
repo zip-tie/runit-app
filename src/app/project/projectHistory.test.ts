@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyPart, emptyProject } from './projectFile'
 import type { BoardPart, ProjectFile } from './projectFile'
-import { editPart, editWhole, openHistory, projectOf, redoWhole, renumber, reportPart, reportWhole, startProject, undoPart, undoWhole } from './projectHistory'
+import { editPart, editWhole, isChanged, openHistory, projectOf, redoWhole, renumber, reportPart, reportWhole, startProject, undoPart, undoWhole } from './projectHistory'
 
 const PWM = 'device_pca9685'
 const withDevice = (id: number, board?: number) => (part: BoardPart): BoardPart =>
@@ -21,6 +21,14 @@ describe('projectHistory', () => {
     expect(devices(projectOf(h), 2)).toEqual([20])
     expect(h.parts.get(2)!.history.past).toHaveLength(1)
     expect(h.whole.history.past).toHaveLength(0)
+  })
+
+  it('knows whether the user changed anything, on any board, since the project was opened', () => {
+    const h = startProject(two())
+    expect(isChanged(h)).toBe(false)
+    expect(isChanged(reportPart(h, 1, withDevice(10)))).toBe(false)
+    expect(isChanged(editPart(h, 2, withDevice(20)))).toBe(true)
+    expect(isChanged(undoPart(editPart(h, 2, withDevice(20)), 2))).toBe(false)
   })
 
   it('leaves the parts as they are when the whole goes back and forth', () => {

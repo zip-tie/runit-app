@@ -81,7 +81,7 @@ const commonType = (candidates: readonly Variable[]): ObjType | null => {
  */
 export const resolvePath = (tree: readonly Variable[], path: ObjectPath): Resolution => {
   const root = findVariable(tree, path.root)
-  if (!root) return fail('ERR_VM_ACCESSOR_UNKNOWN_ID', `The path starts at '${path.root}', which is not a variable.`, -1)
+  if (!root) return fail('ERR_VM_ACCESSOR_UNKNOWN_ID', 'The variable it uses was removed: choose another one.', -1)
   return walk(tree, [root], path.steps, false)
 }
 

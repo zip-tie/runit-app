@@ -81,6 +81,34 @@ export const safeReasonOf = (answer: unknown) => {
   return safeReasons().find((m) => m.value === Number(reason) || m.name === reason)
 }
 
+/** The safe stops of a session: a command under way asks before each step whether one came since it began. */
+export class SafeStops {
+  private count = 0
+
+  /** A safe stop goes out now. */
+  stop(): void { this.count += 1 }
+
+  /** A command begins. `proceed` throws once a safe stop came. */
+  begin(): { readonly stopped: () => boolean; readonly proceed: () => void } {
+    const began = this.count
+    const stopped = () => this.count !== began
+    return { stopped, proceed: () => { if (stopped()) throw new Error('Stopped by the safe stop.') } }
+  }
+}
+
+/** A program with the values it sets on the screens (`screenBindingsKey`). */
+interface LoadedProgram {
+  readonly program: Project
+  readonly bindingsKey: string
+}
+
+/**
+ * Whether the board runs another program than the project's `now`: the one this session loaded, else the one written to the
+ * board (`stored`; undefined: not known, so nothing is said of it).
+ */
+export const isStale = (now: LoadedProgram, loaded: LoadedProgram | undefined, stored: Project | undefined): boolean =>
+  loaded ? loaded.program !== now.program || loaded.bindingsKey !== now.bindingsKey : stored !== undefined && stored !== now.program
+
 /**
  * Run, Stop and the safe stop, and what the board says of its program.
  *
@@ -93,8 +121,12 @@ export const safeReasonOf = (answer: unknown) => {
  * `SYS SAFE` is watched too: whether the board is in its safe state, why (STOP, the dead-man, a lost link, a power fault) and since
  * when. `leaveSafe` is the way out (`SYS SAFE_LEAVE`: the devices resumed, the program started again when one is ready), `ackFault`
  * clears a latched device fault (`EXEC ackFault`) that refuses every start.
+ *
+ * What this session loaded is known while the board is on: a board that restarted (another boot ID) runs the program written to
+ * it (`stored`, as far as the app knows it). The safe stop goes out at once, whatever else is under way, and ends it: the rest of
+ * a load would start the program again.
  */
-export function useVm(link: RunitLink, linkState: LinkState, program: Project, holdMs: number, onError?: (text: string) => void, validate?: () => readonly Diagnostic[], screens: readonly BoundScreens[] = [], twin?: TwinRequest) {
+export function useVm(link: RunitLink, linkState: LinkState, program: Project, holdMs: number, onError?: (text: string) => void, validate?: () => readonly Diagnostic[], screens: readonly BoundScreens[] = [], twin?: TwinRequest, stored?: Project) {
   const engine = useMemo(() => createEngine(), [])
   const services = useMemo(() => new Services(link), [link])
   const names = useMemo(runModeNames, [])
@@ -104,7 +136,10 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
   const [progress, setProgress] = useState<string | undefined>()
   const bindingsKey = useMemo(() => screenBindingsKey(screens), [screens])
   /** What this session loaded into the board and how it was started; the program of the project is `stale` when it has changed since. */
-  const [loaded, setLoaded] = useState<{ program: Project; bindingsKey: string; mode: RunMode; slow: number } | undefined>()
+  const [loaded, setLoaded] = useState<(LoadedProgram & { readonly mode: RunMode; readonly slow: number }) | undefined>()
+  /** The boot of the board it was loaded in (`SessionInfo.bootId`). */
+  const loadedBoot = useRef<number | undefined>(undefined)
+  const [stops] = useState(() => new SafeStops())
   const [version, setVersion] = useState(0)
   /** The stepping this session last selected on the board (`EXEC normal`, `scan`, `block`). */
   const [selected, setSelected] = useState<Stepping>('continuous')
@@ -241,18 +276,29 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     await send(engine.subscribe(ids), 'VM SUBSCRIBE')
   }, [engine, send])
 
-  // The board's subscription outlives a dropped link, but the page does not know that: ask again when the link is back, which
-  // sends everything once.
-  useEffect(() => {
-    if (connected && (watch.current || twinWatch.current)) void subscribe(true).catch(() => undefined)
-  }, [connected, subscribe])
-
   const stopWatching = useCallback(() => {
     watch.current = undefined
     values.current.clear()
     twinValues.current.clear()
     tick()
   }, [tick])
+
+  // A board that restarted, or another one, does not have what this session loaded.
+  useEffect(() => {
+    if (!connected || loadedBoot.current === link.session?.bootId) return
+    loadedBoot.current = undefined
+    stream.current = undefined
+    subscribed.current = undefined
+    setLoaded(undefined)
+    setSelected('continuous')
+    stopWatching()
+  }, [connected, link, stopWatching])
+
+  // The board's subscription outlives a dropped link, but the page does not know that: ask again when the link is back, which
+  // sends everything once.
+  useEffect(() => {
+    if (connected && (watch.current || twinWatch.current)) void subscribe(true).catch(() => undefined)
+  }, [connected, subscribe])
   useEffect(() => () => { clearTimeout(redraw.current.throttle); clearTimeout(redraw.current.expiry) }, [])
 
   const real = board?.ready === true
@@ -280,17 +326,19 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     void subscribe().catch(() => undefined).finally(tick)
   }, [twinOn, twinKey, written, connected, real, loaded, engine, subscribe, tick])
 
-  const act = useCallback(async (command: () => Promise<unknown>) => {
+  /** Does `command`; one that a safe stop ended tells nothing: the user stopped it. */
+  const act = useCallback(async (command: (proceed: () => void) => Promise<unknown>) => {
+    const { stopped, proceed } = stops.begin()
     setBusy(true)
     try {
-      await command()
+      await command(proceed)
     } catch (failure) {
-      onError?.(errorText(failure))
+      if (!stopped()) onError?.(errorText(failure))
     } finally {
       setBusy(false)
       await refresh()
     }
-  }, [refresh, onError])
+  }, [stops, refresh, onError])
 
   const exec = useCallback((command: ExecCommand) => send(engine.exec(command), `VM EXEC ${command}`), [engine, send])
 
@@ -311,7 +359,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     if (!connected) return
     // Play on a paused program is Resume, whatever way it was started (a paused debug stays a debug); the eye and the bug ask for a way.
     if (real && board.mode === 'VM_RUN_FROZEN' && loaded?.program === program && loaded.bindingsKey === bindingsKey && (mode === 'run' || (loaded.mode === mode && loaded.slow === slow))) return act(() => exec('resume'))
-    return act(async () => {
+    return act(async (proceed) => {
       if (program.blocks.length === 0 && program.variables.length === 0) throw new Error('The program is empty: add a block or a variable first.')
       const base = engine.compile(program, { allEnableOuts: true })
       const extra = validate?.() ?? []
@@ -319,15 +367,18 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
       if (!result.ok) throw new Error(refusal(result))
       // Nothing from an earlier program may be read as this one's.
       stopWatching()
+      setLoaded(undefined)
       setProgress('Loading the program…')
       try {
         await send(engine.reset(), 'VM RESET')
         for (const [i, frame] of result.frames.entries()) {
+          proceed()
           await send(frame, 'VM load')
           setProgress(`Loading the program ${i + 1}/${result.frames.length}`)
         }
         const bindingCalls = screenBindingCalls(screens, result, program, engine.catalog)
         for (const [i, call] of bindingCalls.entries()) {
+          proceed()
           await services.call(call.service, call.command, call.args as never, { side: 'write', label: `VM_SCREEN ${call.command}` })
           setProgress(`Binding screen ${i + 1}/${bindingCalls.length}`)
         }
@@ -337,15 +388,18 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
         if (plan) watch.current = { plan, mode }
         if (plan || twinRequest.current) await subscribe(true)
         await send(engine.speed(mode === 'debug' ? slow : 1, mode === 'debug' ? stepMs : STEP_MS_BOARD), 'VM SPEED')
+        proceed()
         await services.call('SYS', 'SAFE_LEAVE')
+        proceed()
         await exec(STEPPING_START[mode === 'debug' ? how : 'continuous'])
       } finally {
         setProgress(undefined)
       }
       setSelected(mode === 'debug' ? how : 'continuous')
+      loadedBoot.current = link.session?.bootId
       setLoaded({ program, bindingsKey, mode, slow })
     })
-  }, [connected, real, board, loaded, program, screens, bindingsKey, act, exec, engine, send, services, stopWatching, subscribe, validate])
+  }, [link, connected, real, board, loaded, program, screens, bindingsKey, act, exec, engine, send, services, stopWatching, subscribe, validate])
   /**
    * The eye. On the running program this session loaded, unchanged since: watch it as it runs, by asking for its telemetry
    * (`SUBSCRIBE`), nothing loaded again; pressed again, stop watching (an empty subscription) and let it run. Otherwise (nothing
@@ -376,10 +430,11 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     })
   }, [connected, running, loaded, program, real, run, act, engine, subscribe, tick, validate])
   /** Debug controls on the started program: change how it steps (`normal`, `scan`, `block`), go on by one pass (`once`) or one block (`next`), back to the start (`restart`). */
-  const control = useCallback((command: Extract<ExecCommand, 'normal' | 'scan' | 'block' | 'once' | 'next' | 'restart'>) => (real ? act(async () => {
+  const control = useCallback((command: Extract<ExecCommand, 'normal' | 'scan' | 'block' | 'once' | 'next' | 'restart'>) => (real ? act(async (proceed) => {
     // The VM is still on its way to the next stop when the command is answered: ask again shortly for which block it parks before.
     setTimeout(() => void refresh(), 150)
     await exec(command)
+    proceed()
     // Back to the start of a program that runs on its own: the board freezes there, and a frozen program would look stopped.
     if (command === 'restart' && selected === 'continuous') await exec('resume')
     if (command === 'normal' || command === 'scan' || command === 'block') setSelected(command === 'normal' ? 'continuous' : command === 'scan' ? 'loop' : 'step')
@@ -388,14 +443,24 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
   const slowTo = useCallback((factor: number, stepMs: number) => (real ? act(() => send(engine.speed(factor, stepMs), 'VM SPEED')) : undefined), [real, act, send, engine])
   const stop = useCallback(() => act(() => exec('pause')), [act, exec])
   /** Out of the safe state: the devices resumed, and the program started again when a ready one is loaded and no fault is latched. */
-  const leaveSafe = useCallback(() => act(async () => {
+  const leaveSafe = useCallback(() => act(async (proceed) => {
     await services.call('SYS', 'SAFE_LEAVE')
+    proceed()
     if (real && !board?.faultLatched) await exec('normal')
   }), [act, services, real, board, exec])
   const ackFault = useCallback(() => act(() => exec('ackFault')), [act, exec])
-  const safeStop = useCallback(() => act(() => services.call('SYS', 'STOP')), [act, services])
+  const safeStop = useCallback(async () => {
+    stops.stop()
+    try {
+      await services.call('SYS', 'STOP')
+    } catch (failure) {
+      onError?.(errorText(failure))
+    } finally {
+      await refresh()
+    }
+  }, [stops, services, onError, refresh])
 
-  const stale = running && loaded !== undefined && (loaded.program !== program || loaded.bindingsKey !== bindingsKey)
+  const stale = running && isStale({ program, bindingsKey }, loaded, stored)
   const watched = connected && real && watch.current !== undefined
   const twinWatched = twinOn && connected && real && twinWatch.current !== undefined
   // `version` is what makes this a new object, so a screen that reads it redraws when a value arrived or a pulse ended.
@@ -431,7 +496,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     running,
     /** While a program is being loaded: how far. */
     progress,
-    /** The running program was loaded by this session and the project's program has changed since. */
+    /** The board runs another program than the project's now: it was changed since this session loaded it, or since it was written. */
     stale,
     /** What the board says of the program that runs, for the screens (the `LiveContext`). */
     live,
@@ -439,7 +504,10 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     /** The eye and the bug start a watched run: any time the link is up, but not again for the same live view of an unchanged program. */
     canWatch: connected && !busy,
     canStop: !busy && running,
-    canSafeStop: connected && !busy,
+    /** At any time: whatever is under way ends with it. */
+    canSafeStop: connected,
+    /** A command is under way. */
+    busy,
     run,
     watchLive,
     control,

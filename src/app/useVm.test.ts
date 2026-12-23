@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bundledEnums } from '@backend'
-import { statusRuns } from './useVm'
+import type { Project } from '@engine'
+import { isStale, SafeStops, statusRuns } from './useVm'
 
 describe('useVm helpers', () => {
   it('classifies VM run modes via statusRuns() from published enums', () => {
@@ -13,5 +14,27 @@ describe('useVm helpers', () => {
     }
     expect(statusRuns(undefined)).toBe(false)
     expect(statusRuns({ mode: 9999 })).toBe(false)
+  })
+
+  it('ends what is under way with a safe stop, and nothing begun after it', () => {
+    const stops = new SafeStops()
+    const load = stops.begin()
+    expect(load.proceed).not.toThrow()
+    stops.stop()
+    expect(load.stopped()).toBe(true)
+    expect(load.proceed).toThrow()
+    expect(stops.begin().proceed).not.toThrow()
+  })
+
+  it('tells the program on the board from the one of the project', () => {
+    const [before, after]: Project[] = [{ variables: [], blocks: [] }, { variables: [], blocks: [] }]
+    const now = { program: after!, bindingsKey: 'a' }
+    expect(isStale(now, now, before)).toBe(false)
+    expect(isStale(now, { program: before!, bindingsKey: 'a' }, after)).toBe(true)
+    expect(isStale(now, { program: after!, bindingsKey: 'b' }, after)).toBe(true)
+    // Nothing loaded by this session (the board restarted): it runs what was written to it.
+    expect(isStale(now, undefined, after)).toBe(false)
+    expect(isStale(now, undefined, before)).toBe(true)
+    expect(isStale(now, undefined, undefined)).toBe(false)
   })
 })

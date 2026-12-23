@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { bundledLinkDefinitions, bundledServiceCatalog } from '@backend'
+import { newBlock } from '@engine'
 import { boardView, emptyPart, emptyProject, withPart, type BoardPart, type ProjectDevice, type Step } from '../project/projectFile'
 import { bundledBoard, type BoardDescriptor } from './boardDescriptor'
 import {
   creationOrder,
+  deviceProblems,
   deviceRecordOf,
   deviceSections,
   hexText,
@@ -28,6 +30,11 @@ const stubBoard: BoardDescriptor = {
 } as unknown as BoardDescriptor
 
 describe('devices', () => {
+  /** A command on device `device`, as a step of an action or of a device's start commands. */
+  const step = (device: number): Step => ({ kind: 'device', device, contract: 'IO', command: 'LEVEL', args: { pin: 1, level: 1 } })
+  /** The error policy of `device`: a low error runs `action`. */
+  const policy = (device: number, action: number): Step => ({ kind: 'device', device, contract: 'POLICY', command: 'POLICY', args: { importance: 1, actions: [action, 0, 0, 0] } })
+
   it('orders pin providers before dependents in creationOrder and terminates on cycles', () => {
     const dev = (id: number, uses: number[]): DeviceInfo => ({
       id,
@@ -70,6 +77,38 @@ describe('devices', () => {
     expect(nextActionId(part)).toBeGreaterThan(1)
   })
 
+  it("does not give a removed device's or action's id to a new one while something names it", () => {
+    const free = nextActionId(emptyPart())
+    const part: BoardPart = {
+      ...emptyPart(),
+      devices: [{ id: 2, type: 'pca9685', name: 'PWM', config: { i2c_bus: 1 }, defaults: [policy(2, free)] }],
+    }
+    expect(nextDeviceId(part, stubBoard)).toBe(3)
+    expect(nextActionId(part)).toBeGreaterThan(free)
+    expect(nextActionId({ ...part, devices: [] })).toBe(free)
+  })
+
+  it('takes the id a name is left on when every slot has one, and none the board has no slot for before that', () => {
+    const last = 63
+    const devices = Array.from({ length: last - 1 }, (_, i) => ({ id: i + 1, type: 'x', name: `D${i + 1}` }))
+    const part: BoardPart = { ...emptyPart(), devices, actions: [{ id: 1, name: 'Act', steps: [step(last)] }] }
+    expect(nextDeviceId(part, stubBoard)).toBe(last)
+  })
+
+  it('tells of a bus and of an action that are gone', () => {
+    const bus = { id: 1, type: 'esp32s3_i2c', name: 'Bus', config: { port: 0, sda_pin: { device: 0, pin: 1 }, scl_pin: { device: 0, pin: 2 } } }
+    const action = nextActionId(emptyPart())
+    const part: BoardPart = {
+      ...emptyPart(),
+      devices: [bus, { id: 2, type: 'pca9685', name: 'PWM', config: { i2c_bus: 1 }, defaults: [policy(2, action)] }],
+      actions: [{ id: action, name: 'Stop', steps: [] }],
+    }
+    const problems = (change: Partial<BoardPart>) => deviceProblems({ ...part, ...change }, bundledServiceCatalog(), stubBoard).filter((p) => p.startsWith('PWM'))
+    expect(problems({})).toEqual([])
+    expect(problems({ devices: [part.devices[1]!] })).toEqual([expect.stringMatching(/^PWM: .* is a device the board does not have/)])
+    expect(problems({ actions: [] })).toEqual([expect.stringContaining('runs an action the project does not have')])
+  })
+
   it('formats pin masks safely including negative values and collapses runs', () => {
     const namer = (_d: number, pin: number) => `#${pin}`
     expect(showPinMask(0, namer, 0)).toBe('none')
@@ -79,13 +118,13 @@ describe('devices', () => {
     expect(showPinMask(Number.NaN, namer, 0)).toBe('none')
   })
 
-  /** A command on device `device`, as a step of an action or of a device's start commands. */
-  const step = (device: number): Step => ({ kind: 'device', device, contract: 'IO', command: 'LEVEL', args: { pin: 1, level: 1 } })
-
   it('renumbers a device wherever the part names it, the rows of the settings tables too', () => {
     const part: BoardPart = {
       ...emptyPart(),
-      devices: [{ id: 2, type: 'pca9685', name: 'PWM' }, { id: 3, type: 'servo', name: 'Servo', config: { pwm_pin: { device: 2, pin: 4 } } }],
+      devices: [
+        { id: 2, type: 'pca9685', name: 'PWM' }, { id: 3, type: 'servo', name: 'Servo', config: { pwm_pin: { device: 2, pin: 4 } } },
+        { id: 4, type: 'pca9685', name: 'On it', config: { i2c_bus: 2 } }, { id: 5, type: 'dc_motor', name: 'Motor', config: { bridge: 2 } },
+      ],
       pinAliases: [{ device: 2, pin: 1, name: 'LED' }],
       actions: [{ id: 1, name: 'Act', steps: [step(2)] }],
       settings: { values: {}, tables: { 'POWER_MANAGER.SET_RESPONSES': [{ target: 2, cells: [0] }, { target: 3, cells: [1] }] } },
@@ -93,7 +132,7 @@ describe('devices', () => {
 
     const moved = renumberDevice(part, 2, 7)
 
-    expect(moved.devices).toMatchObject([{ id: 7 }, { id: 3, config: { pwm_pin: { device: 7, pin: 4 } } }])
+    expect(moved.devices).toMatchObject([{ id: 7 }, { id: 3, config: { pwm_pin: { device: 7, pin: 4 } } }, { id: 4, config: { i2c_bus: 7 } }, { id: 5, config: { bridge: 7 } }])
     expect(moved.pinAliases[0]!.device).toBe(7)
     expect(moved.actions[0]!.steps).toEqual([step(7)])
     expect(moved.settings.tables['POWER_MANAGER.SET_RESPONSES']!.map((r) => r.target)).toEqual([7, 3])
@@ -104,6 +143,8 @@ describe('devices', () => {
     ['an action', { actions: [{ id: 1, name: 'Act', steps: [step(9)] }] }],
     ["a board device's start commands", { boardDefaults: [{ device: 0, steps: [step(9)] }] }],
     ["a device's start commands", { devices: [{ id: 3, type: 'servo', name: 'Servo', defaults: [step(9)] }] }],
+    ["a device's bus", { devices: [{ id: 3, type: 'pca9685', name: 'PWM', config: { i2c_bus: 9 } }] }],
+    ['a block that waits for its events', { program: { variables: [], blocks: [newBlock('b', 'on_event', { values: { source: 9 } })] } }],
     ["a device's config", { devices: [{ id: 3, type: 'servo', name: 'Servo', config: { pwm_pin: { device: 9, pin: 4 } } }] }],
     ['a row of a settings table', { settings: { values: {}, tables: { 'POWER_MANAGER.SET_RESPONSES': [{ target: 9, cells: [0] }] } } }],
   ])('uses a device named by %s', (_what, change) => {

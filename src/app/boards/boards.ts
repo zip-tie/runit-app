@@ -1,7 +1,8 @@
 import { firmwareConst } from '@backend'
 import type { BleBoardLink, ServiceCatalog } from '@backend'
-import { emptyPart, isBoardId, linkBetween, linksOf, withBoardEntry } from '../project/projectFile'
+import { BOARD_ID_LAST, emptyPart, isBoardId, linkBetween, linksOf, withBoardEntry } from '../project/projectFile'
 import type { BoardLink, BoardPart, BoardView, KnownBoardDevice, ProjectBoard, ProjectDevice, ProjectFile } from '../project/projectFile'
+import { freshId } from '../project/references'
 import { linkKey, linkName } from '../remote/remote'
 import { boardDeviceId, boardType, configPins, nextDeviceId, usedDevices } from '../devices/devices'
 import { isInterfaceType } from '../interfaces/interfaces'
@@ -105,12 +106,15 @@ export function boardFound(project: ProjectFile, current: string, found: FoundBo
   return linked && !isOther(linked) ? linked : unlinked
 }
 
-/** The lowest board id no board of the project has, nor `taken`. */
-export const freeBoardId = (project: ProjectFile, taken?: number): number => {
-  let id = 1
-  while (id === taken || project.boards.some((b) => b.id === id)) id++
-  return id
-}
+/** The boards the parts name: those their aliases are of, and those whose values their screens show. */
+const namedBoards = (project: ProjectFile): ReadonlySet<number> => new Set(project.boards.flatMap(({ part }) => [
+  ...part.devices.map((d) => d.board),
+  ...(part.screens?.objects ?? []).flatMap((o) => sourcesOf(o).map((s) => s.board)),
+]).filter((id) => id !== undefined))
+
+/** The id of a new board: the lowest no board of the project has, nor `taken`, nor a part still names (a forgotten board's). */
+export const freeBoardId = (project: ProjectFile, taken?: number): number =>
+  freshId(1, BOARD_ID_LAST, new Set([...project.boards.map((b) => b.id), ...(taken !== undefined ? [taken] : [])]), namedBoards(project)) ?? BOARD_ID_LAST + 1
 
 /** What is done about the id a board says: nothing, the project's board takes it (`to`), or the board is given `id`. */
 export type IdStep = { readonly kind: 'kept' } | { readonly kind: 'taken'; readonly to: number } | { readonly kind: 'given'; readonly id: number }
@@ -129,11 +133,16 @@ export const idStep = (project: ProjectFile, current: string, board: ProjectBoar
 }
 
 /**
- * The board the app connects to was written with a project (its tag): `open`, another one of the list, or (`missing`)
- * one this app does not have: the user is asked (UnknownProject.tsx).
+ * What is done about the project a board that connects was written with (its tag): `stay` in the open one (it is that one, or
+ * `settled`: that project was opened for a board, written to one or turned down before, so a link that comes back or a
+ * board that restarts changes nothing under the user's hands), `open` it, or `ask` the user first (OtherProject.tsx): the
+ * app does not have it, or the open project was changed since it was opened (`changed`).
  */
-export const projectOfTag = (tag: { readonly project: string } | undefined, current: string, has: (project: string) => boolean): { readonly open?: string; readonly missing?: boolean } =>
-  !tag || tag.project === current ? {} : has(tag.project) ? { open: tag.project } : { missing: true }
+export const projectOfTag = (
+  tag: { readonly project: string } | undefined,
+  { current, settled, changed, has }: { readonly current: string; readonly settled: string | undefined; readonly changed: boolean; readonly has: (project: string) => boolean },
+): 'stay' | 'open' | 'ask' =>
+  !tag || tag.project === current || tag.project === settled ? 'stay' : changed || !has(tag.project) ? 'ask' : 'open'
 
 /* ---- the project's boards ---- */
 

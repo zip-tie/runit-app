@@ -1,12 +1,14 @@
 import { useMemo, useRef, useState } from 'react'
-import { newBlock, variantOf } from '@engine'
+import { concretePins, newBlock, variantOf } from '@engine'
 import type { BlockInstance, BlockType, Catalog, Diagnostic, Engine, ObjectPath, Project } from '@engine'
-import { onboardActions } from '@backend'
+import { onboardActionIds, onboardActions } from '@backend'
 import { boardDeviceId, changesPin, devicePins, pinList, isReserved, pinIoEvents, pinReady, pinStateOf, usedBy } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 import type { LiveDevice } from '../devices/liveDevices'
 import type { DevicesState } from '../devices/useDevices'
-import type { BoardPart } from '../project/projectFile'
+import type { BoardPart, BoardView } from '../project/projectFile'
+import { mentions } from '../project/references'
+import { bindingProblems, programScreens } from '../screens/screenBindings'
 import { EMPTY_SCREENS, screensOf } from '../screens/screens'
 import { FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER } from '../settings/gatt'
 import { findMqttChannelsByTopic, mqttChannelLabel } from '../settings/mqttChannels'
@@ -66,24 +68,42 @@ export const deviceChoicesFor = (state: Pick<DevicesState, 'catalog' | 'board' |
     .filter((d) => !pinField || blockPinChoices(state, type, variant, pinField.id, d).length > 0)
 }
 
+/** What a program works with beside its variables and blocks: what the board's part holds, and the screens of the project's boards. */
+export type ProgramPlace = Pick<BoardView, 'id' | 'program' | 'actions' | 'screens' | 'settings' | 'boards'>
+
+/** The kinds of things of the project a block names by a field, and what its mistake says when that one is gone. */
+const GONE = {
+  action: { code: 'action-unknown', message: 'The action it runs is not in the project any more. Choose another one.' },
+  screen: { code: 'screen-unknown', message: 'The screen it shows is not in the project any more. Choose another one.' },
+  mqtt_channel: { code: 'mqtt-channel-unknown', message: 'This MQTT channel is not in the project. Add one in Project → Connections or choose an existing channel.' },
+} as const
+
 /**
- * Checks that every device referenced by a block in `program` exists in `devices`, matches the block's contract/type,
- * and (when live board info is available) is installed on the board with the expected type.
+ * What the compiler cannot tell of a program: whether what it names of the project is there. Every device of a block exists in
+ * `devices`, matches the block's contract/type, and (when live board info is available) is installed on the board with the
+ * expected type; every action, screen and MQTT channel is in the project; the screens show values it has (`bindingProblems`).
  */
-export const programDeviceDiagnostics = (
+export const projectDiagnostics = (
   catalog: Catalog,
-  program: Project,
+  place: ProgramPlace,
   devices: readonly DeviceInfo[],
   live?: ReadonlyMap<number, LiveDevice>,
-  mqttChannels?: readonly { readonly provider: number }[],
 ): Diagnostic[] => {
+  const { program } = place
   const byId = new Map(devices.map((d) => [d.id, d]))
-  const mqttIds = mqttChannels ? new Set(mqttChannels.map((c) => c.provider)) : undefined
+  const known: Readonly<Record<keyof typeof GONE, ReadonlySet<number>>> = {
+    action: new Set([...onboardActionIds(), ...place.actions.map((a) => a.id)]),
+    screen: new Set(screensOf(place.screens ?? EMPTY_SCREENS).map((s) => s.id)),
+    mqtt_channel: new Set((place.settings.mqttChannels ?? []).map((c) => c.provider)),
+  }
   const hasLive = !!live && live.size > 0
-  const diagnostics: Diagnostic[] = []
+  const diagnostics: Diagnostic[] = bindingProblems(programScreens(place), program, catalog)
+    .map((message) => ({ severity: 'error', code: 'screen-value', message, where: { kind: 'program' } }))
   for (const block of program.blocks) {
     const type = catalog.get(block.type)
     if (!type) continue
+    /** A wired value wins over the field's own. */
+    const wired = new Set(concretePins(type, block).inputs.flatMap(({ pin, index }) => (pin.overrides !== undefined && block.inputs[index] ? [pin.overrides] : [])))
     const variant = variantOf(type, block.variant)
     if (type.integration !== 'core' && typeof block.device === 'number') {
       const info = byId.get(block.device)
@@ -122,15 +142,10 @@ export const programDeviceDiagnostics = (
     }
     const fields = [...type.fields, ...(variant?.fields ?? [])]
     for (const field of fields) {
-      if (field.type === 'mqtt_channel' && mqttIds) {
+      if (field.type === 'action' || field.type === 'screen' || field.type === 'mqtt_channel') {
         const raw = block.values?.[field.id]
-        if (typeof raw === 'number' && !mqttIds.has(raw)) {
-          diagnostics.push({
-            severity: 'error',
-            code: 'mqtt-channel-unknown',
-            message: 'This MQTT channel is not in the project. Add one in Project → Connections or choose an existing channel.',
-            where: { kind: 'block', id: block.id, field: field.id },
-          })
+        if (typeof raw === 'number' && !wired.has(field.id) && !known[field.type].has(raw)) {
+          diagnostics.push({ severity: 'error', ...GONE[field.type], where: { kind: 'block', id: block.id, field: field.id } })
         }
         continue
       }
@@ -211,12 +226,12 @@ export function useBlocks(
   /** The select tool (the toolbar): a drag on the canvas background draws a box, as with Shift, instead of panning. */
   const [selecting, setSelecting] = useState(false)
 
+  const alone = useMemo(() => engine.compile(program), [engine, program])
   const compiled = useMemo(() => {
-    const base = engine.compile(program)
-    const extra = programDeviceDiagnostics(catalog, program, devices.devices, devices.live, project.project.settings.mqttChannels ?? [])
-    if (extra.length === 0) return base
-    return { ...base, ok: false, diagnostics: [...base.diagnostics, ...extra] }
-  }, [engine, catalog, program, devices.devices, devices.live, project.project.settings.mqttChannels])
+    const extra = projectDiagnostics(catalog, project.project, devices.devices, devices.live)
+    if (extra.length === 0) return alone
+    return { ...alone, ok: false, diagnostics: [...alone.diagnostics, ...extra] }
+  }, [alone, catalog, devices.devices, devices.live, project.project])
 
   /** What the blocks' names and headers are made of: the project, and the names the Devices view gives devices, pins and actions. */
   const ctx = useMemo((): BlockContext => {
@@ -272,7 +287,7 @@ export function useBlocks(
     const type = catalog.get(placement.type)
     if (!type) return
     if (!hasMatchingDevice(devices.devices, type)) return
-    const id = newBlockId(program.blocks, type.id)
+    const id = newBlockId(program.blocks, type.id, mentions(project.project))
     const fitting = type.integration === 'core' ? [] : deviceChoicesFor(devices, type, placement.variant)
     const mqttField = type.fields.find((f) => f.type === 'mqtt_channel')
     const mqttChannels = project.project.settings.mqttChannels ?? []
@@ -317,7 +332,7 @@ export function useBlocks(
     if (!clipboard.length) return
     pasted.current += 1
     const step = 2 * GRID * pasted.current
-    const { added, ids } = copyBlocks(program.blocks, clipboard)
+    const { added, ids } = copyBlocks(program.blocks, clipboard, mentions(project.project))
     const places = Object.fromEntries(clipboard.map((b) => {
       const at = positionOf(layout, program.blocks, b.id)
       return [ids.get(b.id)!, snapPoint({ x: at.x + step, y: at.y + step })]

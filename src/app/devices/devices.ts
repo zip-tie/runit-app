@@ -3,6 +3,7 @@ import { hexBytes, hexNumber } from '@ui/hex'
 import { bundledEnums, createDeviceCall, createRemoteDeviceCall, deviceCall, deviceOp, firmwareConst, isMirror, onboardActionIds, PIN_REF_SIZE, rangesForConfig, requestFrame, serviceCall, sidesOf } from '@backend'
 import type { CatalogEntry, CommandDef, DevicePins, FieldRanges, FieldValues, LinkDefinitions, PinRef, ServiceCall, ServiceCatalog, Side, WireField } from '@backend'
 import type { BoardPart, BoardView, ProjectBoard, ProjectDevice, Step } from '../project/projectFile'
+import { freshId, moveNamed, namedIds, POLICY, policyActions } from '../project/references'
 import type { BoardDescriptor, BoardDevice } from './boardDescriptor'
 import { boardLinkKind } from '../remote/remote'
 import { BATCH_READS } from './livePins'
@@ -764,29 +765,11 @@ const deviceFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, view: Boar
 }
 
 /**
- * Calls `visit` with every device id under a `device` key of `value` (a pin of a config, a step's or a block's device).
- */
-const visitDevices = (value: unknown, visit: (id: number) => void): void => {
-  if (Array.isArray(value)) return value.forEach((v) => visitDevices(v, visit))
-  if (value === null || typeof value !== 'object') return
-  for (const [key, v] of Object.entries(value)) {
-    if (key === 'device' && typeof v === 'number') visit(v)
-    else visitDevices(v, visit)
-  }
-}
-
-/**
  * The devices what runs on the board names: the program, the actions, the start commands, the devices' configs, the
  * settings and the rows of their tables, the screens. Not the pins' names nor the Live power display, which are the
  * app's.
  */
-export const usedDevices = (part: BoardPart): ReadonlySet<number> => {
-  const used = new Set<number>()
-  const { program, actions, boardDefaults, devices, settings, screens } = part
-  visitDevices([program, actions, boardDefaults, devices.map((d) => [d.config, d.defaults]), settings.values, screens], (id) => used.add(id))
-  for (const rows of Object.values(settings.tables)) for (const row of rows) used.add(row.target)
-  return used
-}
+export const usedDevices = (part: BoardPart): ReadonlySet<number> => namedIds({ ...part, pinAliases: [], powerDisplay: [] }, 'device')
 
 /** A record the app writes: its id (sys_actions.md) and its frames. */
 export interface Section {
@@ -821,66 +804,72 @@ export const deviceProblems = (part: BoardPart, catalog: ServiceCatalog, board: 
       if (at < 0) problems.push(`${d.name}: ${use.use} is on a device the board does not have.`)
       else if (at > i) problems.push(`${d.name} uses ${devices[at]!.name}, which uses ${d.name} back: they cannot be created in turn.`)
     }
+    // The bus or the bridge it works through: a device the config names by its ID.
+    for (const field of d.board === undefined ? d.type?.config?.fields ?? [] : []) {
+      const id = field.type === 'device' ? d.config[field.id] : undefined
+      if (typeof id === 'number' && !devices.some((o) => o.id === id)) problems.push(`${d.name}: ${field.label} is a device the board does not have: choose another one.`)
+    }
     for (const step of d.defaults) {
-      const wrong = stepProblem(catalog, devices, step)
+      const wrong = stepProblem(catalog, devices, part.actions, step)
       if (wrong) problems.push(`${d.name}, start command ${wrong}`)
     }
   })
   for (const action of part.actions) {
     for (const step of action.steps) {
-      const wrong = stepProblem(catalog, devices, step)
+      const wrong = stepProblem(catalog, devices, part.actions, step)
       if (wrong) problems.push(`Action ${action.name}, ${wrong}`)
     }
   }
   return problems
 }
 
+/** What an error policy can run beside the project's actions: the firmware's own, and its responses on the device itself. */
+const policyResponses = (): ReadonlySet<number> => new Set([...onboardActionIds(), ...(bundledEnums().device_response?.members ?? []).map((m) => m.value)])
+
 /**
- * What is wrong with a device step on this board: its device is not there, or that device's type has no such command (a step
- * made for another board, where that ID is another device). A frame step is not checked.
+ * What is wrong with a device step on this board: its device is not there, that device's type has no such command (a step
+ * made for another board, where that ID is another device), or its error policy runs an action that is gone. A frame step
+ * is not checked.
  */
-const stepProblem = (catalog: ServiceCatalog, devices: readonly DeviceInfo[], step: Step): string | undefined => {
+const stepProblem = (catalog: ServiceCatalog, devices: readonly DeviceInfo[], actions: readonly { readonly id: number }[], step: Step): string | undefined => {
   if (step.kind !== 'device') return undefined
   const device = devices.find((d) => d.id === step.device)
   const entry = catalog.contracts.get(step.contract) ?? catalog.devices.get(step.contract) ?? (step.contract === POLICY.service ? catalog.service(POLICY.service) : undefined)
   const command = `${entry?.label ?? step.contract}: ${entry?.commands.get(step.command)?.label ?? step.command}`
   if (!device) return `${command}: the board has no device ${step.device}.`
+  const own = policyResponses()
+  if (policyActions(step)?.some((id) => id !== 0 && !own.has(id) && !actions.some((a) => a.id === id))) return `${command}: it runs an action the project does not have: choose another one.`
   const lifecycle = catalog.lifecycle?.id
   const takes = step.contract === POLICY.service || step.contract === lifecycle || step.contract === device.type?.id || !!device.type?.contracts.includes(step.contract)
   return takes ? undefined : `${command}: ${device.name} cannot do it (made for another board?); remove it.`
 }
 
-/** The lowest device ID above the board's own that nothing uses yet. */
-export const nextDeviceId = (part: BoardPart, board: BoardDescriptor, onBoard: ReadonlySet<number> = new Set()): number => {
-  const taken = new Set([...board.devices.map((d) => d.id), ...part.devices.map((d) => d.id), ...onBoard])
-  let id = Math.max(-1, ...board.devices.map((d) => d.id)) + 1
-  while (taken.has(id)) id++
-  return id
-}
+/** The last device ID a board has a slot for (`SYS_DEVICE_COUNT`, from `firmware.json`). */
+const DEVICE_ID_LAST = firmwareConst('SYS_DEVICE_COUNT') - 1
 
 /**
- * A board's part with a device moved from ID `from` to ID `to`: the device itself and every reference to it (a pin of
- * its config, a command of a start list or an action, a pin alias, a block's device, a row of a settings table) name
- * the new ID.
+ * The ID of a new device: the lowest above the board's own that nothing has or still names (`freshId`). `elsewhere`: IDs
+ * the part does not tell of (what the board has, what other boards call this one's devices by). Past the last one when
+ * every slot is taken: the board refuses it.
  */
-export const renumberDevice = (part: BoardPart, from: number, to: number): BoardPart => {
-  const walk = (value: unknown): unknown => {
-    if (Array.isArray(value)) return value.map(walk)
-    if (value === null || typeof value !== 'object') return value
-    return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, key === 'device' && v === from ? to : walk(v)]))
-  }
-  const moved = walk(part) as BoardPart
-  const tables = Object.fromEntries(Object.entries(moved.settings.tables).map(([key, rows]) => [key, rows.map((r) => (r.target === from ? { ...r, target: to } : r))]))
-  return { ...moved, settings: { ...moved.settings, tables }, devices: moved.devices.map((d) => (d.id === from ? { ...d, id: to } : d)) }
+export const nextDeviceId = (part: BoardPart, board: BoardDescriptor, elsewhere: ReadonlySet<number> = new Set()): number => {
+  const taken = new Set([...board.devices.map((d) => d.id), ...part.devices.map((d) => d.id), ...elsewhere])
+  const first = Math.max(-1, ...board.devices.map((d) => d.id)) + 1
+  return freshId(first, DEVICE_ID_LAST, taken, namedIds(part, 'device')) ?? Math.max(DEVICE_ID_LAST, ...taken) + 1
 }
 
-/** The lowest action ID (1 and up) the board's part and the firmware's onboard actions leave free. */
-export const nextActionId = (part: BoardPart): number => {
-  const taken = new Set([...onboardActionIds(), ...part.actions.map((a) => a.id)])
-  let id = 1
-  while (taken.has(id)) id++
-  return id
+/** A board's part with a device moved from ID `from` to ID `to`: the device itself and whatever names it (`moveNamed`). */
+export const renumberDevice = (part: BoardPart, from: number, to: number): BoardPart => {
+  const moved = moveNamed(part, 'device', (id) => (id === from ? to : id))
+  return { ...moved, devices: moved.devices.map((d) => (d.id === from ? { ...d, id: to } : d)) }
 }
+
+/** The last action ID: the index of a record is a u24 (`actionRecordOf`). */
+const ACTION_ID_LAST = 0xffffff
+
+/** The ID of a new action: the lowest (1 and up) that no action of the part or of the firmware has, nor anything still names. */
+export const nextActionId = (part: BoardPart): number =>
+  freshId(1, ACTION_ID_LAST, new Set([...onboardActionIds(), ...part.actions.map((a) => a.id)]), namedIds(part, 'action'))!
 
 /* ---- read back ---- */
 
@@ -1005,12 +994,6 @@ export const numericFieldSpec = (field: WireField | undefined, fallbackLabel: st
 }
 
 export const DEVICE_COMMANDS = { info: 'INFO', ops: 'OPS', list: 'LIST', remove: 'REMOVE', reset: 'RESET', suspend: 'SUSPEND', resume: 'RESUME' } as const
-
-/**
- * A device's error policy is the POLICY service's (SYS_DEVICE_POLICY): the device is an argument of it, not the header's. A step of it
- * names the service as its contract, the device as its `device`, and `importance` and `actions` as its args.
- */
-export const POLICY = { service: 'POLICY', command: 'POLICY' } as const
 
 /** The device contract's events the view follows (`contract_device.json`, SYS_DEVICE_EVENTS): a device's `suspended` flag changed. */
 export const DEVICE_EVENTS = { suspended: 'SUSPENDED', resumed: 'RESUMED' } as const

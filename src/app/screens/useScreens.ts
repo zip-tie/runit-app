@@ -3,6 +3,7 @@ import { Watches, serviceCall } from '@backend'
 import type { RunitLink } from '@backend'
 import type { Project } from '@engine'
 import type { BoardPart } from '../project/projectFile'
+import { namedIds } from '../project/references'
 import type { BoardProject } from '../project/useProject'
 import type { DevicesState } from '../devices/useDevices'
 import {
@@ -97,8 +98,10 @@ export function useScreens(project: BoardProject, devices: DevicesState, onError
   const edit = useCallback((change: (s: ProjectScreens) => ProjectScreens, key?: string) =>
     editProject((p) => withScreens(p, change(p.screens ?? EMPTY_SCREENS)), key), [editProject])
 
+  /** The screens the program's blocks name: a new object never takes the ID of one that is gone. */
+  const named = () => namedIds(project.project, 'screen')
   const newScreen = () => {
-    const made = addScreen(screens)
+    const made = addScreen(screens, named())
     if (made.id === undefined) return
     edit(() => made.screens)
     setSelectedId(made.id)
@@ -113,12 +116,12 @@ export function useScreens(project: BoardProject, devices: DevicesState, onError
     let base = screens
     let parent = at?.parent ?? (selected && (selected.kind === 'screen' || selected.kind === 'container') ? selected.id : selected?.parent ?? shown?.id)
     if (parent === undefined) {
-      const made = addScreen(base)
+      const made = addScreen(base, named())
       if (made.id === undefined) return
       base = made.screens
       parent = made.id
     }
-    const made = addWidget(base, kind, parent, at?.x, at?.y, size && contentSize(base, parent, size))
+    const made = addWidget(base, kind, parent, at?.x, at?.y, size && contentSize(base, parent, size), named())
     if (made.id === undefined) return
     edit(() => made.screens)
     setSelectedId(made.id)

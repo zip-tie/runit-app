@@ -84,7 +84,7 @@ function FieldInput({ field, block, blocks, onChange }: { field: Field; block: B
       return choose([
         ...blocks.devices.project.actions.map((a) => ({ value: String(a.id), label: a.name, group: 'The project\'s' })),
         ...onboardActions().map((a) => ({ value: String(a.id), label: a.alias, group: 'The board\'s' })),
-      ])
+      ], undefined, () => 'A removed action')
     case 'screen':
       // A screen by its name; one removed from the project is said so, never by its ID.
       return choose(blocks.ctx.screens.map((s) => ({ value: String(s.id), label: s.name })), undefined, () => 'A removed screen')
