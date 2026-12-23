@@ -29,7 +29,7 @@ function DeviceRow({ device, state, onOpenRemoteDevice, idClash = false, section
   const boardName = isRemote ? (sectionBoardName ?? boardNameOf(state.project, device.board) ?? `Board ${device.board}`) : undefined
   const label = isRemote && sectionBoardName ? remoteDeviceLabel(device.name, sectionBoardName) : device.name
   const live = state.live.get(device.id)
-  const installedOnMaster = !state.connected || live?.state === 'present'
+  const installedOnMain = !state.connected || live?.state === 'present'
   const canRemove = !state.locked && !device.system && (isRemote ? !isKnownRemoteDevice(state.project, device) : !isBuiltinType(device.type))
   return (
     <TreeSlab
@@ -38,7 +38,7 @@ function DeviceRow({ device, state, onOpenRemoteDevice, idClash = false, section
       isReference={isRemote}
       icon={<DeviceTile size="small" tags={device.type?.tags} />}
       label={label}
-      title={idClash ? `${device.name} · ID #${device.id} conflicts with a board device — remove this project duplicate` : isRemote ? `${device.name} · remote device on ${boardName} (${installedOnMaster ? 'click to open on that board' : 'not installed on this board yet'})` : `${device.name} · ${device.type?.label ?? 'unknown type'}`}
+      title={idClash ? `${device.name} · ID #${device.id} conflicts with a board device — remove this project duplicate` : isRemote ? `${device.name} · remote device on ${boardName} (${installedOnMain ? 'click to open on that board' : 'not installed on this board yet'})` : `${device.name} · ${device.type?.label ?? 'unknown type'}`}
       selected={selected}
       refKey={`device:${device.id}`}
       isError={unread > 0 || idClash}
@@ -47,7 +47,7 @@ function DeviceRow({ device, state, onOpenRemoteDevice, idClash = false, section
         : <>{idClash && <Badge tone="danger" size="compact" title={`ID #${device.id} is already used by the board profile`}>ID #{device.id} clash</Badge>}<LiveBadge device={device} live={live} connected={state.connected} />{unread > 0 && <Badge tone="danger" size="compact" title={`${unread} errors not read (Console)`}>{unread}</Badge>}</>}
       actions={canRemove ? <TreeAction label={`Remove ${device.name}`} onClick={() => state.removeDevice(device.id)} /> : undefined}
       onClick={() => {
-        if (isRemote && installedOnMaster && onOpenRemoteDevice?.(device.board!, boardDeviceId(device))) return
+        if (isRemote && installedOnMain && onOpenRemoteDevice?.(device.board!, boardDeviceId(device))) return
         state.select({ kind: 'device', id: device.id })
       }}
     />

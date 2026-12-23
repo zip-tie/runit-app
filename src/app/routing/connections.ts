@@ -32,17 +32,12 @@ export const chipState = (links: readonly MatrixLink[], expected: readonly Matri
   return have === 0 ? 'off' : have === expected.length ? 'on' : 'partial'
 }
 
-/** The modules of a session whose sub-port the links show (a sub-port with no link is not known here). */
-export const sessionModules = (links: readonly MatrixLink[], provider: number): number[] => {
-  const found = new Set<number>()
-  for (const l of links) {
-    for (const port of [l.from, l.to]) {
-      const p = parsePort(port)
-      if (p.kind === 'session' && p.providerId === provider && p.moduleId !== 0) found.add(p.moduleId)
-    }
-  }
-  return [...found].sort((a, b) => a - b)
-}
+/**
+ * A module's chip on a session for an app: off when the session does not list the module for it (PEERS), whatever is linked.
+ * Every session also has the links of the modules another board has.
+ */
+export const sessionChipState = (links: readonly MatrixLink[], spec: ModulePortSpec, session: { readonly provider: number; readonly modules: readonly number[] }): ChipState =>
+  session.modules.includes(spec.moduleId) ? chipState(links, chipLinks(spec, { kind: 'session', provider: session.provider })) : 'off'
 
 /** The links that end or start at a sub-port of the provider's session: what a restart of the session must make again. */
 export const subPortLinks = (links: readonly MatrixLink[], provider: number): MatrixLink[] =>

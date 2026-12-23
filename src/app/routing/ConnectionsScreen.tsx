@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Bluetooth, Cable, Link2, Terminal, Trash2, Wifi } from 'lucide-react'
+import { isBoardPeer } from '@backend'
 import type { RunitLink, SessionPeer } from '@backend'
-import { ActionRow, Button, Card, CardStack, DisclosureSection, EditableField, PageShell, PanelHeader, ScreenNote, SegmentedSwitch, ToggleChip, errorText, useErrorToast } from '@ui/components'
+import { ActionRow, Button, Card, CardStack, DisclosureSection, EditableField, PageShell, PanelHeader, ScreenNote, ToggleChip, errorText, useErrorToast } from '@ui/components'
 import { JsonLayoutRenderer } from '@ui/framework'
 import type { LayoutNode } from '@ui/framework'
 import workspaceSpec from '../ui-specs/workspace.json'
@@ -11,10 +12,10 @@ import { buildProviderRegistry } from './providerRegistry'
 import type { ProviderRegistry } from './providerRegistry'
 import type { ProjectFile } from '../project/projectFile'
 import type { DeviceInfo } from '../devices/devices'
-import { chipLinks, chipState, sessionModules } from './connections'
+import { chipLinks, chipState, sessionChipState } from './connections'
 import type { Endpoint } from './connections'
 import { DeadmanFields } from './DeadmanFields'
-import { PROV_TYPE, providerPort, SESSION_ROLE, standardModulePorts, uartProviderNames } from './routing'
+import { PROV_TYPE, providerPort, standardModulePorts, uartProviderNames } from './routing'
 import type { LiveProvider, MatrixLink, ModulePortSpec } from './routing'
 import { useRouting } from './useRouting'
 import type { RoutingState } from './useRouting'
@@ -29,37 +30,34 @@ import './Routing.css'
 const providerIcon = (type: number) =>
   type === PROV_TYPE.ble ? Bluetooth : type === PROV_TYPE.console ? Terminal : type === PROV_TYPE.mqtt ? Wifi : Cable
 
-/** Peer type on the other end of a session: a client, a slave board, or the master board. */
-const ROLE_OPTIONS = [['0', 'Client'], [String(SESSION_ROLE.slave), 'Slave board'], [String(SESSION_ROLE.master), 'Master board']] as const
-
-const roleLabel = (role: number): string => (role === SESSION_ROLE.slave ? 'Slave board' : role === SESSION_ROLE.master ? 'Master board' : '')
+/** Who is on the other end of a session, as its hello says. */
+const peerText = (session: SessionPeer | undefined, board: boolean, own: boolean): string => {
+  if (!session) return 'No active session'
+  if (!session.open) return 'Waiting for a board or an app'
+  if (own) return 'This app'
+  return `${board ? 'Another board' : 'Another app'} (${session.peerId === undefined ? 'no ID yet' : `ID ${session.peerId}`})`
+}
 
 /** A provider's session: status summary and folded session configuration. */
-function SessionBlock({ provider, session, routing, modules, known, own }: {
+function SessionBlock({ provider, session, routing, modules, board, own }: {
   provider: LiveProvider
   session?: SessionPeer
   routing: RoutingState
   modules: readonly ModulePortSpec[]
-  known: readonly number[]
+  board: boolean
   own: boolean
 }) {
   const { showError } = useErrorToast()
   const [deadman, setDeadman] = useState<number>(session?.deadmanMs ?? 3000)
   const [safety, setSafety] = useState<boolean>(session?.safety ?? true)
-  const [role, setRole] = useState<number>(0)
-  const [picked, setPicked] = useState<readonly number[]>(known.length ? known : [routing.link.defs.keys.router!])
+  const [picked, setPicked] = useState<readonly number[]>([routing.link.defs.keys.router!])
   const busy = !routing.connected || !!routing.busy
   const changed = session !== undefined && (deadman !== session.deadmanMs || safety !== session.safety)
 
   if (!provider.framed || provider.id >= 128) return null
 
-  const who = !session ? 'No active session'
-    : !session.open ? `Waiting for ${roleLabel(session.role).toLowerCase() || 'peer'}`
-    : own ? 'This app'
-    : `${roleLabel(session.role) || 'Client'}${session.peerId ? ` (ID ${session.peerId})` : ''}`
-
   const start = async () => {
-    await routing.attachSession(provider.id, deadman, safety, picked, role)
+    await routing.attachSession(provider.id, deadman, safety, picked)
   }
   const ownDeadman = async (ms: number) => {
     try {
@@ -73,31 +71,24 @@ function SessionBlock({ provider, session, routing, modules, known, own }: {
   return (
     <div className="connections-session">
       <p className="connections-status">
-        Session: {who}{session?.safety ? ' · safe state on timeout' : ''}
+        Session: {peerText(session, board, own)}{session?.safety ? ' · safe state on timeout' : ''}
       </p>
       <DisclosureSection label="Session settings">
         {!session ? (
           <>
-            <div className="connections-label">Peer</div>
-            <SegmentedSwitch label="Peer" value={String(role)} options={ROLE_OPTIONS} onChange={(v) => setRole(Number(v))} />
-            {role === 0 ? (
-              <>
-                <div className="connections-label">Modules</div>
-                <div className="connections-chips">
-                  {modules.map((m) => (
-                    <ToggleChip key={m.moduleId} selected={picked.includes(m.moduleId)}
-                      onClick={() => setPicked(picked.includes(m.moduleId) ? picked.filter((x) => x !== m.moduleId) : [...picked, m.moduleId])}>{m.name}</ToggleChip>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <ScreenNote>Board sessions automatically link errors, events, entries and commands.</ScreenNote>
-            )}
+            <div className="connections-label">Modules for an app</div>
+            <div className="connections-chips">
+              {modules.map((m) => (
+                <ToggleChip key={m.moduleId} selected={picked.includes(m.moduleId)}
+                  onClick={() => setPicked(picked.includes(m.moduleId) ? picked.filter((x) => x !== m.moduleId) : [...picked, m.moduleId])}>{m.name}</ToggleChip>
+              ))}
+            </div>
+            <ScreenNote>Another board needs none: every session carries what boards share.</ScreenNote>
             <div className="connections-deadman">
               <DeadmanFields deadmanMs={deadman} safety={safety} onDeadman={setDeadman} onSafety={setSafety} />
             </div>
             <ActionRow>
-              <Button variant="primary" disabled={busy || (role === 0 && picked.length === 0)} onClick={() => void start()}>
+              <Button variant="primary" disabled={busy} onClick={() => void start()}>
                 <Link2 aria-hidden="true" />Start session
               </Button>
             </ActionRow>
@@ -119,7 +110,7 @@ function SessionBlock({ provider, session, routing, modules, known, own }: {
             ) : (
               <ActionRow>
                 <Button variant={changed ? 'primary' : 'default'} disabled={busy || !changed}
-                  onClick={() => void routing.restartSession(provider.id, deadman, safety, known, session.role)}>
+                  onClick={() => void routing.restartSession(provider.id, deadman, safety, session.modules)}>
                   Apply
                 </Button>
                 <Button variant="danger" disabled={busy} onClick={() => void routing.detachSession(provider.id)}>
@@ -149,7 +140,7 @@ function ProviderCard({ registry, provider, session, others, links, modules, rou
   const Icon = providerIcon(provider.type)
   const busy = !routing.connected || !!routing.busy
   const endpoint: Endpoint = session ? { kind: 'session', provider: provider.id } : { kind: 'provider', provider: provider.id }
-  const known = useMemo(() => sessionModules(links, provider.id), [links, provider.id])
+  const board = session !== undefined && isBoardPeer(session, routing.link.defs.src)
 
   /** Takes the links of a chip away when it is on, else makes the ones it lacks. */
   const toggle = async (expected: readonly MatrixLink[], on: boolean) => {
@@ -161,11 +152,10 @@ function ProviderCard({ registry, provider, session, others, links, modules, rou
   }
   const toggleModule = async (spec: ModulePortSpec) => {
     const expected = chipLinks(spec, endpoint)
-    const on = chipState(links, expected) === 'on'
-    if (!on && session && !known.includes(spec.moduleId)) {
+    const on = (session ? sessionChipState(links, spec, session) : chipState(links, expected)) === 'on'
+    if (session && !session.modules.includes(spec.moduleId)) {
       if (own) return showError("This app's session modules are fixed by the board.")
-      if (session.role) return showError('A board session manages its own modules.')
-      if (!(await routing.restartSession(provider.id, session.deadmanMs, session.safety, [...known, spec.moduleId]))) return
+      if (!(await routing.restartSession(provider.id, session.deadmanMs, session.safety, [...session.modules, spec.moduleId]))) return
     }
     await toggle(expected, on)
   }
@@ -180,14 +170,18 @@ function ProviderCard({ registry, provider, session, others, links, modules, rou
         : undefined}
     >
       <div className="connections-label">{session ? 'Routes (session)' : 'Routes'}</div>
-      <div className="connections-chips">
-        {modules.map((m) => {
-          const state = chipState(links, chipLinks(m, endpoint))
-          return (
-            <ToggleChip key={m.moduleId} selected={state === 'on'} {...(state === 'partial' ? { className: 'is-partial' } : {})} disabled={busy} title={m.description} onClick={() => void toggleModule(m)}>{m.name}</ToggleChip>
-          )
-        })}
-      </div>
+      {board ? (
+        <ScreenNote>Commands, errors, events, values and remote devices go between the two boards by themselves.</ScreenNote>
+      ) : (
+        <div className="connections-chips">
+          {modules.map((m) => {
+            const state = session ? sessionChipState(links, m, session) : chipState(links, chipLinks(m, endpoint))
+            return (
+              <ToggleChip key={m.moduleId} selected={state === 'on'} {...(state === 'partial' ? { className: 'is-partial' } : {})} disabled={busy} title={m.description} onClick={() => void toggleModule(m)}>{m.name}</ToggleChip>
+            )
+          })}
+        </div>
+      )}
 
       {!session && others.length > 0 && (
         <>
@@ -202,7 +196,7 @@ function ProviderCard({ registry, provider, session, others, links, modules, rou
         </>
       )}
 
-      <SessionBlock key={`${provider.id}:${session ? 'on' : 'off'}`} provider={provider} {...(session ? { session } : {})} routing={routing} modules={modules} known={known} own={own} />
+      <SessionBlock key={`${provider.id}:${session ? 'on' : 'off'}`} provider={provider} {...(session ? { session } : {})} routing={routing} modules={modules} board={board} own={own} />
     </Card>
   )
 }

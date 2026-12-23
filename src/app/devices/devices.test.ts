@@ -86,7 +86,7 @@ describe('devices', () => {
       devices: [{ id: 2, type: 'device_pca9685', name: 'Local PWM' }],
       pinAliases: [{ device: 2, pin: 1, name: 'LocalPin' }],
       actions: [{ id: 1, name: 'Act', steps: [{ kind: 'device', device: 2, contract: 'IO', command: 'LEVEL', args: { pin: 1, level: 1 } }] }],
-      boards: [{ id: 2, name: 'Slave', project: remoteProject }],
+      boards: [{ id: 2, name: 'Node', project: remoteProject }],
     }
 
     const moved = renumberDevice(project, 2, 7)

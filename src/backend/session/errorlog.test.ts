@@ -3,6 +3,7 @@ import { bundledLinkDefinitions, errorCatalog } from '../definitions'
 import { ErrorInterpreter } from '../errors/interpret'
 import { CLOCK_SET_AFTER_MS, type ErrorRecord } from '../protocol/errors'
 import { ErrorLog } from './errorlog'
+import type { RunitLink } from './link'
 
 describe('ErrorLog', () => {
   const defs = bundledLinkDefinitions()
@@ -102,5 +103,22 @@ describe('ErrorLog', () => {
     expect(distinct.count).toBe(2)
     expect(distinct.read).toBe(false)
     expect(onChange).toHaveBeenCalledTimes(1)
+  })
+
+  it("takes the errors of the board it is connected to, no other board's", () => {
+    let push: (data: Uint8Array, frame: { src: number }) => void = () => undefined
+    const link = { session: { boardId: 1 }, on: (_name: string, take: typeof push) => { push = take; return () => undefined } } as unknown as RunitLink
+    const log = new ErrorLog(interpreter)
+    log.attach(link)
+    // [src 0: internal][time u64][one node: tag u32, no payload]
+    const record = new Uint8Array(1 + defs.errorRecord.stampBytes + 1 + 5)
+    record[1 + defs.errorRecord.stampBytes] = 1
+    new DataView(record.buffer).setUint32(record.length - 5, firstTag, true)
+
+    for (const other of [2, defs.src.none]) push(record, { src: other })
+    expect(log.entries()).toEqual([])
+
+    push(record, { src: 1 })
+    expect(log.entries()).toHaveLength(1)
   })
 })

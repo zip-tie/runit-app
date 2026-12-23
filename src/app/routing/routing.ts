@@ -29,11 +29,6 @@ export const PROV_TYPE = {
 } as const
 
 export const SESSION_SAFETY_FLAG = bundledEnumValue('session_flag', 'SYS_SESSION_SAFETY')
-/** The flags that say a session's peer is a board: below this one (a slave) or above it (its master). */
-export const SESSION_ROLE = {
-  slave: bundledEnumValue('session_flag', 'SYS_SESSION_SLAVE'),
-  master: bundledEnumValue('session_flag', 'SYS_SESSION_MASTER'),
-} as const
 export const CMD_SEND_NOWAIT = bundledEnumValue('cmd_send_flag', 'CMD_SEND_NOWAIT')
 
 /** Encodes a data_matrix_port_id_t (`DATA_MATRIX_PORT(kind, id)`). */
@@ -189,6 +184,7 @@ export const offlinePreviewSnapshot = (defs: LinkDefinitions): RoutingSnapshot =
     { from: sessionPort(3, m.sys_event!), to: modulePort(m.sys_event!) },
     { from: modulePort(m.sys_event!), to: sessionPort(3, m.sys_event!) },
     { from: sessionPort(3, m.remote!), to: modulePort(m.remote!) },
+    { from: sessionPort(3, m.watch!), to: modulePort(m.watch!) }, // another board's: an app has the raw stream
     // Direct raw BLE streams
     { from: modulePort(m.log!), to: providerPort(4) },
     { from: modulePort(m.watch!), to: providerPort(5) },
@@ -196,8 +192,8 @@ export const offlinePreviewSnapshot = (defs: LinkDefinitions): RoutingSnapshot =
   return {
     providers: [consoleProv, bleProv, bleLogs, bleTelem],
     sessions: [
-      { provider: 1, open: false, safety: false, buildId: 0, deadmanMs: 0, role: 0 },
-      { provider: 3, open: false, safety: false, buildId: 0, deadmanMs: 0, role: 0 },
+      { provider: 1, open: false, safety: false, buildId: 0, deadmanMs: 0, modules: [m.router!, m.errors!, m.sys_event!, m.watch!, m.log!, m.remote!, m.vm!] },
+      { provider: 3, open: false, safety: false, buildId: 0, deadmanMs: 0, modules: [m.router!, m.errors!, m.sys_event!, m.remote!, m.vm!] },
     ],
     links,
     gatt: [],

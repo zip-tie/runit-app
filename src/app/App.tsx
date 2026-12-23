@@ -238,7 +238,7 @@ function AppContent() {
   const catalog = bundledServiceCatalog()
   // The board the app connects to opens the project it was written with (its tag, boardSync.ts), and is the board of it the tag
   // names: the main one, or another (`direct`: its view runs over this connection, as it would through the main board). Until its
-  // tag is read the connection is no board's yet (`masterState`): nothing is linked through it nor remembered of it. Which board
+  // tag is read the connection is no board's yet (`mainState`): nothing is linked through it nor remembered of it. Which board
   // it is follows the open project: with another one open, or that board gone from it, it is the main one.
   const [read, setRead] = useState<{ readonly tag: ProjectTag | undefined; readonly power: boolean; readonly keep?: boolean } | undefined>()
   const projectLatest = useRef(project)
@@ -287,10 +287,10 @@ function AppContent() {
     projectLatest.current.add(contents, tag.project)
     setPicked(tag.board ?? 'main')
   }, [read?.tag, main.link, catalog])
-  const masterState: LinkState = main.state !== 'connected' ? main.state : identified === 'main' ? 'connected' : 'connecting'
-  const remotes = useRemotes(main.link, masterState, project.project.links, editLinks)
+  const mainState: LinkState = main.state !== 'connected' ? main.state : identified === 'main' ? 'connected' : 'connecting'
+  const remotes = useRemotes(main.link, mainState, project.project.links, editLinks)
   const remoteDefaultBoard = useMemo(() => bundledBoard(defaultRemoteBoardKind()), [])
-  const { read: linked, ask: idQuestion } = useBoards(project, main.link, masterState, remotes, catalog, remoteDefaultBoard, boardsRefresh, main.board)
+  const { read: linked, ask: idQuestion } = useBoards(project, main.link, mainState, remotes, catalog, remoteDefaultBoard, boardsRefresh, main.board)
   // Every board of the project has its view, found on a link or not yet (made with it away): one with no link is over `away`,
   // a link that never opens, so its part of the project is made and kept, and written when the board is linked.
   const away = useMemo(() => new RunitLink(AWAY_PLATFORM, { defs: main.link.defs }), [main.link])
@@ -299,8 +299,8 @@ function AppContent() {
   const idle = { link: away, state: 'idle' as const }
   const perspective: Perspective = views.some((v) => v.board.id === picked) ? picked : 'main'
   const choices: BoardChoice[] = views.length === 0 ? [] : [
-    { id: 'main', name: project.project.boardName ?? 'Main board', ready: masterState === 'connected' },
-    ...views.map(({ remote, board }) => ({ id: board.id, name: board.name, ready: direct === board.id ? main.state === 'connected' : !!remote?.slavePeer?.open && remote.state === 'connected' })),
+    { id: 'main', name: project.project.boardName ?? 'Main board', ready: mainState === 'connected' },
+    ...views.map(({ remote, board }) => ({ id: board.id, name: board.name, ready: direct === board.id ? main.state === 'connected' : !!remote?.session?.open && remote.state === 'connected' })),
   ]
   const openRemoteDevice = useCallback((board: number, device: number) => { setPendingRemoteDevice({ board, device }); setPerspective(board) }, [setPerspective])
   // Another board's twin shows the main board's values through it (mainTwin.ts).
@@ -310,7 +310,7 @@ function AppContent() {
   const common = { mainTwin, choices, linkedRows, onPerspective: setPerspective, onOpenRemoteDevice: openRemoteDevice, onConsumeInitialDevice: () => setPendingRemoteDevice(undefined), main, onWritten, onPowerRuns, auto, onAuto: setAuto }
   return (
     <>
-      <Workspace key="main" perspective="main" project={project} remotes={remotes} linked={linked} {...(direct === undefined ? {} : { direct })} foreign={found?.open !== undefined || found?.missing === true} powerRuns={read?.power === true} conn={direct === undefined ? { link: main.link, state: masterState } : idle} active={perspective === 'main'} {...common} />
+      <Workspace key="main" perspective="main" project={project} remotes={remotes} linked={linked} {...(direct === undefined ? {} : { direct })} foreign={found?.open !== undefined || found?.missing === true} powerRuns={read?.power === true} conn={direct === undefined ? { link: main.link, state: mainState } : idle} active={perspective === 'main'} {...common} />
       {views.map(({ remote, board }) => (
         <BoardWorkspace key={board.id} id={board.id} whole={project} {...(remote && direct !== board.id ? { remote } : {})} {...(direct === board.id ? { powerRuns: read?.power === true } : {})} conn={direct === board.id ? own : remote ? undefined : idle} active={perspective === board.id} onRemoteWritten={refreshBoards}
           {...(pendingRemoteDevice?.board === board.id ? { initialDevice: pendingRemoteDevice.device } : {})} {...common} />
@@ -415,16 +415,16 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
   // The board's settings, read as soon as the link is up (the Project view's settings tabs show them).
   const boardSettings = useBoardSettings(link, state === 'connected', project, powerSettingsOf(project.project, boardProfile.board.power), showError, powerRuns)
   const afterProjectWrite = useCallback(async () => {
-    if (remotes) await remotes.reattachSlaves()
+    if (remotes) await remotes.reattachLinks()
     else onRemoteWritten?.()
     await boardSettings.refresh()
-  }, [remotes?.reattachSlaves, onRemoteWritten, boardSettings.refresh])
+  }, [remotes?.reattachLinks, onRemoteWritten, boardSettings.refresh])
   // Written with the project: the board names the project it runs, and which board of it it is (App opens it when it connects).
   const projectName = project.projects.find((e) => e.id === project.current)?.name ?? project.project.name
   const projectTag = useMemo(() => ({ project: project.current, name: projectName, ...(behind ? { board: perspective } : {}) }), [project.current, projectName, behind, perspective])
   const ownsConnection = link === main.link
   const connection = useMemo(() => ({ foreign, onWritten: () => { if (ownsConnection) onWritten(projectTag, project.project.powerManager === true) } }), [foreign, ownsConnection, onWritten, projectTag, project.project.powerManager])
-  const devices = useDevices({ link, linkState: state, project, profile: boardProfile, remoteContext, onBeforeWrite: remotes?.beginMasterWrite, onAfterWrite: afterProjectWrite, onError: showError, tag: projectTag, connection })
+  const devices = useDevices({ link, linkState: state, project, profile: boardProfile, remoteContext, onBeforeWrite: remotes?.beginMainWrite, onAfterWrite: afterProjectWrite, onError: showError, tag: projectTag, connection })
   const validateProgram = useCallback(
     () => programDeviceDiagnostics(code.engine.catalog, project.project.program, devices.devices, devices.live, project.project.settings.mqttChannels ?? []),
     [code.engine.catalog, project.project.program, devices.devices, devices.live, project.project.settings.mqttChannels],
@@ -718,7 +718,7 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
     panels.widenRight()
   }
   // Which board the app shows: with one other board the button switches between the two, with more it lists them. Its colour:
-  // the shown board's link (on the main board, every other board's slave session).
+  // the shown board's link (on the main board, its session with every other board).
   // The list opens under the button, fixed to the window: the collapsed column clips what leaves it.
   const [boardMenu, setBoardMenu] = useState<{ readonly top: number; readonly right: number } | undefined>()
   const others = choices.filter((c) => c.id !== 'main')

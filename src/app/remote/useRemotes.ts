@@ -5,21 +5,21 @@ import type { BoardLink } from '../project/projectFile'
 import { linkKey, remoteReason } from './remote'
 
 /*
- * The main board's links to the project's other boards (`ProjectFile.links`), each kept up through its own `SYS_SESSION_SLAVE`
- * session on the main board, over a UART of its (one link per controller, its own bridge device) or its BLE central (one). All of
+ * The main board's links to the project's other boards (`ProjectFile.links`), each kept up through its own session of the two
+ * boards, over a UART of its (one link per controller, its own bridge device) or its BLE central (one). All of
  * them are stored in `SYS_ACTIONS_ID_LINKS`, so the main board makes them itself after either side resets:
  *
- *   - The main board keeps every slave session attached, so its VM never loses a board.
+ *   - The main board keeps every link's session attached, so no board's program loses another.
  *   - Each link has a `RunitLink` on a `ProxyPlatform`: that board's view sends its commands through `SESSION FORWARD` and gets
  *     its relayed `errors` / `events` / `watches` / `vm` streams; switching views never tears a link down.
- *   - After a main-board Write (which sweeps devices, not providers), `reattachSlaves()` makes the UART bridges again; a BLE
+ *   - After a main-board Write (which sweeps devices, not providers), `reattachLinks()` makes the UART bridges again; a BLE
  *     central provider survives the sweep.
- *   - One PEERS poll tracks every link's slave session (`slavePeer`) and attaches again one that was lost.
+ *   - One PEERS poll tracks every link's session (`session`) and attaches again one that was lost.
  *   - What the main board is asked to do (attach, release) goes one at a time, whichever link asks.
  */
 
 const OPEN_TIMEOUT_MS = 10_000
-const SLAVE_POLL_MS = 2500
+const PEERS_POLL_MS = 2500
 const RETRY_MS = 10_000
 /** A board takes a new id a tick after its answer, and the main board's session with it starts over. */
 const ID_TAKEN_MS = 500
@@ -34,9 +34,10 @@ export interface RemoteBoard {
   readonly link: RunitLink
   readonly state: LinkState
   readonly reason?: string
-  /** The main board's slave session for it (PEERS). */
-  readonly slavePeer?: SessionPeer
-  readonly slaveError?: string
+  /** The main board's session with it (PEERS). */
+  readonly session?: SessionPeer
+  /** Why the main board could not make the link. */
+  readonly linkError?: string
   /** Connected by the user, its board not detected yet. */
   readonly detecting: boolean
 }
@@ -59,13 +60,13 @@ interface Held {
 }
 
 const samePeer = (a: SessionPeer | undefined, b: SessionPeer | undefined): boolean =>
-  a === b || (!!a && !!b && a.provider === b.provider && a.open === b.open && a.peerId === b.peerId && a.role === b.role && a.buildId === b.buildId && a.deadmanMs === b.deadmanMs)
+  a === b || (!!a && !!b && a.provider === b.provider && a.open === b.open && a.peerId === b.peerId && a.buildId === b.buildId && a.deadmanMs === b.deadmanMs)
 
 const targetOf = (link: BoardLink): RemoteTarget => (link.kind === 'uart' ? { kind: 'uart', wire: link.wire } : { kind: 'ble', link: link.link })
 
 export function useRemotes(
-  master: RunitLink,
-  masterState: LinkState,
+  main: RunitLink,
+  mainState: LinkState,
   links: readonly BoardLink[] | undefined,
   editLinks: (change: (links: readonly BoardLink[]) => readonly BoardLink[]) => void,
 ) {
@@ -84,10 +85,10 @@ export function useRemotes(
     const held = helds.current.get(key)
     if (held) { held.target = targetOf(l); continue }
     const made = { key, target: targetOf(l), state: 'idle', failed: false, failedAt: 0, detecting: fresh.current.has(key), fresh: fresh.current.has(key) } as Held & { platform: ProxyPlatform; link: RunitLink }
-    made.platform = new ProxyPlatform(master, () => made.target, () => targets.current)
+    made.platform = new ProxyPlatform(main, () => made.target, () => targets.current)
     // 4 bytes for the outer SESSION FORWARD header ([dir][op][board_id][inner_key]) so storeRecord chunks fit.
     made.link = new RunitLink(made.platform, {
-      defs: { ...master.defs, frameMax: master.defs.frameMax - 4 },
+      defs: { ...main.defs, frameMax: main.defs.frameMax - 4 },
       reconnect: { delaysMs: [0, 500, 1000, 2000, 4000], openTimeoutMs: OPEN_TIMEOUT_MS },
       timeoutMs: 4500,
     })
@@ -102,17 +103,17 @@ export function useRemotes(
     return next
   }, [])
   const busy = useRef(0)
-  const masterWriting = useRef(false)
+  const mainWriting = useRef(false)
 
-  /** Attaches `held`'s slave session (`ensure`: only when the main board has none for it) and opens its link. */
+  /** Attaches `held`'s session (`ensure`: only when the main board has none for it) and opens its link. */
   const attach = useCallback((held: Held, ensure: boolean) => enqueue(async () => {
-    if (master.state !== 'connected' || !helds.current.has(held.key)) return
+    if (main.state !== 'connected' || !helds.current.has(held.key)) return
     busy.current++
     try {
-      if (ensure && !held.fresh) await held.platform.ensureSlave()
+      if (ensure && !held.fresh) await held.platform.ensureLink()
       else {
         if (held.link.state !== 'idle' && held.link.state !== 'closed') await held.link.disconnect().catch(() => undefined)
-        await held.platform.attachSlave()
+        await held.platform.attachLink()
         held.fresh = false
       }
       held.failed = false
@@ -126,7 +127,7 @@ export function useRemotes(
       busy.current--
       rerender()
     }
-  }), [enqueue, master])
+  }), [enqueue, main])
 
   // A link gone from the project is let go (its proxied link closed); one there hears its link's status. With the main board up
   // every link is attached; without it, every link is down.
@@ -140,14 +141,14 @@ export function useRemotes(
     for (const held of helds.current.values()) {
       if (held.off) continue
       held.off = held.link.onStatus((next: LinkStatus) => {
-        const reason = next.state === 'connected' ? undefined : remoteReason(next.reason, held.platform.heard, master.state === 'connected')
+        const reason = next.state === 'connected' ? undefined : remoteReason(next.reason, held.platform.heard, main.state === 'connected')
         if (held.state === next.state && held.reason === reason) return
         held.state = next.state
         held.reason = reason
         rerender()
       })
     }
-    if (masterState !== 'connected') {
+    if (mainState !== 'connected') {
       for (const held of helds.current.values()) {
         held.peer = undefined
         held.error = undefined
@@ -160,7 +161,7 @@ export function useRemotes(
     for (const held of helds.current.values()) void attach(held, true)
     // `keys` is `keysText`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [masterState, keysText, master, attach])
+  }, [mainState, keysText, main, attach])
 
   // Every link let go when the app closes (or React mounts it again: the status is heard again then).
   useEffect(() => () => {
@@ -171,16 +172,16 @@ export function useRemotes(
     }
   }, [])
 
-  // One PEERS poll while the main board is up: each link's slave session, attached again when it was lost.
+  // One PEERS poll while the main board is up: each link's session, attached again when it was lost.
   useEffect(() => {
-    if (masterState !== 'connected' || keysText === '') return
+    if (mainState !== 'connected' || keysText === '') return
     let alive = true
-    const sessions = new Sessions(master)
+    const sessions = new Sessions(main)
     const poll = async () => {
-      if (!alive || master.state !== 'connected' || busy.current > 0 || masterWriting.current) return
+      if (!alive || main.state !== 'connected' || busy.current > 0 || mainWriting.current) return
       try {
         const peers = await sessions.peers({ timeoutMs: 1200 })
-        if (!alive || busy.current > 0 || masterWriting.current) return
+        if (!alive || busy.current > 0 || mainWriting.current) return
         let changed = false
         for (const held of helds.current.values()) {
           const peer = peers.find((p) => p.provider === held.platform.activeProvider())
@@ -194,9 +195,9 @@ export function useRemotes(
       }
     }
     const start = setTimeout(() => void poll(), 400)
-    const timer = setInterval(() => void poll(), SLAVE_POLL_MS)
+    const timer = setInterval(() => void poll(), PEERS_POLL_MS)
     return () => { alive = false; clearTimeout(start); clearInterval(timer) }
-  }, [masterState, keysText, master, attach])
+  }, [mainState, keysText, main, attach])
 
   /** Links the board on `target` (another BLE link takes the place of the one there: the main board has one BLE central). */
   const connect = useCallback((target: RemoteTarget) => {
@@ -214,7 +215,7 @@ export function useRemotes(
     if (held?.detecting) { held.detecting = false; rerender() }
   }, [])
 
-  /** Takes link `key` out of the project and off the main board: its proxied link, its slave session and its transport. */
+  /** Takes link `key` out of the project and off the main board: its proxied link, its session and its transport. */
   const disconnect = useCallback(async (key: string) => {
     const held = helds.current.get(key)
     fresh.current.delete(key)
@@ -222,11 +223,11 @@ export function useRemotes(
     if (!held) return
     await enqueue(async () => {
       if (held.link.state !== 'idle' && held.link.state !== 'closed') await held.link.disconnect().catch(() => undefined)
-      if (master.state === 'connected') await held.platform.release().catch(() => undefined)
+      if (main.state === 'connected') await held.platform.release().catch(() => undefined)
     })
-  }, [editLinks, enqueue, master])
+  }, [editLinks, enqueue, main])
 
-  /** Changed settings of link `key` (the dead-man, safety): kept in the project and its slave session made again. */
+  /** Changed settings of link `key` (the dead-man, safety): kept in the project and its session made again. */
   const apply = useCallback(async (key: string, target: RemoteTarget) => {
     editLinks((ls) => ls.map((l) => (linkKey(l) === key ? { ...target, ...(l.board !== undefined ? { board: l.board } : {}) } : l)))
     const held = helds.current.get(key)
@@ -236,14 +237,14 @@ export function useRemotes(
   }, [editLinks, attach])
 
   /** A main-board Write is about to sweep its devices: the poll waits. */
-  const beginMasterWrite = useCallback(() => { masterWriting.current = true }, [])
+  const beginMainWrite = useCallback(() => { mainWriting.current = true }, [])
 
   /** After a main-board Write: each UART bridge made again (the sweep removed it), each BLE link checked. */
-  const reattachSlaves = useCallback(async () => {
-    masterWriting.current = false
-    if (master.state !== 'connected') return
+  const reattachLinks = useCallback(async () => {
+    mainWriting.current = false
+    if (main.state !== 'connected') return
     await Promise.all([...helds.current.values()].map((held) => attach(held, held.target.kind === 'ble')))
-  }, [master, attach])
+  }, [main, attach])
 
   /** Link `key`'s board took another id: its session and its proxied link are made again, a moment later (the board takes it). */
   const reconnect = useCallback((key: string) => {
@@ -262,12 +263,12 @@ export function useRemotes(
       link: held.link,
       state: held.state,
       ...(held.reason ? { reason: held.reason } : {}),
-      ...(held.peer ? { slavePeer: held.peer } : {}),
-      ...(held.error ? { slaveError: held.error } : {}),
+      ...(held.peer ? { session: held.peer } : {}),
+      ...(held.error ? { linkError: held.error } : {}),
       detecting: held.detecting,
     }
   })
-  return { boards, connect, disconnect, reconnect, apply, finishDetect, beginMasterWrite, reattachSlaves }
+  return { boards, connect, disconnect, reconnect, apply, finishDetect, beginMainWrite, reattachLinks }
 }
 
 export type RemotesState = ReturnType<typeof useRemotes>

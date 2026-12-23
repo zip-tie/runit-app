@@ -75,7 +75,7 @@ function BoardRow({ status, tone, name, detail, detailTitle, active, onShow }: {
 export function ConnectionPanel({ main, linked = [], shown = 'main', onShow, auto, onAuto }: {
   /** The app's own connection (useLink). */
   main: ReturnType<typeof useLink>
-  /** The boards linked to the main one (slaves), listed under it. */
+  /** The boards linked to the main one, listed under it. */
   linked?: readonly LinkedRow[]
   /** The board the app shows, marked while there are others; `onShow` shows another. */
   shown?: Perspective

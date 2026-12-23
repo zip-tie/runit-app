@@ -6,10 +6,10 @@ import type { Services } from './services'
  * BLE central board-discovery (`BLE SCAN` / `BLE SCAN_RESULTS`).
  */
 
-/** The provider id of the master's outgoing BLE central link to a slave board (`RUNIT_PROVIDER_BLE_BRIDGE + 1`, reserved slot `0x07`). */
+/** The provider id of a board's outgoing BLE link to another board (`RUNIT_PROVIDER_BLE_BRIDGE + 1`, reserved slot `0x07`). */
 export const BRIDGE_BLE_PROVIDER = firmwareConst('RUNIT_PROVIDER_BLE_BRIDGE') + 1
 
-/** The master's outgoing BLE central link to a slave board. */
+/** A board's outgoing BLE link to another board. */
 export interface BleBoardLink {
   /** Peer BLE MAC address as `AA:BB:CC:DD:EE:FF` (human MSB-first order). */
   readonly addr: string
@@ -17,13 +17,13 @@ export interface BleBoardLink {
   readonly addrType: number
   /** Advertising name seen during scan, optional. */
   readonly name?: string
-  /** The slave session's dead-man (`deadman_ms`, sys_session.md); absent or 0: none. */
+  /** Its session's dead-man (`deadman_ms`, sys_session.md); absent or 0: none. */
   readonly deadmanMs?: number
   /** Its end is a safety event (`SYS_SESSION_SAFETY`). */
   readonly safety?: boolean
 }
 
-/** One runIT board discovered by the master's BLE central scanner (`BLE SCAN_RESULTS`). */
+/** One runIT board found by the board's BLE scan (`BLE SCAN_RESULTS`). */
 export interface ScannedBleBoard {
   readonly addr: string
   readonly addrType: number

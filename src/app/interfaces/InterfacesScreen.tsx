@@ -223,8 +223,8 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
     const shown = remote.target.wire
     const linked = remote.state === 'connected'
     const board = project.project.boards?.find((b) => b.id === remote.board)
-    const peer = remote.slavePeer
-    const reason = remote.slaveError ?? (!linked ? remote.reason : undefined)
+    const peer = remote.session
+    const reason = remote.linkError ?? (!linked ? remote.reason : undefined)
     return (
       <Card title={controller.label} icon={<Cable aria-hidden="true" />}
         subhead={`TX ${shown.tx} · RX ${shown.rx} · ${shown.baud.toLocaleString('en-US')} baud`}
