@@ -10,7 +10,7 @@ import type { LayoutNode } from '@ui/framework'
 import workspaceSpec from '../ui-specs/workspace.json'
 import type { DeviceInfo } from '../devices/devices'
 import { powerManagerRestartCalls } from '../devices/boardProfile'
-import type { useProject } from '../project/useProject'
+import type { BoardProject } from '../project/useProject'
 import { answerFields, commandOf, defaultReadings, newReading, readablePower, readCommands, readKey, showValue, valueSpec } from './powerDisplay'
 import type { PowerReading } from './powerDisplay'
 import { usePowerLive, usePowerOps } from './usePowerLive'
@@ -20,13 +20,13 @@ import { useBusy } from '../useBusy'
 import type { BoardDescriptor } from '../devices/boardDescriptor'
 
 /*
- * The Project view's Power tab: the power manager on/off card + its settings (first) and the Live power display configuration.
- * The power manager is the project's (`ProjectFile.powerManager`), as an interface is: off until the user turns it on; on, it
- * has what the board's profile gives it (its limits, its rails, a USB-PD sink or not).
+ * The Project view's Power tab: the power manager on/off card + its settings (first) and the Live power display
+ * configuration. The power manager is the project's (`BoardPart.powerManager`), as an interface is: off until the user
+ * turns it on; on, it has what the board's profile gives it (its limits, its rails, a USB-PD sink or not).
  */
 
 export function PowerDisplayScreen({ project, services, board, devices, connected, settings, settingsBusy, onReadSettings, onRefreshSettings, explain, running, onRunning }: {
-  project: ReturnType<typeof useProject>
+  project: BoardProject
   /** The power manager's settings cards (rendered below the Power manager control card while it is on). */
   settings?: ReactNode
   settingsBusy?: boolean

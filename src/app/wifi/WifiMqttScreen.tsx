@@ -71,11 +71,13 @@ const asRecord = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {}
 
-export function WifiMqttScreen({ link, catalog, connected, main, wifi = NO_WIFI, onWifi, refresh = 0 }: {
+export function WifiMqttScreen({ link, catalog, connected, main, direct, wifi = NO_WIFI, onWifi, refresh = 0 }: {
   link: RunitLink
   catalog: ServiceCatalog
   connected: boolean
   main: ReturnType<typeof useLink>
+  /** The app is connected to the board shown itself. */
+  direct: boolean
   /** The Wi-Fi of the board shown, from its project. */
   wifi?: ProjectWifi
   onWifi: (wifi: ProjectWifi) => void
@@ -468,7 +470,7 @@ export function WifiMqttScreen({ link, catalog, connected, main, wifi = NO_WIFI,
                 {appBrokerConnected ? 'broker connected' : appBrokerConnecting ? 'connecting…' : 'broker offline'}
               </Badge>
               {mqtt.status.label && <span className="wifi-mono">{mqtt.status.label}</span>}
-              {main.transport === 'mqtt' && main.state === 'connected' && <Badge tone="success">session active</Badge>}
+              {direct && main.transport === 'mqtt' && main.state === 'connected' && <Badge tone="success">session active</Badge>}
             </span>
           ),
           'session-body': () => (

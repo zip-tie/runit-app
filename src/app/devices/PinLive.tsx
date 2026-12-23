@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { decodeEvent } from '@backend'
+import { decodeEvent, DEVICE_AWAY } from '@backend'
 import { Badge, Card, Sparkline } from '@ui/components'
 import type { SparkMark, SparkPoint } from '@ui/components'
 import { LIVE_WINDOW_MS, LivePins, NO_HISTORY, trimSamples } from './livePins'
@@ -29,18 +29,19 @@ const useLivePin = (device: DeviceInfo, pin: number, state: DevicesState): { rea
   const read = there ? livePinRead(state.catalog, state.ops, device, pinStateOf(device, state.board, pin, hasSetMode, state.pinKinds)) : undefined
   const [history, setHistory] = useState<PinHistory>(NO_HISTORY)
   const [now, setNow] = useState(() => Date.now())
-  const link = state.services.link
-  const catalog = state.catalog
+  const { services, catalog } = state
   useEffect(() => {
     setHistory(NO_HISTORY)
     if (!read) return
-    const stop = LivePins.of(link).follow(catalog, device.id, read, pin, (next) => { setHistory(next); setNow(Date.now()) })
+    const at = services.at(device.id)
+    if (!at) return setHistory({ samples: [], failed: DEVICE_AWAY })
+    const stop = LivePins.of(at.services.link).follow(catalog, at.device, read, pin, (next) => { setHistory(next); setNow(Date.now()) })
     const timer = setInterval(() => setNow(Date.now()), REDRAW_MS)
     return () => {
       clearInterval(timer)
       stop()
     }
-  }, [link, catalog, device.id, read, pin])
+  }, [services, catalog, device.id, read, pin])
   return { ...(read ? { read } : {}), history, now }
 }
 
@@ -51,21 +52,22 @@ const usePinEvents = (device: DeviceInfo, pin: number, state: DevicesState, on: 
   const catalog = state.catalog
   useEffect(() => {
     setMarks([])
-    const filter = on ? pinEventFilter(catalog, device.id, pin) : undefined
-    if (!filter) return
-    const link = services.link
+    const at = on ? services.at(device.id) : undefined
+    const filter = at && pinEventFilter(catalog, at.device, pin)
+    if (!at || !filter) return
+    const { link } = at.services
     const off = link.on('events', (data, frame) => {
       if (link.session && frame.src !== link.session.boardId) return
       const event = decodeEvent(catalog, data)
       const now = Date.now()
-      const mark = event && pinEventMark(event, device.id, pin, now)
+      const mark = event && pinEventMark(event, at.device, pin, now)
       if (mark) setMarks((kept) => [...kept.filter((m) => m.at >= now - LIVE_WINDOW_MS), mark])
     })
     // The marks are extra: a board that does not follow (it refused) still shows the pin.
-    void services.call(EVENT_FOLLOW.service, EVENT_FOLLOW.follow, filter, { side: 'write' }).catch(() => undefined)
+    void at.services.call(EVENT_FOLLOW.service, EVENT_FOLLOW.follow, filter, { side: 'write' }).catch(() => undefined)
     return () => {
       off()
-      void services.call(EVENT_FOLLOW.service, EVENT_FOLLOW.unfollow, filter, { side: 'write' }).catch(() => undefined)
+      void at.services.call(EVENT_FOLLOW.service, EVENT_FOLLOW.unfollow, filter, { side: 'write' }).catch(() => undefined)
     }
   }, [on, services, catalog, device.id, pin])
   return marks

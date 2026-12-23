@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { bindingLimits, defaultBindMode, formatSlotSeconds, sourceKey } from './screenBindings'
+import { createEngine, type Project } from '@engine'
+import {
+  bindingLimits, defaultBindMode, formatSlotSeconds, listScreenSources, programScreens, renumberSources, screenBindingCalls, screenSourceLabel, sourceKey,
+  sourceLiveKey, sourcesOf,
+} from './screenBindings'
+import type { ScreenSource } from './screenBindings'
+import type { ProjectScreens } from './screens'
+import { emptyPart } from '../project/projectFile'
 
 describe('screenBindings', () => {
   it('formats time and duration slots and handles negative and non-finite inputs', () => {
@@ -22,7 +29,7 @@ describe('screenBindings', () => {
     expect(defaultBindMode('chart', 'x')).toBe('latest')
 
     expect(sourceKey({ kind: 'variable', id: 'v1' })).toBe('v:v1:0')
-    expect(sourceKey({ kind: 'variable', id: 'v1', idx: 2, main: true })).toBe('mv:v1:2')
+    expect(sourceKey({ kind: 'variable', id: 'v1', idx: 2, board: 3 })).toBe('b3:v:v1:2')
     expect(sourceKey({ kind: 'output', block: 'b1', pin: 1 })).toBe('o:b1:1')
     expect(sourceKey({ kind: 'done', block: 'b1' })).toBe('d:b1')
 
@@ -31,5 +38,51 @@ describe('screenBindings', () => {
     expect(limits.templates).toBeGreaterThan(0)
     expect(limits.slots).toBeGreaterThan(0)
     expect(limits.templateText).toBeGreaterThan(0)
+  })
+})
+
+describe('the values of the programs of several boards', () => {
+  const engine = createEngine()
+  const { catalog } = engine
+  const program: Project = { variables: [{ id: 'v1', kind: 'value', name: 'speed', type: 'f32', count: 1, initial: 0 }], blocks: [] }
+  const speed = (board?: number): ScreenSource => ({ kind: 'variable', id: 'v1', ...(board !== undefined ? { board } : {}) })
+  /** A screen with a bar on its own board's value and a label with that of board 2 (and of `slot`). */
+  const screens = (slot: ScreenSource = speed(2)): ProjectScreens => ({
+    objects: [
+      { id: 1, kind: 'screen', name: 'Main' },
+      { id: 2, kind: 'bar', name: 'Own', parent: 1, bindings: { value: { source: speed() } } },
+      { id: 3, kind: 'bar', name: 'Other', parent: 1, bindings: { value: { source: speed(2), mode: 'every' } } },
+      { id: 4, kind: 'label', name: 'Text', parent: 1, textTemplate: { text: '{0}', slots: [{ source: slot }] } },
+    ],
+  })
+  const other = (id: number, design?: ProjectScreens) => ({ id, name: `Board ${id}`, part: { ...emptyPart(), ...(design ? { screens: design } : {}) } })
+  const idsSet = (view: Parameters<typeof programScreens>[0]) =>
+    screenBindingCalls(programScreens(view), engine.compile(program), program, catalog).map((c) => [c.args.board, c.args.widget_id])
+
+  it('are offered under the name of their board, marked with it', () => {
+    const [own, others] = listScreenSources(program, catalog, [{ board: 2, program, name: 'Pump' }])
+    expect([own!.label, own!.source.board]).toEqual(['speed', undefined])
+    expect([others!.label, others!.source.board]).toEqual(['Pump: speed', 2])
+    expect(new Set([own!.key, others!.key, own!.liveKey, others!.liveKey]).size).toBe(4)
+    expect(others!.liveKey).toBe(sourceLiveKey(speed(2)))
+    expect(screenSourceLabel(program, catalog, speed(3), [{ board: 2, program, name: 'Pump' }])).toBe('a value of a board that is not linked')
+  })
+
+  it('are set by the program they are of: its own screens, and its values on the screens of others', () => {
+    const own = idsSet({ id: 1, screens: screens(), boards: [other(2), other(3)] })
+    const linked = idsSet({ id: 2, screens: undefined, boards: [other(1, screens()), other(3)] })
+    const third = idsSet({ id: 3, screens: undefined, boards: [other(1, screens()), other(2)] })
+    expect(own.map(([, object]) => object)).toEqual([2])
+    expect(linked).toEqual([[1, 3], [1, 4]])
+    expect(third).toEqual([])
+  })
+
+  it('move with their board to its new id, no other', () => {
+    const moved = renumberSources(screens(speed(3)), 2, 5)
+    expect(moved.objects.flatMap((o) => sourcesOf(o).map((s) => s.board))).toEqual([undefined, 5, 3])
+    expect(moved.objects[2]!.bindings!.value!.mode).toBe('every')
+    expect(renumberSources(screens(), 3, 5).objects.flatMap((o) => sourcesOf(o).map((s) => s.board))).toEqual([undefined, 2, 2])
+    const slots = renumberSources(screens(speed(3)), 3, 5)
+    expect(slots.objects[3]!.textTemplate!.slots[0]!.source.board).toBe(5)
   })
 })

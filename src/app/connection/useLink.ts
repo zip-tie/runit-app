@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   MqttClient,
   MqttPlatform,
+  mqttDeviceAddress,
   RunitLink,
   Services,
   SwitchablePlatform,
@@ -232,6 +233,11 @@ export function useLink(auto: boolean, settings: MqttSettings) {
     state: linkState,
     reason,
     board: state.board as RememberedBoard | undefined,
+    /**
+     * The BLE address of the board on the link: over MQTT the one its topics are named by, whichever board is shown
+     * since.
+     */
+    address: transport === 'mqtt' ? mqttDeviceAddress(connection.link.device) : state.board?.address,
     searching: transport === 'ble' ? state.searching : false,
     /** The computer's Bluetooth is off while the board is looked for. */
     bluetoothOff: transport === 'ble' ? state.bluetoothOff : false,

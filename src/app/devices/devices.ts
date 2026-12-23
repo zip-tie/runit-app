@@ -2,7 +2,7 @@ import { RAW } from '@engine/compiler'
 import { hexBytes, hexNumber } from '@ui/hex'
 import { bundledEnums, createDeviceCall, createRemoteDeviceCall, deviceCall, deviceOp, firmwareConst, isMirror, onboardActionIds, PIN_REF_SIZE, rangesForConfig, requestFrame, serviceCall, sidesOf } from '@backend'
 import type { CatalogEntry, CommandDef, DevicePins, FieldRanges, FieldValues, LinkDefinitions, PinRef, ServiceCall, ServiceCatalog, Side, WireField } from '@backend'
-import type { ProjectDevice, ProjectFile, Step } from '../project/projectFile'
+import type { BoardPart, BoardView, ProjectBoard, ProjectDevice, Step } from '../project/projectFile'
 import type { BoardDescriptor, BoardDevice } from './boardDescriptor'
 import { boardLinkKind } from '../remote/remote'
 import { BATCH_READS } from './livePins'
@@ -72,13 +72,13 @@ export interface DeviceInfo {
   readonly board?: number
   /** Its id on that board (`ProjectDevice.remoteId`). */
   readonly remoteId?: number
-  /** When known (a wired remote board whose profile/project the app keeps), that board's descriptor for pin filtering. */
+  /** That board's descriptor, for pin filtering. */
   readonly remoteBoard?: BoardDescriptor
-  /** The devices on that remote board (for `usedBy` pin filtering). */
+  /** The devices on that board (for `usedBy` pin filtering). */
   readonly remoteDevices?: readonly DeviceInfo[]
 }
 
-/** Another board's own descriptor and devices, used on the main board to filter pins and show pin names of its aliases there. */
+/** Another board's own descriptor and devices: the pins and the pin names of its aliases on this board. */
 export interface RemoteBoardContext {
   readonly boardId: number
   readonly board: BoardDescriptor
@@ -91,13 +91,11 @@ export interface RemoteBoardContext {
  */
 export const hydrateRemoteDevices = (
   devices: readonly DeviceInfo[],
-  project: ProjectFile,
   remotes: readonly RemoteBoardContext[] = [],
 ): DeviceInfo[] => {
   if (remotes.length === 0) return [...devices]
-  const ids = new Set((project.boards ?? []).map((b) => b.id))
   return devices.map((d) => {
-    const remote = d.board === undefined || !ids.has(d.board) ? undefined : remotes.find((r) => r.boardId === d.board)
+    const remote = d.board === undefined ? undefined : remotes.find((r) => r.boardId === d.board)
     if (!remote) return d
     const real = remote.devices.find((r) => r.id === boardDeviceId(d))
     return {
@@ -111,8 +109,8 @@ export const hydrateRemoteDevices = (
 }
 
 /**
- * The id a device has on the board it is on: its own, or its id on the other board. The other boards are the same board type
- * (board.json), so what board.json says of a device (reserved pins, the boot's pin setup) is looked up by it.
+ * The id a device has on the board it is on: its own, or its id on the other board. What that board's profile says of a
+ * device (reserved pins, the boot's pin setup) is looked up by it.
  */
 export const boardDeviceId = (device: { readonly id: number; readonly remoteId?: number }): number => device.remoteId ?? device.id
 
@@ -139,13 +137,13 @@ export const configPins = (type: CatalogEntry | undefined, config: FieldValues =
   })
 
 /** The user's names of a device's pins, by pin. */
-const aliasesOf = (project: ProjectFile, device: number): ReadonlyMap<number, string> =>
-  new Map(project.pinAliases.filter((a) => a.device === device && a.name.trim()).map((a) => [a.pin, a.name.trim()]))
+const aliasesOf = (part: BoardPart, device: number): ReadonlyMap<number, string> =>
+  new Map(part.pinAliases.filter((a) => a.device === device && a.name.trim()).map((a) => [a.pin, a.name.trim()]))
 
 /** Every device of the view: the board's (in board.json's order), then the project's (in creation order, see `creationOrder`). A pin another device
  * uses has no alias: it is named by that use. */
-export const deviceList = (project: ProjectFile, catalog: ServiceCatalog, board: BoardDescriptor): DeviceInfo[] => {
-  const devices = listDevices(project, catalog, board)
+export const deviceList = (part: BoardPart, catalog: ServiceCatalog, board: BoardDescriptor): DeviceInfo[] => {
+  const devices = listDevices(part, catalog, board)
   return devices.map((d) => {
     const taken = new Set(devices.flatMap((o) => o.uses.filter((u) => u.pin.device === d.id).map((u) => u.pin.pin)))
     return [...d.pinAliases.keys()].some((pin) => taken.has(pin)) ? { ...d, pinAliases: new Map([...d.pinAliases].filter(([pin]) => !taken.has(pin))) } : d
@@ -202,10 +200,10 @@ export const createConfig = (catalog: ServiceCatalog, device: BoardDescriptor['d
   return config
 }
 
-const listDevices = (project: ProjectFile, catalog: ServiceCatalog, board: BoardDescriptor): DeviceInfo[] => [
+const listDevices = (part: BoardPart, catalog: ServiceCatalog, board: BoardDescriptor): DeviceInfo[] => [
   ...board.devices.map((d): DeviceInfo => {
     const type = boardType(catalog, d.descriptor)
-    const defaults = project.boardDefaults.find((b) => b.device === d.id)?.steps ?? []
+    const defaults = part.boardDefaults.find((b) => b.device === d.id)?.steps ?? []
     // The live settings its start commands write (the DRV8962's topology) are its config from then on: its channels follow them.
     const live = liveSettingsOf(type)
     const liveStep = live && [...defaults].reverse().find((s) => s.kind === 'device' && s.device === d.id && s.contract === type?.id && s.command === live.id)
@@ -218,14 +216,14 @@ const listDevices = (project: ProjectFile, catalog: ServiceCatalog, board: Board
       config: { ...(createConfig(catalog, d) as FieldValues), ...(liveStep?.kind === 'device' ? liveStep.args : {}) },
       ...(d.i2c ? { i2c: d.i2c } : {}),
       uses: d.pins.map((p) => ({ field: /^\w+/.exec(p.use)?.[0] ?? p.use, use: useLabel(type, p.use), pin: { device: p.device, pin: p.pin }, ...(p.description ? { description: p.description } : {}) })),
-      pinAliases: aliasesOf(project, d.id),
+      pinAliases: aliasesOf(part, d.id),
       defaults,
       ...(type?.ranges || d.ranges ? { ranges: rangesForConfig({ ...type?.ranges, ...d.ranges }, withConfigDefaults(type, { ...(d.config as FieldValues), ...(liveStep?.kind === 'device' ? liveStep.args : {}) })) } : {}),
     }
   }),
-  ...creationOrder(project.devices.map((d): DeviceInfo => {
+  ...creationOrder(part.devices.map((d): DeviceInfo => {
     const type = catalog.devices.get(d.type)
-    return { id: d.id, name: d.name, system: false, type, ...(type?.description ? { description: type.description } : {}), config: d.config ?? {}, uses: configPins(type, d.config), pinAliases: aliasesOf(project, d.id), defaults: d.defaults ?? [], ...(type?.ranges ? { ranges: rangesForConfig(type.ranges, withConfigDefaults(type, d.config ?? {})) } : {}), ...(d.board !== undefined ? { board: d.board, remoteId: d.remoteId ?? d.id } : {}) }
+    return { id: d.id, name: d.name, system: false, type, ...(type?.description ? { description: type.description } : {}), config: d.config ?? {}, uses: configPins(type, d.config), pinAliases: aliasesOf(part, d.id), defaults: d.defaults ?? [], ...(type?.ranges ? { ranges: rangesForConfig(type.ranges, withConfigDefaults(type, d.config ?? {})) } : {}), ...(d.board !== undefined ? { board: d.board, remoteId: d.remoteId ?? d.id } : {}) }
   })),
 ]
 
@@ -745,12 +743,12 @@ export const remoteFrame = (
 
 /**
  * The frames of a device's record on this board: CREATE for a project device, then its start commands; a device on another board
- * only its alias (its CREATE and start commands are that board's, `boards/boards.ts`).
+ * only its alias (its CREATE and start commands are in that board's part).
  */
-const deviceFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, project: ProjectFile, device: DeviceInfo): Uint8Array[] => {
-  const own = project.devices.find((d) => d.id === device.id)
+const deviceFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, view: BoardView, device: DeviceInfo): Uint8Array[] => {
+  const own = view.devices.find((d) => d.id === device.id)
   if (own?.board !== undefined) {
-    return [remoteFrame(defs, catalog, { ...own, board: own.board }, boardLinkKind(project, own.board))]
+    return [remoteFrame(defs, catalog, { ...own, board: own.board }, boardLinkKind(view, own.board))]
   }
   const frames: Uint8Array[] = device.system || !own ? [] : [installFrame(defs, catalog, own)]
   // System devices survive the REMOVE sweep on re-Write: a pin configured on an earlier Write (or live) refuses a second
@@ -765,22 +763,53 @@ const deviceFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, project: P
   return frames
 }
 
-/** The sections of the stored project the devices are: the board's devices with start commands, then every project device. */
+/**
+ * Calls `visit` with every device id under a `device` key of `value` (a pin of a config, a step's or a block's device).
+ */
+const visitDevices = (value: unknown, visit: (id: number) => void): void => {
+  if (Array.isArray(value)) return value.forEach((v) => visitDevices(v, visit))
+  if (value === null || typeof value !== 'object') return
+  for (const [key, v] of Object.entries(value)) {
+    if (key === 'device' && typeof v === 'number') visit(v)
+    else visitDevices(v, visit)
+  }
+}
+
+/**
+ * The devices what runs on the board names: the program, the actions, the start commands, the devices' configs, the
+ * settings and the rows of their tables, the screens. Not the pins' names nor the Live power display, which are the
+ * app's.
+ */
+export const usedDevices = (part: BoardPart): ReadonlySet<number> => {
+  const used = new Set<number>()
+  const { program, actions, boardDefaults, devices, settings, screens } = part
+  visitDevices([program, actions, boardDefaults, devices.map((d) => [d.config, d.defaults]), settings.values, screens], (id) => used.add(id))
+  for (const rows of Object.values(settings.tables)) for (const row of rows) used.add(row.target)
+  return used
+}
+
 /** A record the app writes: its id (sys_actions.md) and its frames. */
 export interface Section {
   readonly id: number
   readonly frames: readonly Uint8Array[]
 }
 
-export const deviceSections = (defs: LinkDefinitions, catalog: ServiceCatalog, project: ProjectFile, board: BoardDescriptor): Section[] =>
-  deviceList(project, catalog, board)
-    .filter((d) => !d.system || d.defaults.length > 0)
-    .map((d) => ({ id: deviceRecordOf(d.id), frames: deviceFrames(defs, catalog, project, d) }))
+/**
+ * The sections of the stored project the devices are: the board's devices with start commands, then the project's. Of
+ * the aliases of other boards' devices only those the part uses: a board takes few subscriptions
+ * (`SYS_DEVICE_REMOTE_SUBSCRIPTIONS`).
+ */
+export const deviceSections = (defs: LinkDefinitions, catalog: ServiceCatalog, view: BoardView, board: BoardDescriptor): Section[] => {
+  const used = usedDevices(view)
+  return deviceList(view, catalog, board)
+    .filter((d) => (d.system ? d.defaults.length > 0 : d.board === undefined || used.has(d.id)))
+    .map((d) => ({ id: deviceRecordOf(d.id), frames: deviceFrames(defs, catalog, view, d) }))
+}
 
 /** What is wrong with the devices before they go to the board: an ID twice, a cycle of uses (the order is `creationOrder`'s), a controller without pins, a step the board cannot do. */
-export const deviceProblems = (project: ProjectFile, catalog: ServiceCatalog, board: BoardDescriptor): string[] => {
+export const deviceProblems = (part: BoardPart, catalog: ServiceCatalog, board: BoardDescriptor): string[] => {
   const problems: string[] = []
-  const devices = deviceList(project, catalog, board)
+  const devices = deviceList(part, catalog, board)
   devices.forEach((d, i) => {
     const twin = devices.findIndex((o) => o.id === d.id)
     if (twin !== i) problems.push(`${d.name} has the ID of ${devices[twin]!.name} (${d.id}).`)
@@ -797,7 +826,7 @@ export const deviceProblems = (project: ProjectFile, catalog: ServiceCatalog, bo
       if (wrong) problems.push(`${d.name}, start command ${wrong}`)
     }
   })
-  for (const action of project.actions) {
+  for (const action of part.actions) {
     for (const step of action.steps) {
       const wrong = stepProblem(catalog, devices, step)
       if (wrong) problems.push(`Action ${action.name}, ${wrong}`)
@@ -822,35 +851,32 @@ const stepProblem = (catalog: ServiceCatalog, devices: readonly DeviceInfo[], st
 }
 
 /** The lowest device ID above the board's own that nothing uses yet. */
-export const nextDeviceId = (project: ProjectFile, board: BoardDescriptor, onBoard: ReadonlySet<number> = new Set()): number => {
-  const taken = new Set([...board.devices.map((d) => d.id), ...project.devices.map((d) => d.id), ...onBoard])
+export const nextDeviceId = (part: BoardPart, board: BoardDescriptor, onBoard: ReadonlySet<number> = new Set()): number => {
+  const taken = new Set([...board.devices.map((d) => d.id), ...part.devices.map((d) => d.id), ...onBoard])
   let id = Math.max(-1, ...board.devices.map((d) => d.id)) + 1
   while (taken.has(id)) id++
   return id
 }
 
 /**
- * The project with a device moved from ID `from` to ID `to`: the device itself and every reference to it (a pin of its config,
- * a command of a start list or an action, a pin alias, a block's device) name the new ID.
+ * A board's part with a device moved from ID `from` to ID `to`: the device itself and every reference to it (a pin of
+ * its config, a command of a start list or an action, a pin alias, a block's device, a row of a settings table) name
+ * the new ID.
  */
-export const renumberDevice = (project: ProjectFile, from: number, to: number): ProjectFile => {
+export const renumberDevice = (part: BoardPart, from: number, to: number): BoardPart => {
   const walk = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(walk)
     if (value === null || typeof value !== 'object') return value
     return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, key === 'device' && v === from ? to : walk(v)]))
   }
-  const { boards, ...rest } = project
-  const moved = walk(rest) as ProjectFile
-  return {
-    ...moved,
-    ...(boards !== undefined ? { boards } : {}),
-    devices: moved.devices.map((d) => (d.id === from ? { ...d, id: to } : d)),
-  }
+  const moved = walk(part) as BoardPart
+  const tables = Object.fromEntries(Object.entries(moved.settings.tables).map(([key, rows]) => [key, rows.map((r) => (r.target === from ? { ...r, target: to } : r))]))
+  return { ...moved, settings: { ...moved.settings, tables }, devices: moved.devices.map((d) => (d.id === from ? { ...d, id: to } : d)) }
 }
 
-/** The lowest action ID (1 and up) the project and the firmware's onboard actions leave free. */
-export const nextActionId = (project: ProjectFile): number => {
-  const taken = new Set([...onboardActionIds(), ...project.actions.map((a) => a.id)])
+/** The lowest action ID (1 and up) the board's part and the firmware's onboard actions leave free. */
+export const nextActionId = (part: BoardPart): number => {
+  const taken = new Set([...onboardActionIds(), ...part.actions.map((a) => a.id)])
   let id = 1
   while (taken.has(id)) id++
   return id
@@ -993,9 +1019,9 @@ export const DEVICE_EVENTS = { suspended: 'SUSPENDED', resumed: 'RESUMED' } as c
  * Device `id` of board `board` as the project knows it: that board's own (`context`), else as last read from it, else its alias
  * here (`devices`).
  */
-export const remoteDeviceOf = (boardId: number, id: number, context: readonly RemoteBoardContext[] | undefined, boards: ProjectFile['boards'], devices: readonly DeviceInfo[]): { readonly name: string; readonly pinAliases?: ReadonlyMap<number, string>; readonly alias?: DeviceInfo } | undefined => {
+export const remoteDeviceOf = (boardId: number, id: number, context: readonly RemoteBoardContext[] | undefined, boards: readonly ProjectBoard[], devices: readonly DeviceInfo[]): { readonly name: string; readonly pinAliases?: ReadonlyMap<number, string>; readonly alias?: DeviceInfo } | undefined => {
   const own = context?.find((r) => r.boardId === boardId)?.devices.find((d) => d.id === id)
-  const known = boards?.find((b) => b.id === boardId)?.knownDevices?.find((k) => k.id === id)
+  const known = boards.find((b) => b.id === boardId)?.knownDevices?.find((k) => k.id === id)
   const alias = devices.find((d) => d.board === boardId && boardDeviceId(d) === id)
   const found = own ?? known ?? alias
   if (!found) return undefined

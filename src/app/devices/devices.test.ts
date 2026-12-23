@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { emptyProject, type ProjectFile } from '../project/projectFile'
-import type { BoardDescriptor } from './boardDescriptor'
+import { bundledLinkDefinitions, bundledServiceCatalog } from '@backend'
+import { boardView, emptyPart, emptyProject, withPart, type BoardPart, type ProjectDevice, type Step } from '../project/projectFile'
+import { bundledBoard, type BoardDescriptor } from './boardDescriptor'
 import {
   creationOrder,
+  deviceRecordOf,
+  deviceSections,
   hexText,
   nextActionId,
   nextDeviceId,
@@ -10,6 +13,7 @@ import {
   pinStartOf,
   renumberDevice,
   showPinMask,
+  usedDevices,
   withPinStart,
   type DeviceInfo,
 } from './devices'
@@ -57,13 +61,13 @@ describe('devices', () => {
   })
 
   it('allocates lowest free device and action ids', () => {
-    const project: ProjectFile = {
-      ...emptyProject('Test'),
+    const part: BoardPart = {
+      ...emptyPart(),
       devices: [{ id: 1, type: 'x', name: 'One' }, { id: 3, type: 'x', name: 'Three' }],
       actions: [{ id: 1, name: 'A1', steps: [] }],
     }
-    expect(nextDeviceId(project, stubBoard, new Set([2]))).toBe(4)
-    expect(nextActionId(project)).toBeGreaterThan(1)
+    expect(nextDeviceId(part, stubBoard, new Set([2]))).toBe(4)
+    expect(nextActionId(part)).toBeGreaterThan(1)
   })
 
   it('formats pin masks safely including negative values and collapses runs', () => {
@@ -75,26 +79,52 @@ describe('devices', () => {
     expect(showPinMask(Number.NaN, namer, 0)).toBe('none')
   })
 
-  it('renumbers main project device references without modifying remote board projects', () => {
-    const remoteProject: ProjectFile = {
-      ...emptyProject('Remote'),
-      devices: [{ id: 2, type: 'device_pca9685', name: 'Remote PWM' }],
-      pinAliases: [{ device: 2, pin: 0, name: 'RemotePin' }],
-    }
-    const project: ProjectFile = {
-      ...emptyProject('Main'),
-      devices: [{ id: 2, type: 'device_pca9685', name: 'Local PWM' }],
-      pinAliases: [{ device: 2, pin: 1, name: 'LocalPin' }],
-      actions: [{ id: 1, name: 'Act', steps: [{ kind: 'device', device: 2, contract: 'IO', command: 'LEVEL', args: { pin: 1, level: 1 } }] }],
-      boards: [{ id: 2, name: 'Node', project: remoteProject }],
+  /** A command on device `device`, as a step of an action or of a device's start commands. */
+  const step = (device: number): Step => ({ kind: 'device', device, contract: 'IO', command: 'LEVEL', args: { pin: 1, level: 1 } })
+
+  it('renumbers a device wherever the part names it, the rows of the settings tables too', () => {
+    const part: BoardPart = {
+      ...emptyPart(),
+      devices: [{ id: 2, type: 'pca9685', name: 'PWM' }, { id: 3, type: 'servo', name: 'Servo', config: { pwm_pin: { device: 2, pin: 4 } } }],
+      pinAliases: [{ device: 2, pin: 1, name: 'LED' }],
+      actions: [{ id: 1, name: 'Act', steps: [step(2)] }],
+      settings: { values: {}, tables: { 'POWER_MANAGER.SET_RESPONSES': [{ target: 2, cells: [0] }, { target: 3, cells: [1] }] } },
     }
 
-    const moved = renumberDevice(project, 2, 7)
-    expect(moved.devices[0]!.id).toBe(7)
+    const moved = renumberDevice(part, 2, 7)
+
+    expect(moved.devices).toMatchObject([{ id: 7 }, { id: 3, config: { pwm_pin: { device: 7, pin: 4 } } }])
     expect(moved.pinAliases[0]!.device).toBe(7)
-    expect(moved.actions[0]!.steps[0]).toMatchObject({ device: 7 })
-    expect(moved.boards![0]!.project!.devices[0]!.id).toBe(2)
-    expect(moved.boards![0]!.project!.pinAliases[0]!.device).toBe(2)
+    expect(moved.actions[0]!.steps).toEqual([step(7)])
+    expect(moved.settings.tables['POWER_MANAGER.SET_RESPONSES']!.map((r) => r.target)).toEqual([7, 3])
+  })
+
+  it.each<[string, Partial<BoardPart>]>([
+    ['the program', { program: { variables: [], blocks: [{ id: 'b', type: 'set', config: { device: 9 } }] } as unknown as BoardPart['program'] }],
+    ['an action', { actions: [{ id: 1, name: 'Act', steps: [step(9)] }] }],
+    ["a board device's start commands", { boardDefaults: [{ device: 0, steps: [step(9)] }] }],
+    ["a device's start commands", { devices: [{ id: 3, type: 'servo', name: 'Servo', defaults: [step(9)] }] }],
+    ["a device's config", { devices: [{ id: 3, type: 'servo', name: 'Servo', config: { pwm_pin: { device: 9, pin: 4 } } }] }],
+    ['a row of a settings table', { settings: { values: {}, tables: { 'POWER_MANAGER.SET_RESPONSES': [{ target: 9, cells: [0] }] } } }],
+  ])('uses a device named by %s', (_what, change) => {
+    expect(usedDevices({ ...emptyPart(), ...change }).has(9)).toBe(true)
+  })
+
+  it('does not use a device it only has, names the pins of, or shows the power of', () => {
+    const part: BoardPart = {
+      ...emptyPart(),
+      devices: [{ id: 9, type: 'pca9685', name: 'PWM', board: 2, remoteId: 5 }],
+      pinAliases: [{ device: 9, pin: 1, name: 'LED' }],
+      powerDisplay: [{ name: 'Rail', read: { kind: 'device', device: 9, contract: 'POWER_MONITOR', command: 'VOLTAGE' } }],
+    }
+    expect(usedDevices(part).size).toBe(0)
+  })
+
+  it("puts of the other boards' devices only the ones the part uses on the board", () => {
+    const alias = (id: number): ProjectDevice => ({ id, type: 'pca9685', name: `PWM ${id}`, board: 2, remoteId: id })
+    const project = withPart({ ...emptyProject(), links: [] }, 1, (part) => ({ ...part, devices: [alias(40), alias(41)], actions: [{ id: 1, name: 'Act', steps: [step(41)] }] }))
+    const ids = deviceSections(bundledLinkDefinitions(), bundledServiceCatalog(), boardView(project, 1), bundledBoard()).map((s) => s.id)
+    expect(ids).toEqual([deviceRecordOf(41)])
   })
 
   it('handles negative max in hexText without producing NaN width', () => {

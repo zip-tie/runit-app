@@ -349,8 +349,8 @@ export const screenProblems = (s: ProjectScreens): string[] => {
   for (const o of s.objects) {
     if (o.kind === 'label' && textBytes(o.text ?? '') > limits.text) problems.push(`${o.name}: its text is longer than ${limits.text} bytes.`)
     if (hasRange(o.kind) && rangeOf(o).min >= rangeOf(o).max) problems.push(`${o.name}: its range's min is not below its max.`)
-    // One program sets a template: all its values are this board's program's or all the main board's.
-    if (new Set(o.textTemplate?.slots.map((slot) => slot.source.main === true)).size > 1) problems.push(`${o.name}: its text shows values of this board's program and of the main board's: one program sets it.`)
+    // One program sets a template: all its values are of one board.
+    if (new Set(o.textTemplate?.slots.map((slot) => slot.source.board)).size > 1) problems.push(`${o.name}: its text shows values of more than one board: one program sets it.`)
   }
   return problems
 }

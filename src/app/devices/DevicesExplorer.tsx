@@ -1,19 +1,25 @@
 import { Fragment, useEffect, useState } from 'react'
 import { ListChecks, Monitor, Plug } from 'lucide-react'
+import { DEVICE_AWAY } from '@backend'
 import { Badge, Button, DeviceTile, PaletteSearch, PaletteSectionHeader, SegmentedSwitch, TreeAction, TreeSlab, matchesSearch } from '@ui/components'
 import { usePersistedChoice } from '@ui/hooks/useStorage'
 import { boardDeviceId, isBuiltinType } from './devices'
 import type { DeviceInfo } from './devices'
-import type { DevicesState, LiveDevice } from './useDevices'
+import type { LiveDevice } from './liveDevices'
+import type { DevicesState } from './useDevices'
 import { boardNameOf, isKnownRemoteDevice, remoteBoardGroups, remoteDeviceLabel } from '../boards/boards'
 import { useErrors } from '../console/useConsole'
 import { controllerKindOf, isInterfaceType } from '../interfaces/interfaces'
 import type { ControllerKind } from '../interfaces/interfaces'
 
-/** What the board answered about a device, as a badge: on the board, suspended, of another type, not there. */
+/**
+ * What its board says of a device, as a badge: on the board, suspended, of another type, not there; or its board not
+ * reached.
+ */
 export function LiveBadge({ device, live, connected }: { device: DeviceInfo; live: LiveDevice | undefined; connected: boolean }) {
   if (!connected || !live) return null
-  if (live.state === 'missing') return <Badge tone={device.system ? 'danger' : 'neutral'} title="The board has no device with this ID">not installed</Badge>
+  if (live.state === 'away') return <Badge tone="neutral" title={DEVICE_AWAY}>not available</Badge>
+  if (live.state === 'missing') return <Badge tone={device.system ? 'danger' : 'neutral'} title={device.board === undefined ? 'The board has no device with this ID' : 'Its board has no such device: write the project to that board'}>not installed</Badge>
   if (device.type?.typeId !== undefined && live.typeId !== device.type.typeId) return <Badge tone="danger" title="The board has a device of another type under this ID">other type</Badge>
   if (live.suspended) return <Badge tone="warning" title="Suspended: its outputs are safe and it refuses writes until resumed">suspended</Badge>
   // A board device is on the board by definition: only a state that differs from that is shown.
@@ -26,11 +32,10 @@ function DeviceRow({ device, state, onOpenRemoteDevice, idClash = false, section
   // The board's errors about the device or a pin of it, not read yet: the row is red and counts them.
   const unread = useErrors()?.console.unread(`device:${device.id}`) ?? 0
   const isRemote = device.board !== undefined
-  const boardName = isRemote ? (sectionBoardName ?? boardNameOf(state.project, device.board) ?? `Board ${device.board}`) : undefined
+  const boardName = isRemote ? (sectionBoardName ?? boardNameOf(state.view!, device.board) ?? `Board ${device.board}`) : undefined
   const label = isRemote && sectionBoardName ? remoteDeviceLabel(device.name, sectionBoardName) : device.name
   const live = state.live.get(device.id)
-  const installedOnMain = !state.connected || live?.state === 'present'
-  const canRemove = !state.locked && !device.system && (isRemote ? !isKnownRemoteDevice(state.project, device) : !isBuiltinType(device.type))
+  const canRemove = !state.locked && !device.system && (isRemote ? !isKnownRemoteDevice(state.view!, device) : !isBuiltinType(device.type))
   return (
     <TreeSlab
       twoRow
@@ -38,7 +43,7 @@ function DeviceRow({ device, state, onOpenRemoteDevice, idClash = false, section
       isReference={isRemote}
       icon={<DeviceTile size="small" tags={device.type?.tags} />}
       label={label}
-      title={idClash ? `${device.name} · ID #${device.id} conflicts with a board device — remove this project duplicate` : isRemote ? `${device.name} · remote device on ${boardName} (${installedOnMain ? 'click to open on that board' : 'not installed on this board yet'})` : `${device.name} · ${device.type?.label ?? 'unknown type'}`}
+      title={idClash ? `${device.name} · ID #${device.id} conflicts with a board device — remove this project duplicate` : isRemote ? `${device.name} · device of ${boardName} (click to open it there)` : `${device.name} · ${device.type?.label ?? 'unknown type'}`}
       selected={selected}
       refKey={`device:${device.id}`}
       isError={unread > 0 || idClash}
@@ -47,7 +52,7 @@ function DeviceRow({ device, state, onOpenRemoteDevice, idClash = false, section
         : <>{idClash && <Badge tone="danger" size="compact" title={`ID #${device.id} is already used by the board profile`}>ID #{device.id} clash</Badge>}<LiveBadge device={device} live={live} connected={state.connected} />{unread > 0 && <Badge tone="danger" size="compact" title={`${unread} errors not read (Console)`}>{unread}</Badge>}</>}
       actions={canRemove ? <TreeAction label={`Remove ${device.name}`} onClick={() => state.removeDevice(device.id)} /> : undefined}
       onClick={() => {
-        if (isRemote && installedOnMain && onOpenRemoteDevice?.(device.board!, boardDeviceId(device))) return
+        if (isRemote && onOpenRemoteDevice?.(device.board!, boardDeviceId(device))) return
         state.select({ kind: 'device', id: device.id })
       }}
     />
@@ -114,7 +119,7 @@ export function DevicesExplorer({ state, onOpenRemoteDevice, onOpenInterface, on
   const system = listed.filter((d) => d.system)
   const own = listed.filter((d) => !d.system)
   const remoteAll = state.devices.filter((d) => !d.system && d.board !== undefined)
-  const remoteGroups = remoteBoardGroups(state.project, remoteAll).flatMap((group) => {
+  const remoteGroups = (state.view ? remoteBoardGroups(state.view, remoteAll) : []).flatMap((group) => {
     if (!q || matchesSearch(group.name, q)) return [group]
     const matched = group.devices.filter(matches)
     return matched.length > 0 ? [{ ...group, devices: matched }] : []

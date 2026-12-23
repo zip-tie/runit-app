@@ -1,5 +1,5 @@
 {
-  "format": "runit-project",
+  "format": "runit-board",
   "version": 1,
   "name": "ESP32 WROOM DevKit",
   "program": {

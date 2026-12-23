@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bundledLinkDefinitions } from '../definitions'
 import type { MqttClient, MqttMessageHandler } from './mqttClient'
-import { MqttPlatform } from './mqttPlatform'
+import { mqttDeviceAddress, MqttPlatform } from './mqttPlatform'
 
 const defs = bundledLinkDefinitions()
 const { service, session, logs } = defs.gatt
@@ -71,5 +71,17 @@ describe('MqttPlatform', () => {
     says('s1', frameOf(APP, 9))
 
     expect(frames).toEqual([])
+  })
+})
+
+describe('the address of the board of a session', () => {
+  it('is the one its topics are named by', () => {
+    expect(mqttDeviceAddress({ id: 'mqtt:aabbccddeeff' })).toBe('AA:BB:CC:DD:EE:FF')
+  })
+
+  it('is none of a device another platform names, nor of none', () => {
+    expect(mqttDeviceAddress({ id: 'blue:aabbccddeeff' })).toBeUndefined()
+    expect(mqttDeviceAddress({ id: 'mqtt:pump' })).toBeUndefined()
+    expect(mqttDeviceAddress(undefined)).toBeUndefined()
   })
 })

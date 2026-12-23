@@ -29,6 +29,9 @@ export interface CallOptions extends CommandOptions {
   readonly id?: number
 }
 
+/** Why a device on another board is not reached. */
+export const DEVICE_AWAY = 'This device is on a board that is not available from the connected board.'
+
 export class Services {
   constructor(
     readonly link: RunitLink,
@@ -40,8 +43,27 @@ export class Services {
     return this.send(serviceCall(this.catalog, service, command, args, side, id), options)
   }
 
-  /** A command to a device: a contract's (`IO`, `DEVICE`, ...) or one of its type's own (`servo`). */
-  device(device: number, contract: string, command: string, args?: CallArgs, { side, ...options }: CallOptions = {}): Promise<Answer> {
+  /**
+   * The services of the board device `device` is on, and its id there (`RunitLink.deviceRoute`); undefined when the app
+   * does not reach it.
+   */
+  at(device: number): { readonly services: Services; readonly device: number } | undefined {
+    const at = this.link.deviceRoute ? this.link.deviceRoute(device) : { link: this.link, device }
+    return at && { services: at.link === this.link ? this : new Services(at.link, this.catalog), device: at.device }
+  }
+
+  /**
+   * A command to a device: a contract's (`IO`, `DEVICE`, ...) or one of its type's own (`servo`). An alias's goes to
+   * the device itself.
+   */
+  async device(device: number, contract: string, command: string, args?: CallArgs, options?: CallOptions): Promise<Answer> {
+    const at = this.at(device)
+    if (!at) throw new Error(DEVICE_AWAY)
+    return at.services.deviceHere(at.device, contract, command, args, options)
+  }
+
+  /** The same to what this board has under the id: of an alias, the alias. */
+  deviceHere(device: number, contract: string, command: string, args?: CallArgs, { side, ...options }: CallOptions = {}): Promise<Answer> {
     return this.send(deviceCall(this.catalog, device, contract, command, args, side), options)
   }
 

@@ -28,34 +28,45 @@ export {
 export type { BleBoardLink, ScannedBleBoard } from './bleScan'
 
 /*
- * The link to a board behind the one this app is connected to (`main` here), wired over a UART of that one's or wireless over its
- * BLE central. The two boards are equal: their session is the same on both, and `main` only makes the link and keeps it in its
- * record. `ProxyPlatform` carries a `RunitLink`'s requests to the other board over that session (`SESSION FORWARD`), its streams
- * back.
+ * Links between boards, seen from one board the app has a link to: the board it is connected to, or one behind it. The
+ * two ends are equal: their session is the same on both, and one end only makes the link (over a UART of its own or its
+ * BLE central) and keeps it in its record.
  *
- *   const remote = new RunitLink(new ProxyPlatform(main, () => target, () => targets))
- *   await remote.connect(REMOTE_BOARD, { retry: true })
+ *   BoardLinks       the links a board makes: made, released, stored in its record, settled after a Write
+ *   ProxyPlatform    carries a `RunitLink`'s requests to the board on the other end of a session of the board the app
+ *                    is connected to (`SESSION FORWARD`), and its streams back, whichever end made the link
+ *
+ *   const links = new BoardLinks(link, () => targets) const remote = new RunitLink(new ProxyPlatform(link, () =>
+ *   target, links)) await remote.connect(REMOTE_BOARD, { retry: true })
  */
 
 /**
- * The main board's device ID of the bridge's UART on UART1: the last one (`SYS_DEVICE_COUNT - 1`), which no project device is
- * given before every other is taken. A board link on another UART takes the IDs under it, one per controller (`bridgeDevice`),
- * so several wired boards each have their own.
+ * The device ID of a board's link UART on UART1: the last one (`SYS_DEVICE_COUNT - 1`), which no project device is
+ * given before every other is taken. A link on another UART takes the IDs under it, one per controller
+ * (`bridgeDevice`), so several wired boards each have their own.
  */
 export const BRIDGE_DEVICE = firmwareConst('SYS_DEVICE_COUNT') - 1
 
-/** The main board's device ID of the bridge's UART on controller `uart` (UART1: `BRIDGE_DEVICE`, UART2: the one under it). */
+/** The device ID of a board's link UART on controller `uart` (UART1: `BRIDGE_DEVICE`, UART2: the one under it). */
 export const bridgeDevice = (uart: number): number => BRIDGE_DEVICE + 1 - uart
 
 /** A UART device's provider: this plus the device's ID (`AUTO_BASE` in `provider_uart.c`, published in `firmware.json`). */
 export const UART_PROVIDER_BASE = firmwareConst('UART_PROVIDER_BASE')
-/** The provider id of the main board's bridge UART on controller `uart` (`UART_PROVIDER_BASE + bridgeDevice(uart)`). */
+/** The provider id of a board's link UART on controller `uart` (`UART_PROVIDER_BASE + bridgeDevice(uart)`). */
 export const bridgeUartProvider = (uart: number): number => UART_PROVIDER_BASE + bridgeDevice(uart)
+/** The controllers a link can be on: UART0 is the console's. */
+const LINK_UARTS = [1, 2]
 
-/** Which transport of the main board links it to the other board. */
-export type RemoteTarget =
+/** How a board makes a link to another: over a UART of its own, or its BLE central. */
+export type LinkTarget =
   | { readonly kind: 'uart'; readonly wire: BridgeWire }
   | { readonly kind: 'ble'; readonly link: BleBoardLink }
+
+/**
+ * The board on the other end of a session of the board the app is connected to: on a link that one makes, or (`peer`)
+ * the other board does.
+ */
+export type RemoteTarget = LinkTarget | { readonly kind: 'peer'; readonly board: number }
 
 /** Resolves the UART controller device entry in `catalog` (via `controller.kind === 'uart'`). */
 const uartDeviceType = (catalog: ServiceCatalog) => {
@@ -64,7 +75,7 @@ const uartDeviceType = (catalog: ServiceCatalog) => {
   return found
 }
 
-/** The main board's UART to the other board: its controller, rate, and its own GPIO pins. */
+/** The UART of a wired link on the board that makes it: its controller, rate, and that board's GPIO pins. */
 export interface BridgeWire {
   readonly uart: number
   /** Its TX pin: it goes to the other board's RX. */
@@ -79,11 +90,16 @@ export interface BridgeWire {
   readonly safety?: boolean
 }
 
-/** The provider id of a link's transport on the main board: its BLE central, or the UART's of its controller. */
-const linkProvider = (target: RemoteTarget): number => (target.kind === 'ble' ? BRIDGE_BLE_PROVIDER : bridgeUartProvider(target.wire.uart))
+/**
+ * The provider id of a link's transport on the board that makes it: its BLE central, or the UART's of its controller.
+ */
+const linkProvider = (target: LinkTarget): number => (target.kind === 'ble' ? BRIDGE_BLE_PROVIDER : bridgeUartProvider(target.wire.uart))
 
-/** The calls that make a link on the main board: its transport (the BLE central, or the framed UART), then the session on it. */
-const linkCalls = (defs: LinkDefinitions, catalog: ServiceCatalog, target: RemoteTarget): readonly ServiceCall[] => {
+/**
+ * The calls that make a link on a board: its transport (the BLE central, or the framed UART, which the REMOVE sweep of
+ * a Write leaves: the Write may come over it), then the session on it.
+ */
+const linkCalls = (defs: LinkDefinitions, catalog: ServiceCatalog, target: LinkTarget): readonly ServiceCall[] => {
   const transport = target.kind === 'ble'
     ? createProviderCall(catalog, BRIDGE_BLE_PROVIDER, 'ble_central', {
       addr_type: target.link.addrType,
@@ -102,7 +118,7 @@ const linkCalls = (defs: LinkDefinitions, catalog: ServiceCatalog, target: Remot
       rx_pin: { device: 0, pin: target.wire.rx },
       rts_pin: null,
       cts_pin: null,
-    } as never)
+    } as never, 'keep')
   const { safety, deadmanMs } = target.kind === 'ble' ? target.link : target.wire
   const attach = serviceCall(catalog, 'SESSION', 'ATTACH', {
     provider: linkProvider(target),
@@ -117,13 +133,16 @@ const linkCalls = (defs: LinkDefinitions, catalog: ServiceCatalog, target: Remot
 export const linksRecordId = (): number => bundledEnumValue('settings_record', 'SYS_ACTIONS_ID_LINKS')
 
 /** The frames of the links record: what makes every link of `targets`, run by the board at each boot, so it reaches them with no app. */
-export const linkFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, targets: readonly RemoteTarget[]): Uint8Array[] =>
+export const linkFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, targets: readonly LinkTarget[]): Uint8Array[] =>
   targets.flatMap((target) => linkCalls(defs, catalog, target)).map((call) => requestFrame(call.request))
 
-/** The one reference of the board behind the main one: which board it is, its hello says. */
+/** The one reference of a board behind the connected one: which board it is, its hello says. */
 export const REMOTE_BOARD: BleDeviceRef = { id: 'bridge', name: 'Remote board' }
 
-/** Offset applied to proxied remote watch IDs so they never collide with the main board's `sys_watch_client` slots (`1..SYS_WATCH_CLIENT_MAX`). */
+/**
+ * Offset applied to proxied remote watch IDs so they never collide with the connected board's `sys_watch_client` slots
+ * (`1..SYS_WATCH_CLIENT_MAX`).
+ */
 const PROXY_WATCH_ID_OFFSET = Math.max(64, bundledLimit('SYS_WATCH_CLIENT_MAX') + 1)
 const PROXY_WATCH_ID_SPAN = 255 - PROXY_WATCH_ID_OFFSET
 
@@ -134,33 +153,148 @@ const SERVICE_FRAME_HDR_SIZE = structSize('cmd_service_frame_hdr')
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
+const NOT_CONNECTED = 'The app is not connected to a board.'
+/** For the calls that take a link's parts off a board, each of which may be gone already. */
+const RELEASE = { side: 'write', timeoutMs: 1000 } as const
+
+/** The links the board of `link` makes to other boards (`links`: all of them), on the board and in its record. */
+export class BoardLinks {
+  private readonly services: Services
+  private readonly sessions: Sessions
+
+  constructor(
+    private readonly link: RunitLink,
+    private readonly links: () => readonly LinkTarget[],
+  ) {
+    this.services = new Services(link)
+    this.sessions = new Sessions(link, this.services)
+  }
+
+  /** Makes the link when the board has no session on its transport; one that is there is left as it is. */
+  async ensure(target: LinkTarget): Promise<void> {
+    if (!(await this.providers()).has(linkProvider(target))) await this.attach(target)
+  }
+
+  /** Makes the link anew and stores it in the board's record, so the board makes it at every boot. */
+  async attach(target: LinkTarget): Promise<void> {
+    if (this.link.state !== 'connected') throw new Error(NOT_CONNECTED)
+    await this.make(target)
+    await this.store([...this.others(target), target])
+  }
+
+  /** Takes the link's session and its transport off the board, and the link out of its record. */
+  async release(target: LinkTarget): Promise<void> {
+    await this.takeOff(linkProvider(target))
+    await this.store(this.others(target))
+  }
+
+  /**
+   * After a Write, which stored the record and left the links as they were: those the project no longer has are
+   * released, those that are missing or not as in `before` (the frames of the record before the Write) are made. The
+   * others are not touched: the Write may have come over one.
+   */
+  async settle(before: readonly Uint8Array[]): Promise<void> {
+    const wanted = this.links()
+    const there = await this.providers()
+    const provided = new Set(wanted.map(linkProvider))
+    for (const provider of [BRIDGE_BLE_PROVIDER, ...LINK_UARTS.map(bridgeUartProvider)]) {
+      if (there.has(provider) && !provided.has(provider)) await this.takeOff(provider)
+    }
+    const stored = new Set(before.map(String))
+    for (const target of wanted) {
+      const same = linkFrames(this.link.defs, this.link.catalog, [target]).every((frame) => stored.has(String(frame)))
+      if (!same || !there.has(linkProvider(target))) await this.make(target)
+    }
+  }
+
+  /** The providers the board has a session on. */
+  private async providers(): Promise<ReadonlySet<number>> {
+    if (this.link.state !== 'connected') throw new Error(NOT_CONNECTED)
+    return new Set((await this.sessions.peers({ timeoutMs: 1500 })).map((p) => p.provider))
+  }
+
+  /** The links but this one: a link is told by its transport, of which the board has one each. */
+  private others(target: LinkTarget): readonly LinkTarget[] {
+    return this.links().filter((l) => linkProvider(l) !== linkProvider(target))
+  }
+
+  private async make(target: LinkTarget): Promise<void> {
+    await this.takeOff(linkProvider(target))
+    for (const call of linkCalls(this.link.defs, this.link.catalog, target)) await this.services.send(call)
+  }
+
+  private async store(targets: readonly LinkTarget[]): Promise<void> {
+    const { link } = this
+    if (targets.length > 0) await storeRecord(link, link.catalog, linksRecordId(), linkFrames(link.defs, link.catalog, targets))
+    else await removeRecord(link, link.catalog, linksRecordId()).catch(() => undefined)
+  }
+
+  /** Takes the session on `provider` and its transport off the board; nothing when it has none. */
+  private async takeOff(provider: number): Promise<void> {
+    await this.services.call('SESSION', 'DETACH', { provider }, { ...RELEASE, label: 'link SESSION DETACH' }).catch(() => undefined)
+    if (provider === BRIDGE_BLE_PROVIDER) await this.removeCentral()
+    else await this.removeUart(provider - UART_PROVIDER_BASE)
+  }
+
+  private async removeCentral(): Promise<void> {
+    const remove = serviceCall(this.link.catalog, PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.remove, undefined, 'write', BRIDGE_BLE_PROVIDER)
+    await this.services.send(remove, { timeoutMs: RELEASE.timeoutMs, label: 'BLE central PROVIDER REMOVE' }).catch(() => undefined)
+  }
+
+  /** The link UART with device ID `id`, and with it its provider. */
+  private async removeUart(id: number): Promise<void> {
+    const { catalog } = this.link
+    const lifecycle = lifecycleOf(catalog)
+    const { value } = await this.services.device(catalog.allDevices!, lifecycle.id, 'LIST', undefined, { side: 'read', label: 'devices LIST (links)' })
+    const there = (value as readonly Record<string, unknown>[]).find((row) => Number(row.id) === id)
+    if (!there) return
+    if (Number(there.type_id) !== uartDeviceType(catalog).typeId) throw new Error(`Device ${id} is not a UART: a link to another board needs that ID.`)
+    await this.services.device(id, lifecycle.id, 'REMOVE', undefined, { side: 'write', label: 'link UART REMOVE' })
+  }
+}
+
 /**
- * Proxies a `RunitLink` session to the other board (wired over UART or wireless over BLE central) through the main board's
- * already-open session with it using `SESSION FORWARD` (and relayed `errors`/`events`/`watches`/`vm` streams). The boards'
- * session is never torn down when switching perspectives, so their programs keep calling each other's devices with no
+ * Proxies a `RunitLink` session to the board on the other end of a session of the connected board (`via`), whichever
+ * end made the link, with `SESSION FORWARD` and the relayed `errors`/`events`/`watches`/`vm` streams. The boards'
+ * session is never torn down when switching views, so their programs keep calling each other's devices with no
  * interruption.
  */
 export class ProxyPlatform implements BlePlatform {
   readonly available = true
   private readonly catalog: ServiceCatalog
-  private readonly services: Services
   private readonly sessions: Sessions
   private frames = 0
+  /** The open channel: the board it goes to, the opening of the boards' session it runs on, and its end. */
+  private channel: { readonly boardId: number; readonly openSeq: number; readonly end: (reason: string) => void } | undefined
 
   constructor(
-    private readonly main: RunitLink,
+    private readonly via: RunitLink,
     private readonly target: () => RemoteTarget,
-    /** Every link the main board keeps (its record holds them all), with or without this one. */
-    private readonly links: () => readonly RemoteTarget[],
+    /** The links the connected board makes; without them the link is only looked for. */
+    private readonly links?: BoardLinks,
   ) {
-    this.catalog = main.catalog
-    this.services = new Services(main)
-    this.sessions = new Sessions(main, this.services)
+    this.catalog = via.catalog
+    this.sessions = new Sessions(via)
   }
 
-  /** Provider id of the link's transport (`BRIDGE_BLE_PROVIDER`, or the bridge UART's of its controller). */
-  activeProvider(): number {
-    return linkProvider(this.target())
+  /**
+   * The connected board's session on this link among `peers`: on the link's transport, or with the board that made it.
+   */
+  sessionOf(peers: readonly SessionPeer[]): SessionPeer | undefined {
+    const target = this.target()
+    return target.kind === 'peer'
+      ? peers.find((p) => isBoardPeer(p, this.via.defs.src) && p.peerId === target.board)
+      : peers.find((p) => p.provider === linkProvider(target))
+  }
+
+  /**
+   * What PEERS says of the session now. The other board forgets what it kept for this app (its watches) when the
+   * session of the two ends, which the app's own link does not show: another opening closes the channel, and what opens
+   * it again adds them. So does another id of the board: requests go to it by its id.
+   */
+  seen(session: SessionPeer | undefined): void {
+    const { channel } = this
+    if (channel && (session?.openSeq !== channel.openSeq || session.peerId !== channel.boardId)) channel.end('The two boards started their session again.')
   }
 
   get heard(): number {
@@ -175,83 +309,32 @@ export class ProxyPlatform implements BlePlatform {
     return Promise.resolve([REMOTE_BOARD])
   }
 
-  /** Makes the link when the main board has no session on its transport; one that is there is left as it is. */
-  async ensureLink(): Promise<void> {
-    if (this.main.state !== 'connected') throw new Error('The main board is not connected.')
-    const provider = this.activeProvider()
-    const list = await this.sessions.peers({ timeoutMs: 1500 })
-    const existing = list.find((p) => p.provider === provider)
-    if (existing) return
-    await this.attachLink()
-  }
-
-  /** Makes the link anew and stores it in the main board's record, so that board makes it at every boot. */
-  async attachLink(): Promise<void> {
-    if (this.main.state !== 'connected') throw new Error('The main board is not connected.')
-    const t = this.target()
-    await this.releaseTransport(t)
-    for (const call of linkCalls(this.main.defs, this.catalog, t)) await this.services.send(call)
-    await storeRecord(this.main, this.catalog, linksRecordId(), linkFrames(this.main.defs, this.catalog, [...this.otherLinks(), t]))
-  }
-
-  /** The main board's links but this one: a link is told by its transport, of which the board has one each. */
-  private otherLinks(): readonly RemoteTarget[] {
-    return this.links().filter((l) => linkProvider(l) !== this.activeProvider())
-  }
-
-  private releaseTransport(t: RemoteTarget): Promise<void> {
-    return t.kind === 'ble' ? this.releaseBle() : this.releaseUart(t.wire)
-  }
-
-  private async releaseBle(): Promise<void> {
-    await this.services.call('SESSION', 'DETACH', { provider: BRIDGE_BLE_PROVIDER }, { side: 'write', timeoutMs: 1000, label: 'BLE link SESSION DETACH' }).catch(() => undefined)
-    const remove = serviceCall(this.catalog, PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.remove, undefined, 'write', BRIDGE_BLE_PROVIDER)
-    await this.services.send(remove, { timeoutMs: 1000, label: 'BLE central PROVIDER REMOVE' }).catch(() => undefined)
-  }
-
-  /** Takes the wire's session and UART off the main board (with the UART its provider); nothing when it has none. */
-  private async releaseUart(wire: BridgeWire): Promise<void> {
-    await this.services.call('SESSION', 'DETACH', { provider: bridgeUartProvider(wire.uart) }, { side: 'write', timeoutMs: 1000, label: 'bridge SESSION DETACH' }).catch(() => undefined)
-    const lifecycle = lifecycleOf(this.catalog)
-    const { value } = await this.services.device(this.catalog.allDevices!, lifecycle.id, 'LIST', undefined, { side: 'read', label: 'devices LIST (bridge)' })
-    const id = bridgeDevice(wire.uart)
-    const there = (value as readonly Record<string, unknown>[]).find((row) => Number(row.id) === id)
-    if (!there) return
-    if (Number(there.type_id) !== uartDeviceType(this.catalog).typeId) throw new Error(`The main board's device ${id} is not a UART: the bridge needs that ID.`)
-    await this.services.device(id, lifecycle.id, 'REMOVE', undefined, { side: 'write', label: 'bridge UART REMOVE' })
-  }
-
-  /** Takes the link's session and its transport off the main board, and the link out of its record. */
-  async release(): Promise<void> {
-    await this.releaseTransport(this.target())
-    const others = this.otherLinks()
-    if (others.length > 0) await storeRecord(this.main, this.catalog, linksRecordId(), linkFrames(this.main.defs, this.catalog, others))
-    else await removeRecord(this.main, this.catalog, linksRecordId()).catch(() => undefined)
-  }
-
   async open(_device: BleDeviceRef, spec: OpenSpec, handlers: OpenHandlers): Promise<BleChannel> {
     this.frames = 0
-    if (this.main.state !== 'connected') throw new Error('The main board is not connected.')
-    await this.ensureLink()
-
+    if (this.via.state !== 'connected') throw new Error(NOT_CONNECTED)
     const t = this.target()
-    const provider = this.activeProvider()
-    const defs = this.main.defs
+    if (t.kind !== 'peer') await this.links?.ensure(t)
+
+    const defs = this.via.defs
     /** The board on the link, once the two boards have each other's hello and it has an id to be called by. */
-    const boardOn = (peers: readonly SessionPeer[]) => peers.find((p) => p.provider === provider && isBoardPeer(p, defs.src) && p.peerId !== undefined)
+    const boardOn = (peers: readonly SessionPeer[]) => {
+      const session = this.sessionOf(peers)
+      return session && isBoardPeer(session, defs.src) && session.peerId !== undefined ? session : undefined
+    }
     let peer = boardOn(await this.sessions.peers({ timeoutMs: 1500 }))
-    const deadline = Date.now() + (t.kind === 'ble' ? 8000 : 6000)
-    while (!peer && Date.now() < deadline && this.main.state === 'connected') {
+    const deadline = Date.now() + (t.kind === 'uart' ? 6000 : 8000)
+    while (!peer && Date.now() < deadline && this.via.state === 'connected') {
       await sleep(250)
       peer = boardOn(await this.sessions.peers({ timeoutMs: 1500 }).catch(() => []))
     }
     if (!peer || peer.peerId === undefined) {
-      throw new Error(t.kind === 'ble' ? "No board answered on the main board's Bluetooth link." : "No board answered on the main board's UART link.")
+      throw new Error(t.kind === 'peer' ? 'The board has no session with the connected one.' : t.kind === 'ble' ? 'No board answered over Bluetooth.' : `No board answered on UART${t.wire.uart}.`)
     }
 
     const boardId = peer.peerId
     const buildId = peer.buildId
-    const bootId = ((this.main.session?.bootId ?? 1) ^ (boardId << 8) ^ (buildId & 0xff)) >>> 0 || 1 // 0 is a hello's "none"
+    const { openSeq } = peer
+    const bootId = ((this.via.session?.bootId ?? 1) ^ (boardId << 8) ^ (buildId & 0xff) ^ (openSeq << 16)) >>> 0 || 1 // 0 is a hello's "none"
     let clientId = defs.src.clientFirst
     let closed = false
 
@@ -261,16 +344,18 @@ export class ProxyPlatform implements BlePlatform {
       handlers.onFrame(spec.write, raw)
     }
 
-    const offStatus = this.main.onStatus((status) => {
-      if (status.state !== 'connected' && !closed) {
-        closed = true
-        cleanup()
-        handlers.onClosed('The main board disconnected.')
-      }
+    const end = (reason: string) => {
+      if (closed) return
+      closed = true
+      cleanup()
+      handlers.onClosed(reason)
+    }
+    const offStatus = this.via.onStatus((status) => {
+      if (status.state !== 'connected') end('The connected board went away.')
     })
 
-    // The streams of `boardId` that the main board passes on to this app; any other board's are its own link's.
-    const offStream = this.main.onStream((sf) => {
+    // The streams of `boardId` that the connected board passes on to this app; any other board's are its own link's.
+    const offStream = this.via.onStream((sf) => {
       if (closed || sf.src !== boardId) return
       if (sf.name === 'watches' && sf.data.length >= WATCH_HDR_SIZE) {
         const rawId = sf.data[WATCH_ID_OFF]!
@@ -289,9 +374,12 @@ export class ProxyPlatform implements BlePlatform {
       }
     })
 
+    const channel = { boardId, openSeq, end }
+    this.channel = channel
     const cleanup = () => {
       offStatus()
       offStream()
+      if (this.channel === channel) this.channel = undefined
     }
 
     const shiftWatchId = (id: number): number => ((id - 1) % PROXY_WATCH_ID_SPAN) + 1 + PROXY_WATCH_ID_OFFSET
@@ -322,7 +410,7 @@ export class ProxyPlatform implements BlePlatform {
       }
       const forward = serviceCall(this.catalog, SESSION_COMMANDS.service, SESSION_COMMANDS.forward, { [SESSION_COMMANDS.boardId]: boardId, [SESSION_COMMANDS.request]: inner }, 'write')
       try {
-        const answer = await this.main.request(forward.request, { timeoutMs: 4500, label: `${forward.label} (${boardId})` })
+        const answer = await this.via.request(forward.request, { timeoutMs: 4500, label: `${forward.label} (${boardId})` })
         deliverSession(encodeFrame(defs, { kind: defs.kind.answer, src: boardId, key, seq }, answer))
       } catch (err) {
         if (err instanceof CommandError && err.raw) {

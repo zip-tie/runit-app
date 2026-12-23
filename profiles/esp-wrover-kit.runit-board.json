@@ -1,5 +1,5 @@
 {
-  "format": "runit-project",
+  "format": "runit-board",
   "name": "ESP-WROVER-KIT v4.1",
   "program": {
     "variables": [],

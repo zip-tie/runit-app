@@ -98,7 +98,10 @@ export const settingSections = (catalog: ServiceCatalog, problems: string[] = []
     return [{ service, title: service.label.replace(/\s*\([^)]*\)\s*$/, ''), groups, tables, ...(record ? { record } : {}) }]
   })
 
-/** What gives the power manager's settings: whether the project runs it (`ProjectFile.powerManager`), whether the board has a USB-PD sink. */
+/**
+ * What gives the power manager's settings: whether the project runs it (`BoardPart.powerManager`), whether the board
+ * has a USB-PD sink.
+ */
 export interface BoardPowerSettings {
   readonly manager: boolean
   readonly usbPd: boolean

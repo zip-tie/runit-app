@@ -29,7 +29,7 @@ export const SESSION_COMMANDS = {
   /** `[board_id][request]`: an inner request to the board of an open session, its raw answer back. */
   forward: 'FORWARD',
   request: 'request',
-  row: { provider: 'provider', open: 'open', peerId: 'peer_id', safety: 'safety', buildId: 'build_id', deadmanMs: 'deadman_ms', modules: 'modules' },
+  row: { provider: 'provider', open: 'open', peerId: 'peer_id', safety: 'safety', buildId: 'build_id', deadmanMs: 'deadman_ms', openSeq: 'open_seq', modules: 'modules' },
 } as const
 
 /** One session of the board as PEERS tells it. */
@@ -46,6 +46,11 @@ export interface SessionPeer {
   readonly buildId: number
   /** The board ends the session after this much silence from the peer; 0: never. */
   readonly deadmanMs: number
+  /**
+   * The number of its opening, counted over all sessions of the board: another one is a new session. 0 while it is not
+   * open.
+   */
+  readonly openSeq: number
   /** The modules a client has on it, as ATTACH listed them. A board has its own ones on every session, whatever is listed. */
   readonly modules: readonly number[]
 }
@@ -68,6 +73,7 @@ export const readPeers = (call: ServiceCall, data: Uint8Array, none = 0): Sessio
       safety: r[row.safety] === true,
       buildId: Number(r[row.buildId]),
       deadmanMs: Number(r[row.deadmanMs]),
+      openSeq: Number(r[row.openSeq]),
       modules: [...(r[row.modules] as Uint8Array)].filter((m) => m !== 0),
     }
   })

@@ -1,24 +1,39 @@
 import { checkVariables, flattenVariables } from '@engine'
 import type { PowerReading } from '../power/powerDisplay'
 import type { Project } from '@engine'
-import type { BleBoardLink, BridgeWire, FieldValues, RemoteTarget } from '@backend'
+import { bundledEnumValue } from '@backend'
+import type { BleBoardLink, BridgeWire, FieldValues, LinkTarget } from '@backend'
 import { EMPTY_LAYOUT, readLayout } from '../code/canvas/layout'
 import type { CanvasLayout } from '../code/canvas/layout'
 import type { BoardPower } from '../devices/boardDescriptor'
+import { renumberSources } from '../screens/screenBindings'
 import { readScreens } from '../screens/screens'
 import type { ProjectScreens } from '../screens/screens'
 
 /*
- * The project as the user keeps it: a name, the program (the engine's variables and blocks), the devices the project makes
- * on the board with the commands each gets at start, the start commands of the board's own devices, the user's actions, the
- * user's names of pins, the board's settings the project keeps (settings/settings.ts) and where the blocks sit on the canvas (the
- * app's own: the board never gets it, code/canvas/layout.ts). Plain data, saved as one JSON file. Reading a file never throws: a file that is not a project is an error
- * message, a project with mistakes in it opens and lists them (a mistake in a project is a diagnostic, AGENTS.md).
+ * The project as the user keeps it: a name, the boards, the links between them and the MQTT broker they meet on. Every
+ * board is the same thing (`ProjectBoard`): its id, its name and its part (`BoardPart`): the program (the engine's
+ * variables and blocks), the devices the project makes on it with the commands each gets at start, the start commands
+ * of the board's own devices, the user's actions, the names of pins, the settings the project keeps
+ * (settings/settings.ts) and where the blocks sit on the canvas (the app's own: the board never gets it,
+ * code/canvas/layout.ts). Which of them the app is connected to is no part of the project.
+ *
+ *   boardView      the project as one board sees it: its part, the other boards, the links
+ *   renumberBoard  a board takes another id: every mention of it follows
+ *
+ * A board profile (`BoardProfile`) has a part's shape and a name of its own; it is a file too. Plain data, saved as one
+ * JSON file. Reading a file never throws: a file that is not a project is an error message, a project with mistakes in
+ * it opens and lists them (a mistake in a project is a diagnostic, AGENTS.md).
  */
 
 const PROJECT_FORMAT = 'runit-project'
+const PROFILE_FORMAT = 'runit-board'
 /** The extension a saved project gets. */
 export const PROJECT_EXTENSION = '.runit.json'
+
+/** The ids a board can have: 1 to this one (`CMD_SRC_BOARD_LAST`; 0 is a board that was given none). */
+export const BOARD_ID_LAST = bundledEnumValue('cmd_src', 'CMD_SRC_BOARD_LAST')
+export const isBoardId = (id: unknown): id is number => Number.isInteger(id) && (id as number) >= 1 && (id as number) <= BOARD_ID_LAST
 
 /**
  * One command of a record: a device command as the catalog names it (a contract's or the device type's own, with its
@@ -47,12 +62,11 @@ export interface ProjectDevice {
   readonly config?: FieldValues
   readonly defaults?: readonly Step[]
   /**
-   * The board it is on, when not the one the app is connected to: a board of `ProjectFile.boards` (its id). It is created there
-   * with its config and start commands, and on this board `id` is its alias (DEVICE CREATE_REMOTE, sys_device_remote.md), which the
-   * program uses like any device. Absent: this board.
+   * The board it is on, when not the one whose part this is: its id. It is made there, and on this board `id` is its
+   * alias (DEVICE CREATE_REMOTE, sys_device_remote.md), which the program uses like any device. Absent: this board.
    */
   readonly board?: number
-  /** Its id on `board` (absent: `id`); a device of that board's own (its GPIO, 0) is not created there, only set up. */
+  /** Its id on `board` (absent: `id`). */
   readonly remoteId?: number
 }
 
@@ -69,35 +83,15 @@ export interface PinAlias {
   readonly name: string
 }
 
-/** A device discovered on another board's profile when last detected (remembered so its alias can be added offline too). */
+/**
+ * A device of a board as last read from it (its profile's and those it made since), so its alias can be added with it
+ * away too.
+ */
 export interface KnownBoardDevice {
   readonly id: number
   readonly type: string
   readonly name: string
 }
-
-/**
- * Another board of the project, linked to this board (`ProjectFile.links`) and remembered once detected. On this board its
- * devices are aliases (DEVICE CREATE_REMOTE); what the project does on that board itself is its own `project`, kept here with
- * this board's: its program, devices, settings and the board profile it runs (`ProjectFile.profile`).
- */
-export interface ProjectBoard {
-  /** Its board id (`SYS_SESSION_ID`), as the board says it: other than this board's. */
-  readonly id: number
-  readonly name: string
-  /** Remembered BLE link identity (MAC address, address type, advertising name) so the project can reconnect without rescanning. */
-  readonly ble?: BleBoardLink
-  /** Devices of the board when last detected (its profile's and those it made since), so they can be added on this board. */
-  readonly knownDevices?: readonly KnownBoardDevice[]
-  /** The project on that board (its view in the app): its program, devices and settings. Absent: an empty one. */
-  readonly project?: ProjectFile
-}
-
-/**
- * How this board reaches another (their session, sys_session.md): a UART of its own (one link per controller) or its BLE
- * central (one, the firmware's), and the board on the other end once detected (`board`, its id in `ProjectFile.boards`).
- */
-export type BoardLink = RemoteTarget & { readonly board?: number }
 
 /** A user action: a list of commands stored as a record of the user class, run by an app, the VM or an error policy. */
 export interface ProjectAction {
@@ -158,7 +152,7 @@ export interface ProjectSettings {
 
 export const emptySettings = (): ProjectSettings => ({ values: {}, tables: {} })
 
-/** The Wi-Fi network a board joins, as its project keeps it (each board has its own, so it sits in the board's project). */
+/** The Wi-Fi network a board joins, as the project keeps it (each board has its own). */
 export interface ProjectWifi {
   readonly ssid: string
   /** Kept as written in the project file: empty for an open network. */
@@ -180,8 +174,8 @@ export interface ProjectMqtt {
 
 export const DEFAULT_PROJECT_MQTT: ProjectMqtt = { host: '127.0.0.1', port: 1883, wsUrl: 'ws://localhost:9001', username: '', password: '' }
 
-export interface ProjectFile {
-  readonly name: string
+/** What the project puts on one board, and what the app keeps of it (the canvas, the Live power display). */
+export interface BoardPart {
   readonly program: Project
   readonly devices: readonly ProjectDevice[]
   readonly boardDefaults: readonly BoardDefaults[]
@@ -210,66 +204,179 @@ export interface ProjectFile {
   readonly autorun?: boolean
   /** The Wi-Fi this board joins (Project: Wi-Fi / MQTT). Absent: none set. */
   readonly wifi?: ProjectWifi
-  /** The MQTT broker the project uses (the main board's project holds it for all). Absent: the defaults (`DEFAULT_PROJECT_MQTT`). */
-  readonly mqtt?: ProjectMqtt
-  /** This board's id (`SYS_SESSION_ID`): read from the board when it connects, written to it when the user gives another. */
-  readonly boardId?: number
-  /** This board's BLE MAC address (`AA:BB:CC:DD:EE:FF`), remembered when connected. */
-  readonly bleAddress?: string
-  /** This board's name: the board keeps it with its id (`SYS_SESSION_ID`) and gives it to Bluetooth and MQTT; unique in the project. */
-  readonly boardName?: string
-  /**
-   * This board's links to the other boards: each kept up whenever this board is connected, and stored on the board
-   * (`SYS_ACTIONS_ID_LINKS`), which makes them itself after a reset. Absent: none.
-   */
-  readonly links?: readonly BoardLink[]
-  /** The other boards of the project (linked to this one). Absent: none. */
-  readonly boards?: readonly ProjectBoard[]
   /** The board's profile only: the pins nothing may take (strapping pins, USB), with why. A bus's or a port's pins are its device's. */
   readonly reservedPins?: readonly ProfileReservedPin[]
   /** The board's profile only: its power (limits, the input's and the rails' monitors, the USB-PD sink, the source pins). */
   readonly power?: BoardPower
   /**
-   * The board's profile this project runs on its board: the id of an entry of the app's profile library (profileLibrary.ts).
-   * Absent: the bundled board's the view starts on (the runIT PCB's on the main board, the devkit's on another).
+   * The profile the board runs: the id of an entry of the app's profile library (profileLibrary.ts). Absent: the
+   * bundled one a board starts on (`defaultBoardKind`, boardDescriptor.ts).
    */
   readonly profile?: string
   /** The board's profile only: MCU platform id (`esp32s3`, ...); selects matching SoC devices and controllers. */
   readonly platform?: string
 }
 
-export const emptyProject = (name = 'Untitled'): ProjectFile => ({ name, program: { variables: [], blocks: [] }, devices: [], boardDefaults: [], actions: [], pinAliases: [], settings: emptySettings(), canvas: EMPTY_LAYOUT })
+/** A board's profile: what the board is, under a name of its own (`PROFILE_PARTS`). */
+export type BoardProfile = BoardPart & { readonly name: string }
 
 /**
- * Every part of a project file, and whether a profile keeps it. A profile is static configuration: what the board is (its devices and
- * their pins, the pins' names, the reserved pins, its power hardware, its chip) and how each chip of it starts (a device's `defaults`).
- * What runs is the project's: its settings (the power manager's, USB-PD among them), the power manager itself, the program, the
- * actions, the providers' names, the links and the other boards. The type takes no project file part without its answer here.
+ * One board of the project. No board is special: which one the app is connected to is told by the board, not kept here.
  */
-const PROFILE_PARTS: Readonly<Record<keyof ProjectFile, boolean>> = {
-  name: true, devices: true, pinAliases: true, reservedPins: true, power: true, platform: true,
-  program: false, boardDefaults: false, actions: false, providerNames: false, settings: false, canvas: false, powerDisplay: false,
-  powerManager: false, screens: false, autorun: false, wifi: false, mqtt: false, boardId: false, bleAddress: false, boardName: false, links: false, boards: false, profile: false,
+export interface ProjectBoard {
+  /** Its id (`SYS_SESSION_ID`), 1 to `BOARD_ID_LAST`, one per board of the project. */
+  readonly id: number
+  /**
+   * Its name: the board keeps it with its id and gives it to Bluetooth and MQTT; no two boards of the project share
+   * one.
+   */
+  readonly name: string
+  /** Its BLE address once it was seen: it is told by it, and reconnected without a scan. */
+  readonly ble?: BleBoardLink
+  /** Its devices when last read. */
+  readonly knownDevices?: readonly KnownBoardDevice[]
+  readonly part: BoardPart
 }
 
 /**
- * The board profile of `project`: the parts a profile keeps (`PROFILE_PARTS`), the others empty. Every profile the app keeps
+ * A link between two boards (one session, the same for both, sys_session.md). `from` makes it, over a UART of its own
+ * (one link per controller) or its BLE central (it has one), and keeps it in its record; `to` is the board on the other
+ * end once it was seen.
+ */
+export type BoardLink = LinkTarget & { readonly from: number; readonly to?: number }
+
+export interface ProjectFile {
+  readonly name: string
+  /** The MQTT broker the boards and the app meet on. Absent: the defaults (`DEFAULT_PROJECT_MQTT`). */
+  readonly mqtt?: ProjectMqtt
+  /** The boards, at least one. */
+  readonly boards: readonly ProjectBoard[]
+  readonly links: readonly BoardLink[]
+}
+
+export const emptyPart = (): BoardPart => ({ program: { variables: [], blocks: [] }, devices: [], boardDefaults: [], actions: [], pinAliases: [], settings: emptySettings(), canvas: EMPTY_LAYOUT })
+export const emptyProfile = (name: string): BoardProfile => ({ name, ...emptyPart() })
+export const emptyProject = (name = 'Untitled'): ProjectFile => ({ name, boards: [{ id: 1, name: 'Board 1', part: emptyPart() }], links: [] })
+
+/* ---- one board's view ---- */
+
+/** The project as one board sees it: its part, which board it is, the others, and every link of the project. */
+export type BoardView = BoardPart & Omit<ProjectBoard, 'part' | 'knownDevices'> & {
+  readonly boards: readonly ProjectBoard[]
+  readonly links: readonly BoardLink[]
+}
+
+/** The view of board `id`; the first board's when the project has none of that id. */
+export const boardView = (project: ProjectFile, id: number): BoardView => {
+  const own = project.boards.find((b) => b.id === id) ?? project.boards[0]!
+  return { ...own.part, id: own.id, name: own.name, ...(own.ble ? { ble: own.ble } : {}), boards: project.boards.filter((b) => b !== own), links: project.links }
+}
+
+/**
+ * `next` when something in it is not as in `last`; `last`, or its list of the other boards, stays while nothing in it
+ * changed.
+ */
+export const keepView = (last: BoardView, next: BoardView): BoardView => {
+  const boards = next.boards.length === last.boards.length && next.boards.every((b, i) => b === last.boards[i]) ? last.boards : next.boards
+  const kept: BoardView = { ...next, boards }
+  const keys = new Set([...Object.keys(last), ...Object.keys(kept)]) as Set<keyof BoardView>
+  return [...keys].every((key) => last[key] === kept[key]) ? last : kept
+}
+
+/** The links board `id` is on, whichever end makes them. */
+export const linksOf = (links: readonly BoardLink[], id: number): BoardLink[] => links.filter((l) => l.from === id || l.to === id)
+
+/** The link between boards `a` and `b`. */
+export const linkBetween = (links: readonly BoardLink[], a: number, b: number): BoardLink | undefined =>
+  links.find((l) => (l.from === a && l.to === b) || (l.from === b && l.to === a))
+
+/** The project with `change` made in the entry of board `id`; the same object when it changes nothing. */
+export const withBoardEntry = (project: ProjectFile, id: number, change: (board: ProjectBoard) => ProjectBoard): ProjectFile => {
+  const boards = project.boards.map((b) => (b.id === id ? change(b) : b))
+  return boards.every((b, i) => b === project.boards[i]) ? project : { ...project, boards }
+}
+
+/** The project with `change` made in the part of board `id`; the same object when it changes nothing. */
+export const withPart = (project: ProjectFile, id: number, change: (part: BoardPart) => BoardPart): ProjectFile =>
+  withBoardEntry(project, id, (b) => {
+    const part = change(b.part)
+    return part === b.part ? b : { ...b, part }
+  })
+
+/**
+ * A part that names board `from` by the id `to`: its aliases of that board's devices, its widgets that board's program
+ * sets.
+ */
+export const renumberInPart = (part: BoardPart, from: number, to: number): BoardPart => {
+  const devices = part.devices.some((d) => d.board === from) ? part.devices.map((d) => (d.board === from ? { ...d, board: to } : d)) : part.devices
+  const screens = part.screens && renumberSources(part.screens, from, to)
+  return devices === part.devices && screens === part.screens ? part : { ...part, devices, ...(screens ? { screens } : {}) }
+}
+
+/** Board `from` has the id `to` (one no board has): its entry, both ends of the links, and every part that names it. */
+export const renumberBoard = (project: ProjectFile, from: number, to: number): ProjectFile => {
+  if (from === to || !project.boards.some((b) => b.id === from) || project.boards.some((b) => b.id === to)) return project
+  const end = (id: number) => (id === from ? to : id)
+  return {
+    ...project,
+    boards: project.boards.map((b) => ({ ...b, id: end(b.id), part: renumberInPart(b.part, from, to) })),
+    links: project.links.map((l) => ({ ...l, from: end(l.from), ...(l.to !== undefined ? { to: end(l.to) } : {}) })),
+  }
+}
+
+/* ---- profiles ---- */
+
+/**
+ * Every part of a board, and whether a profile keeps it. A profile is static configuration: what the board is (its
+ * devices and their pins, the pins' names, the reserved pins, its power hardware, its chip) and how each chip of it
+ * starts (a device's `defaults`). What runs is the project's: its settings (the power manager's, USB-PD among them),
+ * the power manager itself, the program, the actions and the providers' names. The type takes no part without its
+ * answer here.
+ */
+const PROFILE_PARTS: Readonly<Record<keyof BoardProfile, boolean>> = {
+  name: true, devices: true, pinAliases: true, reservedPins: true, power: true, platform: true,
+  program: false, boardDefaults: false, actions: false, providerNames: false, settings: false, canvas: false, powerDisplay: false,
+  powerManager: false, screens: false, autorun: false, wifi: false, profile: false,
+}
+
+/**
+ * The profile in `profile`: the parts a profile keeps (`PROFILE_PARTS`), the others empty. Every profile the app keeps
  * (devices/profileLibrary.ts), writes to a board or reads from one (devices/boardProfile.ts) passes here. One that holds nothing
  * else is returned as it is (the profile's undo history knows its states by identity).
  */
-export const asProfile = (project: ProjectFile): ProjectFile => {
-  const empty = emptyProject(project.name) as unknown as Readonly<Record<string, unknown>>
-  const kept = (part: string) => PROFILE_PARTS[part as keyof ProjectFile] === true
-  const entries = Object.entries(project).filter(([, value]) => value !== undefined)
-  if (entries.every(([part, value]) => kept(part) || JSON.stringify(value) === JSON.stringify(empty[part]))) return project
-  return { ...emptyProject(project.name), ...Object.fromEntries(entries.filter(([part]) => kept(part))) }
+export const asProfile = (profile: BoardProfile): BoardProfile => {
+  const empty = emptyProfile(profile.name) as unknown as Readonly<Record<string, unknown>>
+  const kept = (part: string) => PROFILE_PARTS[part as keyof BoardProfile] === true
+  const entries = Object.entries(profile).filter(([, value]) => value !== undefined)
+  if (entries.every(([part, value]) => kept(part) || JSON.stringify(value) === JSON.stringify(empty[part]))) return profile
+  return { ...emptyProfile(profile.name), ...Object.fromEntries(entries.filter(([part]) => kept(part))) }
+}
+
+/** A board profile as a file, as the library stores it and as a board keeps it. */
+export const serializeProfile = (profile: BoardProfile): string => JSON.stringify({ format: PROFILE_FORMAT, ...profile }, null, 2)
+
+export type ParsedProfile =
+  | { readonly ok: true; readonly profile: BoardProfile; readonly problems: readonly string[] }
+  | { readonly ok: false; readonly error: string }
+
+export const parseProfile = (text: string): ParsedProfile => {
+  const data = readJson(text)
+  if (!isObject(data) || data.format !== PROFILE_FORMAT) return { ok: false, error: 'The file is not a runIT board profile.' }
+  return readProfile(data)
+}
+
+const readProfile = (data: Record<string, unknown>): ParsedProfile => {
+  const read = readPart(data)
+  return read.ok ? { ok: true, profile: { name: readName(data.name) ?? 'Untitled', ...read.part }, problems: read.problems } : read
 }
 
 /** A board profile a project file brings with it (Export): the library entry's id the project names and the profile. */
 export interface EmbeddedProfile {
   readonly id: string
-  readonly project: ProjectFile
+  readonly project: BoardProfile
 }
+
+/* ---- the project's file ---- */
 
 /** The project as a file; `profiles`: the board profiles it names that another app's library may not have (Export). */
 export const serializeProject = (project: ProjectFile, profiles?: readonly EmbeddedProfile[]): string =>
@@ -281,13 +388,19 @@ export type ParseResult =
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-export const parseProject = (text: string): ParseResult => {
-  let data: unknown
+const readName = (raw: unknown): string | undefined => (typeof raw === 'string' && raw.trim() ? raw.trim() : undefined)
+
+const readJson = (text: string): unknown => {
   try {
-    data = JSON.parse(text)
+    return JSON.parse(text)
   } catch {
-    return { ok: false, error: 'The file is not a project: it is not JSON.' }
+    return undefined
   }
+}
+
+export const parseProject = (text: string): ParseResult => {
+  const data = readJson(text)
+  if (data === undefined) return { ok: false, error: 'The file is not a project: it is not JSON.' }
   if (!isObject(data) || data.format !== PROJECT_FORMAT) return { ok: false, error: 'The file is not a runIT project.' }
   const read = readProject(data)
   if (!read.ok || !Array.isArray(data.profiles)) return read
@@ -295,8 +408,8 @@ export const parseProject = (text: string): ParseResult => {
   const profiles: EmbeddedProfile[] = []
   const problems = [...read.problems]
   for (const raw of data.profiles as unknown[]) {
-    const profile = isObject(raw) && typeof raw.id === 'string' && isObject(raw.project) ? readProject(raw.project) : undefined
-    if (profile?.ok) profiles.push({ id: (raw as { id: string }).id, project: profile.project })
+    const profile = isObject(raw) && typeof raw.id === 'string' && isObject(raw.project) ? readProfile(raw.project) : undefined
+    if (profile?.ok) profiles.push({ id: (raw as { id: string }).id, project: profile.profile })
     else problems.push(`A board profile the file brings is not readable${profile && !profile.ok ? `: ${profile.error}` : ''}.`)
   }
   return { ...read, problems, profiles }
@@ -312,8 +425,15 @@ const isBleLink = (l: unknown): l is BleBoardLink => isObject(l)
   && Number.isInteger(l.addrType) && (l.name === undefined || typeof l.name === 'string')
   && (l.deadmanMs === undefined || Number.isInteger(l.deadmanMs)) && (l.safety === undefined || typeof l.safety === 'boolean')
 
-const isLink = (l: unknown): l is BoardLink => isObject(l) && (l.board === undefined || Number.isInteger(l.board))
-  && ((l.kind === 'uart' && isWire(l.wire)) || (l.kind === 'ble' && isBleLink(l.link)))
+const upperAddress = (link: BleBoardLink): BleBoardLink => ({ ...link, addr: link.addr.trim().toUpperCase().replace(/-/g, ':') })
+
+/** A link's transport and ends as the file has them; undefined when it is not a link. */
+const readLink = (l: unknown): BoardLink | undefined => {
+  if (!isObject(l) || !isBoardId(l.from) || (l.to !== undefined && !isBoardId(l.to))) return undefined
+  const ends = { from: l.from, ...(l.to !== undefined ? { to: l.to } : {}) }
+  if (l.kind === 'uart' && isWire(l.wire)) return { kind: 'uart', wire: l.wire, ...ends }
+  return l.kind === 'ble' && isBleLink(l.link) ? { kind: 'ble', link: upperAddress(l.link), ...ends } : undefined
+}
 
 const isMqttChannel = (c: unknown): c is MqttChannel => isObject(c)
   && Number.isInteger(c.provider) && typeof c.pubTopic === 'string' && typeof c.subTopic === 'string' && typeof c.framed === 'boolean'
@@ -334,15 +454,19 @@ const readMqtt = (raw: unknown): ProjectMqtt | 'bad' | undefined => {
   return { host, port, wsUrl, username, password }
 }
 
-/** A project's contents (the file's, or a board's `project` inside it). */
-const readProject = (data: Record<string, unknown>): ParseResult => {
+type ReadPart =
+  | { readonly ok: true; readonly part: BoardPart; readonly problems: readonly string[] }
+  | { readonly ok: false; readonly error: string }
+
+/** What a board runs: a board's `part` in the project's file, or a profile. */
+const readPart = (data: Record<string, unknown>): ReadPart => {
   const program = data.program
   if (!isObject(program) || !Array.isArray(program.variables) || !Array.isArray(program.blocks)) {
-    return { ok: false, error: 'The project has no program (variables and blocks).' }
+    return { ok: false, error: 'There is no program (variables and blocks).' }
   }
   const devices = data.devices ?? []
   if (!Array.isArray(devices) || !devices.every((d) => isObject(d) && Number.isInteger(d.id) && typeof d.type === 'string' && typeof d.name === 'string')) {
-    return { ok: false, error: 'The devices of the project are not readable (each needs an id, a type and a name).' }
+    return { ok: false, error: 'The devices are not readable (each needs an id, a type and a name).' }
   }
   const boardDefaults = data.boardDefaults ?? []
   if (!Array.isArray(boardDefaults) || !boardDefaults.every((d) => isObject(d) && Number.isInteger(d.device) && Array.isArray(d.steps))) {
@@ -350,56 +474,23 @@ const readProject = (data: Record<string, unknown>): ParseResult => {
   }
   const actions = data.actions ?? []
   if (!Array.isArray(actions) || !actions.every((a) => isObject(a) && Number.isInteger(a.id) && typeof a.name === 'string' && Array.isArray(a.steps))) {
-    return { ok: false, error: 'The actions of the project are not readable (each needs an id, a name and its steps).' }
+    return { ok: false, error: 'The actions are not readable (each needs an id, a name and its steps).' }
   }
   const pinAliases = data.pinAliases ?? []
   if (!Array.isArray(pinAliases) || !pinAliases.every((a) => isObject(a) && Number.isInteger(a.device) && Number.isInteger(a.pin) && typeof a.name === 'string')) {
-    return { ok: false, error: 'The pin names of the project are not readable (each needs a device, a pin and a name).' }
+    return { ok: false, error: 'The pin names are not readable (each needs a device, a pin and a name).' }
   }
   const settings = data.settings ?? emptySettings()
   if (!isObject(settings) || !isObject(settings.values ?? {}) || !isObject(settings.tables ?? {})
     || (settings.gatt !== undefined && !Array.isArray(settings.gatt))
     || (settings.mqttChannels !== undefined && (!Array.isArray(settings.mqttChannels) || !settings.mqttChannels.every(isMqttChannel)))) {
-    return { ok: false, error: "The board settings of the project are not readable." }
+    return { ok: false, error: 'The board settings are not readable.' }
   }
-  const rawBoards = data.boards ?? []
-  if (!Array.isArray(rawBoards) || !rawBoards.every((b) => isObject(b) && Number.isInteger(b.id) && typeof b.name === 'string')) {
-    return { ok: false, error: 'The other boards of the project are not readable (each needs an id and a name).' }
-  }
-  if (data.autorun !== undefined && typeof data.autorun !== 'boolean') return { ok: false, error: 'The autorun setting in the project is not a boolean.' }
-  if (data.powerManager !== undefined && typeof data.powerManager !== 'boolean') return { ok: false, error: 'The power manager setting in the project is not a boolean.' }
-  if (data.boardId !== undefined && !Number.isInteger(data.boardId)) return { ok: false, error: "This board's id in the project is not a number." }
-  if (data.bleAddress !== undefined && (typeof data.bleAddress !== 'string' || !BLE_MAC_RE.test(data.bleAddress.trim()))) {
-    return { ok: false, error: "This board's BLE address in the project is not a valid MAC address." }
-  }
-  if (data.boardName !== undefined && typeof data.boardName !== 'string') {
-    return { ok: false, error: "This board's BLE name in the project is not text." }
-  }
+  if (data.autorun !== undefined && typeof data.autorun !== 'boolean') return { ok: false, error: 'The autorun setting is not a boolean.' }
+  if (data.powerManager !== undefined && typeof data.powerManager !== 'boolean') return { ok: false, error: 'The power manager setting is not a boolean.' }
   const wifi = readWifi(data.wifi)
-  if (wifi === 'bad') return { ok: false, error: "This board's Wi-Fi in the project is not readable (an SSID and a password, both text)." }
-  const mqtt = readMqtt(data.mqtt)
-  if (mqtt === 'bad') return { ok: false, error: "The MQTT broker in the project is not readable (a host, a port from 1 to 65535, a WebSocket URL, a user and a password)." }
-  const links = data.links ?? []
-  if (!Array.isArray(links) || !links.every(isLink)) return { ok: false, error: 'The links to the other boards are not readable (each a UART with its pins and rate, or a BLE address).' }
-  // A board's own project is read like the file's: its mistakes are the project's, named after the board.
-  const nested: string[] = []
-  const boards: ProjectBoard[] = []
-  for (const b of rawBoards as Record<string, unknown>[]) {
-    if (b.ble !== undefined && !isBleLink(b.ble)) return { ok: false, error: `${String(b.name)}: BLE link address is not readable.` }
-    const board: ProjectBoard = {
-      id: b.id as number,
-      name: b.name as string,
-      ...(b.ble !== undefined ? { ble: b.ble as BleBoardLink } : {}),
-      ...(Array.isArray(b.knownDevices) ? { knownDevices: b.knownDevices as KnownBoardDevice[] } : {}),
-    }
-    if (!isObject(b.project)) { boards.push(board); continue }
-    const read = readProject(b.project)
-    if (!read.ok) return { ok: false, error: `${String(b.name)}: ${read.error}` }
-    nested.push(...read.problems.map((p) => `${String(b.name)}: ${p}`))
-    boards.push({ ...board, project: read.project })
-  }
-  const project: ProjectFile = {
-    name: typeof data.name === 'string' && data.name.trim() ? data.name : 'Untitled',
+  if (wifi === 'bad') return { ok: false, error: 'The Wi-Fi is not readable (an SSID and a password, both text).' }
+  const part: BoardPart = {
     program: program as unknown as Project,
     devices: devices as unknown as ProjectDevice[],
     boardDefaults: boardDefaults as unknown as BoardDefaults[],
@@ -414,40 +505,55 @@ const readProject = (data: Record<string, unknown>): ParseResult => {
     ...(typeof data.autorun === 'boolean' ? { autorun: data.autorun } : {}),
     ...(data.powerManager === true ? { powerManager: true } : {}),
     ...(wifi ? { wifi } : {}),
-    ...(mqtt ? { mqtt } : {}),
-    ...(data.boardId !== undefined ? { boardId: data.boardId as number } : {}),
-    ...(typeof data.bleAddress === 'string' ? { bleAddress: data.bleAddress.trim().toUpperCase().replace(/-/g, ':') } : {}),
-    ...(typeof data.boardName === 'string' && data.boardName.trim() ? { boardName: data.boardName.trim() } : {}),
-    ...(links.length > 0 ? { links: links as BoardLink[] } : {}),
-    ...(boards.length > 0 ? { boards } : {}),
     ...(Array.isArray(data.reservedPins) && data.reservedPins.every((r) => isObject(r) && Number.isInteger(r.device) && Number.isInteger(r.pin) && typeof r.label === 'string') ? { reservedPins: data.reservedPins as unknown as ProfileReservedPin[] } : {}),
     ...(isObject(data.power) && isObject(data.power.limits) && Array.isArray(data.power.rails) ? { power: data.power as unknown as BoardPower } : {}),
     ...(typeof data.platform === 'string' && data.platform.trim() ? { platform: data.platform.trim() } : {}),
     ...(typeof data.profile === 'string' && data.profile ? { profile: data.profile } : {}),
   }
-  return { ok: true, project, problems: [...checkVariables(project.program.variables).map((problem) => problem.message), ...nested] }
+  return { ok: true, part, problems: checkVariables(part.program.variables).map((problem) => problem.message) }
 }
 
-/** The project on board `id` of the project (empty when it has none yet). */
-export const boardProject = (project: ProjectFile, id: number): ProjectFile => {
-  const board = project.boards?.find((b) => b.id === id)
-  if (!board?.project) return emptyProject(board?.name)
-  // The part is the board's: it goes by the board's name.
-  return board.project.name === board.name ? board.project : { ...board.project, name: board.name }
+const readProject = (data: Record<string, unknown>): ParseResult => {
+  const mqtt = readMqtt(data.mqtt)
+  if (mqtt === 'bad') return { ok: false, error: 'The MQTT broker in the project is not readable (a host, a port from 1 to 65535, a WebSocket URL, a user and a password).' }
+  if (!Array.isArray(data.boards) || data.boards.length === 0) return { ok: false, error: 'The project has no boards.' }
+  const boards: ProjectBoard[] = []
+  const problems: string[] = []
+  for (const b of data.boards as unknown[]) {
+    const name = isObject(b) ? readName(b.name) : undefined
+    if (!isObject(b) || !isBoardId(b.id) || name === undefined || !isObject(b.part)) {
+      return { ok: false, error: `The boards of the project are not readable (each needs an id from 1 to ${BOARD_ID_LAST}, a name and its part).` }
+    }
+    const id = b.id
+    if (boards.some((o) => o.id === id)) return { ok: false, error: `Two boards of the project have the id ${id}.` }
+    if (b.ble !== undefined && !isBleLink(b.ble)) return { ok: false, error: `${name}: its Bluetooth address is not readable.` }
+    // A mistake in a board's part is told with the board's name.
+    const read = readPart(b.part)
+    if (!read.ok) return { ok: false, error: `${name}: ${read.error}` }
+    problems.push(...read.problems.map((p) => `${name}: ${p}`))
+    boards.push({
+      id,
+      name,
+      ...(b.ble !== undefined ? { ble: upperAddress(b.ble) } : {}),
+      ...(Array.isArray(b.knownDevices) ? { knownDevices: b.knownDevices as KnownBoardDevice[] } : {}),
+      part: read.part,
+    })
+  }
+  const links = Array.isArray(data.links) ? (data.links as unknown[]).map(readLink) : []
+  if ((data.links !== undefined && !Array.isArray(data.links)) || links.includes(undefined)) {
+    return { ok: false, error: 'The links between the boards are not readable (each needs the board that makes it, and a UART with its pins and rate or a BLE address).' }
+  }
+  const known = (links as BoardLink[]).filter((l) => boards.some((b) => b.id === l.from) && (l.to === undefined || (l.to !== l.from && boards.some((b) => b.id === l.to))))
+  if (known.length < links.length) problems.push('A link to a board the project does not have was left out.')
+  return { ok: true, project: { name: readName(data.name) ?? 'Untitled', ...(mqtt ? { mqtt } : {}), boards, links: known }, problems }
 }
 
-/** The project with board `id`'s own project put in place. */
-export const withBoardProject = (project: ProjectFile, id: number, next: ProjectFile): ProjectFile => ({
-  ...project,
-  boards: (project.boards ?? []).map((b) => (b.id === id ? { ...b, name: next.name.trim() ? next.name : b.name, project: next } : b)),
-})
-
-/** What the project holds, for a summary. */
-export const projectCounts = (project: ProjectFile) => ({
-  variables: flattenVariables(project.program.variables).filter((v) => v.kind !== 'folder').length,
-  blocks: project.program.blocks.length,
-  devices: project.devices.length,
-  actions: project.actions.length,
+/** What a board's part holds, for a summary. */
+export const partCounts = (part: BoardPart) => ({
+  variables: flattenVariables(part.program.variables).filter((v) => v.kind !== 'folder').length,
+  blocks: part.program.blocks.length,
+  devices: part.devices.length,
+  actions: part.actions.length,
 })
 
 /** A file name from the project's name. */

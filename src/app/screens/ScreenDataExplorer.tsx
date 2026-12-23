@@ -8,22 +8,21 @@ import type { CodeState } from '../code/useCode'
 import { VariableLead } from '../code/VariableRow'
 import { useLive } from '../run/live'
 import { sameSource, screenSourceLabel, setDragSource } from './screenBindings'
-import type { MainProgram, ScreenSource } from './screenBindings'
+import type { OtherProgram, ScreenSource } from './screenBindings'
 import './Screens.css'
 
 const MAX_ARRAY_SHOWN = 32
 
 /**
  * The Variables tab of the Screens view's left panel: the project's VM variable tree (folders, scalars, strings,
- * expandable array elements) and the program's block outputs (each output pin and When done); on another board, then the
- * main board's (`main`: its variables and blocks under its name, sources marked `main`, no live values: the telemetry is this
- * board's).
- * Click selects a source to bind on the right panel; drag drops it straight onto any widget property or label template.
+ * expandable array elements) and the program's block outputs (each output pin and When done); then those of each linked
+ * board (`others`: under its name, sources marked with its id, no live values: the telemetry is this board's). Click
+ * selects a source to bind on the right panel; drag drops it straight onto any widget property or label template.
  */
-export function ScreenDataExplorer({ code, program, main, catalog, picked, onPick }: {
+export function ScreenDataExplorer({ code, program, others = [], catalog, picked, onPick }: {
   code: CodeState
   program: Project
-  main?: MainProgram
+  others?: readonly OtherProgram[]
   catalog: Catalog
   picked: ScreenSource | undefined
   onPick: (source: ScreenSource | undefined) => void
@@ -49,9 +48,10 @@ export function ScreenDataExplorer({ code, program, main, catalog, picked, onPic
   const varHoldsMatch = (v: Variable): boolean =>
     v.kind === 'folder' && v.children.some((c) => varMatches(c) || varHoldsMatch(c))
 
-  const renderVariables = (list: readonly Variable[], fromMain = false): React.ReactNode => list.map((v) => {
-    const mark = fromMain ? { main: true as const } : {}
-    const key = `${fromMain ? 'm:' : ''}${v.id}`
+  const renderVariables = (list: readonly Variable[], board?: number): React.ReactNode => list.map((v) => {
+    const own = board === undefined
+    const mark = own ? {} : { board }
+    const key = `${own ? '' : `b${board}:`}${v.id}`
     if (v.kind === 'reference') return null
     if (searching && !varMatches(v) && !varHoldsMatch(v)) return null
     const folder = v.kind === 'folder'
@@ -59,12 +59,12 @@ export function ScreenDataExplorer({ code, program, main, catalog, picked, onPic
     const folderOpen = folder && (searching ? varHoldsMatch(v) || !closed.has(key) : !closed.has(key))
     const arrayOpen = isArray && openArrays.has(key)
     const source: ScreenSource | undefined = v.kind === 'value' ? { kind: 'variable', id: v.id, ...mark } : undefined
-    const label = source ? screenSourceLabel(program, catalog, source, main) : v.name
-    const liveVal = v.kind === 'value' && !fromMain ? live.text(variableKey(v.id)) : undefined
+    const label = source ? screenSourceLabel(program, catalog, source, others) : v.name
+    const liveVal = v.kind === 'value' && own ? live.text(variableKey(v.id)) : undefined
     return (
       <div key={key}>
         <TreeSlab
-          icon={!fromMain ? <VariableLead variable={v} code={code} /> : v.kind === 'value' ? <TypeLead kind={leadOf(v.type)} /> : <Folder aria-hidden="true" />}
+          icon={own ? <VariableLead variable={v} code={code} /> : v.kind === 'value' ? <TypeLead kind={leadOf(v.type)} /> : <Folder aria-hidden="true" />}
           label={v.name}
           title={source ? `${label} — click to pick, or drag onto a widget property` : v.name}
           selected={sameSource(picked, source)}
@@ -79,7 +79,7 @@ export function ScreenDataExplorer({ code, program, main, catalog, picked, onPic
             <>
               {v.kind === 'value' && <TypeBadge type={v.type} count={isArray ? v.count : undefined} />}
               {liveVal !== undefined && (
-                <Badge size="compact" tone="success" className={`live-value ${!fromMain && live.changed(variableKey(v.id)) ? 'is-changed' : ''}`}>
+                <Badge size="compact" tone="success" className={`live-value ${own && live.changed(variableKey(v.id)) ? 'is-changed' : ''}`}>
                   {liveVal}
                 </Badge>
               )}
@@ -96,12 +96,12 @@ export function ScreenDataExplorer({ code, program, main, catalog, picked, onPic
             else if (source) pick(source)
           }}
         />
-        {folder && <TreeChildren open={folderOpen}>{renderVariables(v.children, fromMain)}</TreeChildren>}
+        {folder && <TreeChildren open={folderOpen}>{renderVariables(v.children, board)}</TreeChildren>}
         {isArray && arrayOpen && (
           <TreeChildren open>
             {Array.from({ length: Math.min(v.count, MAX_ARRAY_SHOWN) }, (_, idx) => {
               const elemSource: ScreenSource = { kind: 'variable', id: v.id, idx, ...mark }
-              const elemLabel = screenSourceLabel(program, catalog, elemSource, main)
+              const elemLabel = screenSourceLabel(program, catalog, elemSource, others)
               return (
                 <TreeSlab
                   key={idx}
@@ -128,8 +128,9 @@ export function ScreenDataExplorer({ code, program, main, catalog, picked, onPic
 
   /* ---- Block outputs tree ---- */
 
-  const blockRowsOf = (of: Project, fromMain: boolean) => of.blocks.flatMap((block) => {
-    const mark = fromMain ? { main: true as const } : {}
+  const blockRowsOf = (of: Project, board?: number) => of.blocks.flatMap((block) => {
+    const own = board === undefined
+    const mark = own ? {} : { board }
     const bName = blockName(catalog, of.blocks, block.id)
     const pins = pinsOf(catalog, block)?.outputs ?? []
     const items: { readonly key: string; readonly name: string; readonly source: ScreenSource; readonly lead: 'number' | 'bool'; readonly liveKey: string }[] = [
@@ -138,22 +139,22 @@ export function ScreenDataExplorer({ code, program, main, catalog, picked, onPic
         name: blockPinName(catalog, block, p.index),
         source: { kind: 'output', block: block.id, pin: p.index, ...mark } as ScreenSource,
         lead: (p.pin.value === 'bool' || p.pin.value === 'flow' ? 'bool' : 'number') as 'number' | 'bool',
-        liveKey: fromMain ? '' : outputKey(block.id, p.index),
+        liveKey: !own ? '' : outputKey(block.id, p.index),
       })),
       {
         key: 'done',
         name: blockPinName(catalog, block, 'eno'),
         source: { kind: 'done', block: block.id, ...mark } as ScreenSource,
         lead: 'bool',
-        liveKey: fromMain ? '' : doneKey(block.id),
+        liveKey: !own ? '' : doneKey(block.id),
       },
     ]
     const blockMatch = matchesSearch(bName, query)
     const visible = searching && !blockMatch ? items.filter((it) => matchesSearch(it.name, query) || matchesSearch(`${bName}.${it.name}`, query)) : items
     if (searching && !blockMatch && visible.length === 0) return []
-    return [{ block, bName, items: visible, blockMatch, key: `${fromMain ? 'm:' : ''}${block.id}` }]
+    return [{ block, bName, items: visible, blockMatch, key: `${own ? '' : `b${board}:`}${block.id}` }]
   })
-  const blockRows = blockRowsOf(program, false)
+  const blockRows = blockRowsOf(program)
 
   const renderBlocks = (rows: ReturnType<typeof blockRowsOf>): React.ReactNode => rows.map(({ block, bName, items, blockMatch, key }) => {
     const open = searching || openBlocks.has(key)
@@ -170,7 +171,7 @@ export function ScreenDataExplorer({ code, program, main, catalog, picked, onPic
         {open && (
           <TreeChildren open>
             {items.map((it) => {
-              const label = screenSourceLabel(program, catalog, it.source, main)
+              const label = screenSourceLabel(program, catalog, it.source, others)
               const liveVal = it.liveKey ? live.text(it.liveKey) : undefined
               return (
                 <TreeSlab
@@ -227,19 +228,19 @@ export function ScreenDataExplorer({ code, program, main, catalog, picked, onPic
           {blockRows.length === 0 && <p className="screens-hint">No blocks yet — add them in Code.</p>}
         </div>
       </div>
-      {main && (
-        <div className="screens-data-section">
+      {others.map((other) => (
+        <div className="screens-data-section" key={other.board}>
           <div className="screens-section-head">
             <Cpu aria-hidden="true" />
-            <span>{main.name}</span>
+            <span>{other.name}</span>
           </div>
           <div className="screens-tree">
-            {renderVariables(main.program.variables, true)}
-            {renderBlocks(blockRowsOf(main.program, true))}
-            {main.program.variables.length === 0 && main.program.blocks.length === 0 && <p className="screens-hint">Its program is empty.</p>}
+            {renderVariables(other.program.variables, other.board)}
+            {renderBlocks(blockRowsOf(other.program, other.board))}
+            {other.program.variables.length === 0 && other.program.blocks.length === 0 && <p className="screens-hint">Its program is empty.</p>}
           </div>
         </div>
-      )}
+      ))}
     </div>
   )
 }

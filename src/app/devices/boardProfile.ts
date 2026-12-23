@@ -2,8 +2,8 @@ import { bundledEnums, bundledEnumValue, createDeviceCall, crc32, decodeAnswer, 
 import { withBoard } from './boardEditor'
 import { profileDiff } from './profileDiff'
 import type { FieldRecord, LinkDefinitions, RunitLink, ServiceCall, ServiceCatalog } from '@backend'
-import { asProfile, parseProject, serializeProject } from '../project/projectFile'
-import type { ProjectFile, ProjectSettings, Step } from '../project/projectFile'
+import { asProfile, parseProfile, serializeProfile } from '../project/projectFile'
+import type { BoardProfile, ProjectSettings, Step } from '../project/projectFile'
 import { powerPdValues } from '../settings/settings'
 import { boardType, createConfig, isBuiltinType, stepFrame } from './devices'
 import type { BoardDescriptor } from './boardDescriptor'
@@ -16,10 +16,10 @@ import type { BoardDescriptor } from './boardDescriptor'
  *           (an I2C bus and a UART port are devices like any: the bus before the chips on it), each followed by the set-up of its pins. The chip's
  *           own GPIO (a single type) has no CREATE: the firmware makes it at every boot, the frames after it only name its pins
  *           and then the device's start commands (its boot package, `ProjectDevice.defaults` of the profile)
- *   JSON    the profile as the app keeps it (`boardEditor.ts`: a project file whose devices are the board's), for reading back;
+ *   JSON    the profile as the app keeps it (`boardEditor.ts`, `serializeProfile`), for reading back;
  *           the firmware never reads it
  *
- * The power manager is not the profile's: a project turns it on (`ProjectFile.powerManager`, written by Write with
+ * The power manager is not the profile's: a project turns it on (`BoardPart.powerManager`, written by Write with
  * `powerManagerStartCalls` from the profile's `power`, which says what the board's power hardware is).
  */
 
@@ -89,7 +89,7 @@ export const boardProfileFrames = (defs: LinkDefinitions, catalog: ServiceCatalo
   for (const device of board.devices) {
     const type = boardType(catalog, device.descriptor)
     if (!type) throw new Error(`${device.name}: no descriptor ${device.descriptor}.`)
-    if (!isBuiltinType(type)) frames.push(frameOf(createDeviceCall(catalog, device.id, type.id, createConfig(catalog, device) as never, true)))
+    if (!isBuiltinType(type)) frames.push(frameOf(createDeviceCall(catalog, device.id, type.id, createConfig(catalog, device) as never, 'system')))
     // A device with a Run at start sets its pins up there (the profile's: boardEditor.ts); the bundled board's own setup otherwise.
     for (const pin of boot.has(device.id) ? [] : board.pinSetup.filter((p) => p.device === device.id)) {
       frames.push(frameOf(deviceCall(catalog, device.id, 'IO', 'MODE', { pin: pin.pin, mode: pin.mode }, 'write')))
@@ -101,7 +101,7 @@ export const boardProfileFrames = (defs: LinkDefinitions, catalog: ServiceCatalo
 }
 
 /** The JSON the board keeps: the profile as the app keeps it, so the same profile gives the same bytes. */
-export const boardProfileJson = (profile: ProjectFile): Uint8Array => new TextEncoder().encode(serializeProject(asProfile(profile)))
+export const boardProfileJson = (profile: BoardProfile): Uint8Array => new TextEncoder().encode(serializeProfile(asProfile(profile)))
 
 interface JsonInfo { readonly bytes: number; readonly crc32: number }
 
@@ -122,7 +122,7 @@ const jsonInfo = async (link: RunitLink, catalog: ServiceCatalog): Promise<JsonI
 }
 
 /** Whether the board's JSON is this profile's, by length and CRC: one request, the JSON itself is not read. */
-export const boardHoldsJson = async (link: RunitLink, catalog: ServiceCatalog, profile: ProjectFile): Promise<boolean> => {
+export const boardHoldsJson = async (link: RunitLink, catalog: ServiceCatalog, profile: BoardProfile): Promise<boolean> => {
   const json = boardProfileJson(profile)
   const info = await jsonInfo(link, catalog)
   return info.bytes === json.length && info.crc32 === crc32(json)
@@ -132,7 +132,7 @@ export const boardHoldsJson = async (link: RunitLink, catalog: ServiceCatalog, p
  * The profile the board holds when it is another one than `profile` (profileDiff.ts); undefined when it is the same or the board
  * keeps none. A project's records name its profile's devices: on another profile they fail at every boot.
  */
-export const otherBoardProfile = async (link: RunitLink, catalog: ServiceCatalog, profile: ProjectFile, base: BoardDescriptor): Promise<ProjectFile | undefined> => {
+export const otherBoardProfile = async (link: RunitLink, catalog: ServiceCatalog, profile: BoardProfile, base: BoardDescriptor): Promise<BoardProfile | undefined> => {
   if (await boardHoldsJson(link, catalog, profile)) return undefined
   const stored = await readBoardProfile(link, catalog)
   if (!stored) return undefined
@@ -141,7 +141,7 @@ export const otherBoardProfile = async (link: RunitLink, catalog: ServiceCatalog
 }
 
 /** Whether the board holds this profile: the record and the JSON, each by its length and CRC. */
-export const boardHasProfile = async (link: RunitLink, catalog: ServiceCatalog, board: BoardDescriptor, profile: ProjectFile, boot: ReadonlyMap<number, readonly Step[]>): Promise<boolean> => {
+export const boardHasProfile = async (link: RunitLink, catalog: ServiceCatalog, board: BoardDescriptor, profile: BoardProfile, boot: ReadonlyMap<number, readonly Step[]>): Promise<boolean> => {
   const image = frameImage(boardProfileFrames(link.defs, catalog, board, boot))
   const record = await storedRecord(link, catalog)
   if (!record || record.bytes !== image.length || record.crc !== crc32(image)) return false
@@ -149,7 +149,7 @@ export const boardHasProfile = async (link: RunitLink, catalog: ServiceCatalog, 
 }
 
 /** Writes the profile: the JSON, checked, then the record. The caller restarts the board: only a boot runs it. */
-export const writeBoardProfile = async (link: RunitLink, catalog: ServiceCatalog, board: BoardDescriptor, profile: ProjectFile, boot: ReadonlyMap<number, readonly Step[]>): Promise<void> => {
+export const writeBoardProfile = async (link: RunitLink, catalog: ServiceCatalog, board: BoardDescriptor, profile: BoardProfile, boot: ReadonlyMap<number, readonly Step[]>): Promise<void> => {
   const json = boardProfileJson(profile)
   // A profile whose boot record the board cannot store is refused before the board's own profile is erased.
   const frames = boardProfileFrames(link.defs, catalog, board, boot)
@@ -167,7 +167,7 @@ export const writeBoardProfile = async (link: RunitLink, catalog: ServiceCatalog
 }
 
 /** The profile the board keeps as JSON; none when it keeps none (or not one this app reads). */
-export const readBoardProfile = async (link: RunitLink, catalog: ServiceCatalog): Promise<ProjectFile | undefined> => {
+export const readBoardProfile = async (link: RunitLink, catalog: ServiceCatalog): Promise<BoardProfile | undefined> => {
   const info = await jsonInfo(link, catalog)
   if (info.bytes === 0) return undefined
   const bytes = new Uint8Array(info.bytes)
@@ -177,6 +177,6 @@ export const readBoardProfile = async (link: RunitLink, catalog: ServiceCatalog)
     bytes.set(data.subarray(0, info.bytes - at), at)
     at += data.length
   }
-  const read = parseProject(new TextDecoder().decode(bytes))
-  return read.ok ? asProfile(read.project) : undefined
+  const read = parseProfile(new TextDecoder().decode(bytes))
+  return read.ok ? asProfile(read.profile) : undefined
 }

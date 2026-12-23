@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { deviceCall, lifecycleOf, serviceCall, Watches } from '@backend'
-import type { Services } from '@backend'
+import type { RunitLink, Services } from '@backend'
 import { decodeOps, DEVICE_COMMANDS } from '../devices/devices'
 import type { DeviceInfo, DeviceOps } from '../devices/devices'
 import { readKey } from './powerDisplay'
@@ -39,7 +39,13 @@ export function usePowerLive(services: Services, readings: readonly PowerReading
           return reading.field !== undefined && answer !== null && typeof answer === 'object' ? (answer as Record<string, unknown>)[reading.field] : answer
         }),
       )
-    const watches = new Watches(services.link)
+    // One per board: a reading of a device on another board is asked for there.
+    const watches = new Map<RunitLink, Watches>()
+    const watchesOf = (link: RunitLink) => {
+      let of = watches.get(link)
+      if (!of) watches.set(link, (of = new Watches(link)))
+      return of
+    }
     let stopped = false
     void (async () => {
       const added = new Set<string>()
@@ -50,11 +56,13 @@ export function usePowerLive(services: Services, readings: readonly PowerReading
         added.add(key)
         const r = reading.read
         const label = `${r.command} (power display)`
+        const at = r.kind === 'service' ? undefined : services.at(r.device)
+        if (r.kind !== 'service' && !at) continue
         const call = r.kind === 'service'
           ? serviceCall(services.catalog, r.service, r.command, reading.args, 'read')
-          : deviceCall(services.catalog, r.device, r.contract, r.command, reading.args, 'read')
+          : deviceCall(services.catalog, at!.device, r.contract, r.command, reading.args, 'read')
         try {
-          await watches.follow({ ...call, label }, { trigger: 'change', periodMs: POWER_REFRESH_MS, silenceMs: 3 * POWER_REFRESH_MS }, (value) => {
+          await watchesOf((at?.services ?? services).link).follow({ ...call, label }, { trigger: 'change', periodMs: POWER_REFRESH_MS, silenceMs: 3 * POWER_REFRESH_MS }, (value) => {
             answers.set(key, value)
             if (!stopped) publish()
           })
@@ -66,7 +74,7 @@ export function usePowerLive(services: Services, readings: readonly PowerReading
     })()
     return () => {
       stopped = true
-      watches.close()
+      for (const of of watches.values()) of.close()
     }
   }, [services, readings, on, more, deviceIdsKey])
   return values

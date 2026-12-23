@@ -84,8 +84,8 @@ export class ServiceCatalog {
   readonly allDevices: number | undefined
   /** The provider ID of a call that names none (`SYS_DATA_PROVIDER_ID_NONE`: PROVIDER LIST). */
   readonly noProvider: number | undefined
-  /** CREATE's flag of the board's own device (`SYS_DEVICE_CREATE_SYSTEM`). */
-  readonly createSystem: number | undefined
+  /** CREATE's flags (`device_create_flag`): the board's own device, and one the REMOVE sweep leaves. */
+  readonly createFlags: { readonly system: number; readonly keep: number }
   /** The direction byte of each side (`cmd_dir_e`: `CMD_DIR_READ`, `CMD_DIR_WRITE`). */
   readonly dirs: Readonly<Record<Side, number>>
 
@@ -108,8 +108,10 @@ export class ServiceCatalog {
     if (this.allDevices === undefined) this.problems.push("generated/common/enums.json: group 'device_id' has no SYS_DEVICE_ID_NONE: no sweep over every device can be addressed.")
     this.noProvider = enums.provider_id?.members.find((m) => m.name === 'SYS_DATA_PROVIDER_ID_NONE')?.value
     if (this.noProvider === undefined) this.problems.push("generated/common/enums.json: group 'provider_id' has no SYS_DATA_PROVIDER_ID_NONE: PROVIDER LIST cannot be addressed.")
-    this.createSystem = enums.device_create_flag?.members.find((m) => m.name === 'SYS_DEVICE_CREATE_SYSTEM')?.value
-    if (this.createSystem === undefined) this.problems.push("generated/common/enums.json: group 'device_create_flag' has no SYS_DEVICE_CREATE_SYSTEM: the board's own devices cannot be created.")
+    const create = (name: string) => enums.device_create_flag?.members.find((m) => m.name === name)?.value
+    const [system, keep] = [create('SYS_DEVICE_CREATE_SYSTEM'), create('SYS_DEVICE_CREATE_KEEP')]
+    if (system === undefined || keep === undefined) this.problems.push("generated/common/enums.json: group 'device_create_flag' has no SYS_DEVICE_CREATE_SYSTEM / _KEEP: the board's own devices and its links cannot be created.")
+    this.createFlags = { system: system ?? 0, keep: keep ?? 0 }
     const dir = (name: string) => enums.cmd_dir_e?.members.find((m) => m.name === name)?.value
     const [read, write] = [dir('CMD_DIR_READ'), dir('CMD_DIR_WRITE')]
     if (read === undefined || write === undefined) this.problems.push("generated/common/enums.json: group 'cmd_dir_e' has no CMD_DIR_READ / CMD_DIR_WRITE: no request can say its side.")

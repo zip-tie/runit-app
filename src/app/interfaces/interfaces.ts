@@ -1,13 +1,14 @@
 import type { CatalogEntry, ControllerKindId, ServiceCatalog } from '@backend'
-import type { ProjectFile } from '../project/projectFile'
+import type { BoardPart, BoardView } from '../project/projectFile'
 import type { BoardDescriptor } from '../devices/boardDescriptor'
 import { baseConfig, nextDeviceId } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 
 /*
- * The chip's interface controllers, pure: every UART, I2C and SPI controller the descriptors publish (`controller` metadata in
- * device_*.json, matched to the board's MCU `platform`), always all of them, each off or held by something: a device of this board
- * (the board's own or the project's), the console (UART0), or a link to another board (`ProjectFile.links`, one per controller).
+ * The chip's interface controllers, pure: every UART, I2C and SPI controller the descriptors publish (`controller`
+ * metadata in device_*.json, matched to the board's MCU `platform`), always all of them, each off or held by something:
+ * a device of this board (the board's own or the project's), the console (UART0), or a link this board makes to another
+ * one (one per controller).
  */
 
 export type ControllerKind = ControllerKindId
@@ -62,33 +63,33 @@ export type Holder =
   | { readonly kind: 'link' }
   | { readonly kind: 'off' }
 
-export const holder = (devices: readonly DeviceInfo[], project: ProjectFile, controller: Controller): Holder => {
+export const holder = (devices: readonly DeviceInfo[], view: BoardView, controller: Controller): Holder => {
   const device = holderOf(devices, controller)
   if (device) return { kind: 'device', device }
-  if (controller.kind === 'uart' && project.links?.some((l) => l.kind === 'uart' && l.wire.uart === controller.port)) return { kind: 'link' }
+  if (controller.kind === 'uart' && view.links.some((l) => l.from === view.id && l.kind === 'uart' && l.wire.uart === controller.port)) return { kind: 'link' }
   if (controller.kind === 'uart' && controller.port === CONSOLE_UART) return { kind: 'console' }
   return { kind: 'off' }
 }
 
 /** How many controllers of a kind are free, of how many. */
-export const freeCount = (catalog: ServiceCatalog, devices: readonly DeviceInfo[], project: ProjectFile, kind: ControllerKind, platform?: string): { free: number; total: number } => {
+export const freeCount = (catalog: ServiceCatalog, devices: readonly DeviceInfo[], view: BoardView, kind: ControllerKind, platform?: string): { free: number; total: number } => {
   const list = controllers(catalog, kind, platform)
-  return { free: list.filter((c) => holder(devices, project, c).kind === 'off').length, total: list.length }
+  return { free: list.filter((c) => holder(devices, view, c).kind === 'off').length, total: list.length }
 }
 
 /**
- * The project with a device made for a controller (its port set, the rest the type's defaults; a UART starts in raw mode, for a
- * module's terminal), and that device's id.
+ * The board's part with a device made for a controller (its port set, the rest the type's defaults; a UART starts in
+ * raw mode, for a module's terminal), and that device's id.
  */
-export const activate = (project: ProjectFile, board: BoardDescriptor, catalog: ServiceCatalog, controller: Controller, rawMode: number | undefined): { project: ProjectFile; id: number } => {
+export const activate = (part: BoardPart, board: BoardDescriptor, catalog: ServiceCatalog, controller: Controller, rawMode: number | undefined): { part: BoardPart; id: number } => {
   const type = catalog.devices.get(controller.typeId) ?? controllerType(catalog, controller.kind, board.platform)!
-  const id = nextDeviceId(project, board)
+  const id = nextDeviceId(part, board)
   const config = {
     ...baseConfig(type, board),
     [controller.portField]: controller.port,
     ...(controller.kind === 'uart' && rawMode !== undefined ? { mode: rawMode } : {}),
   }
-  return { project: { ...project, devices: [...project.devices, { id, type: type.id, name: controller.label, config, defaults: [] }] }, id }
+  return { part: { ...part, devices: [...part.devices, { id, type: type.id, name: controller.label, config, defaults: [] }] }, id }
 }
 
 /** The devices on bus `bus` (I2C or SPI): the board's by its board.json place, or any device whose config `device` field names `bus`. */

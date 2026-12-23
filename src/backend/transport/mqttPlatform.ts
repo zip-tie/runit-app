@@ -44,6 +44,13 @@ export interface MqttPlatformOptions {
   readonly sessionId?: () => string
 }
 
+/** What `requestDevice()` names a board by: its address, as its topics write it. */
+const DEVICE_PREFIX = 'mqtt:'
+
+/** The Bluetooth address (`AA:BB:CC:DD:EE:FF`) of the board `device` names, when it is one of this platform's. */
+export const mqttDeviceAddress = (device: BleDeviceRef | undefined): string | undefined =>
+  (device?.id.startsWith(DEVICE_PREFIX) ? mqttMac(device.id.slice(DEVICE_PREFIX.length))?.toUpperCase().match(/../g)?.join(':') : undefined)
+
 export class MqttPlatform implements BlePlatform {
   readonly available = true
 
@@ -58,7 +65,7 @@ export class MqttPlatform implements BlePlatform {
     const board = this.options.getBoard?.()
     const mac = mqttMac(board?.address)
     if (!mac) throw new Error("The board's address is not known: connect it once over Bluetooth, or enter it.")
-    return { id: `mqtt:${mac}`, name: board?.name || mac }
+    return { id: `${DEVICE_PREFIX}${mac}`, name: board?.name || mac }
   }
 
   async knownDevices(): Promise<readonly BleDeviceRef[]> {
@@ -71,7 +78,7 @@ export class MqttPlatform implements BlePlatform {
       if (!this.client.connected) throw new Error('Connect to an MQTT broker first.')
     }
 
-    const mac = mqttMac(device.id.replace(/^mqtt:/, ''))
+    const mac = mqttMac(device.id.replace(DEVICE_PREFIX, ''))
     if (!mac) throw new Error("The board's address is not known: connect it once over Bluetooth, or enter it.")
     const sessionTopic = mqttSessionTopic(mac, (this.options.sessionId ?? randomSessionId)())
     const logsTopic = mqttLogsTopic(mac)

@@ -1,4 +1,4 @@
-import type { ProjectDevice, ProjectFile } from '../project/projectFile'
+import type { ProjectDevice, BoardProfile } from '../project/projectFile'
 
 /*
  * What differs between the profile a project runs on a board and the one the board holds (sys_board.md), pure: one line per
@@ -40,7 +40,7 @@ const deviceChanges = (a: ProjectDevice, b: ProjectDevice, typeName: (type: stri
  * The differences between the project's profile (`project`) and the board's (`board`); empty when they are the same. `typeName`:
  * a device type's name for the user (its descriptor's label).
  */
-export const profileDiff = (project: ProjectFile, board: ProjectFile, typeName: (type: string) => string = (type) => type): ProfileChange[] => {
+export const profileDiff = (project: BoardProfile, board: BoardProfile, typeName: (type: string) => string = (type) => type): ProfileChange[] => {
   const out: ProfileChange[] = []
   if (!isNameOf(project.name, board.name)) out.push({ subject: 'Name', project: project.name, board: board.name })
   if (project.platform !== board.platform) out.push({ subject: 'Chip', project: text(project.platform), board: text(board.platform) })
@@ -53,7 +53,7 @@ export const profileDiff = (project: ProjectFile, board: ProjectFile, typeName: 
     if (!project.devices.some((o) => o.id === d.id)) out.push({ subject: d.name, project: 'none', board: typeName(d.type) })
   }
   const nameOf = (id: number) => project.devices.find((d) => d.id === id)?.name ?? board.devices.find((d) => d.id === id)?.name ?? `Device ${id}`
-  const defaultsOf = (p: ProjectFile, id: number) => p.boardDefaults.find((d) => d.device === id)?.steps ?? []
+  const defaultsOf = (p: BoardProfile, id: number) => p.boardDefaults.find((d) => d.device === id)?.steps ?? []
   for (const id of new Set([...project.boardDefaults, ...board.boardDefaults].map((d) => d.device))) {
     const a = defaultsOf(project, id)
     const b = defaultsOf(board, id)

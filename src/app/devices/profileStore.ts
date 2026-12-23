@@ -4,8 +4,9 @@ import { EMPTY_LIBRARY, parseLibrary, serializeLibrary } from './profileLibrary'
 import type { ProfileLibrary } from './profileLibrary'
 
 /*
- * The app's one profile library (profileLibrary.ts), kept in its storage (`runit.board.profiles`) and shared by every board's view
- * and the project's Import: a change made in one is seen by all. Which entry a board runs is its project's (`ProjectFile.profile`).
+ * The app's one profile library (profileLibrary.ts), kept in its storage (`runit.board.profiles`) and shared by every
+ * board's view and the project's Import: a change made in one is seen by all. Which entry a board runs is its project's
+ * (`BoardPart.profile`).
  */
 
 const KEY = 'runit.board.profiles'

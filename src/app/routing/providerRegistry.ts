@@ -1,4 +1,4 @@
-import type { ProjectFile } from '../project/projectFile'
+import type { BoardPart } from '../project/projectFile'
 import type { LiveProvider } from './routing'
 import { PROV_TYPE, providerTypeLabel, uartProviderNames } from './routing'
 import type { DeviceInfo } from '../devices/devices'
@@ -32,7 +32,7 @@ export interface ProviderRegistry {
 
 export function buildProviderRegistry(inputs: {
   readonly live: readonly LiveProvider[]
-  readonly project: ProjectFile
+  readonly project: BoardPart
   readonly devices: readonly DeviceInfo[]
 }): ProviderRegistry {
   const { live, project, devices } = inputs
