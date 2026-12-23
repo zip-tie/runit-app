@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { encodeStruct } from '../catalog/structCodec'
-import { bundledLinkDefinitions, bundledServiceCatalog } from '../definitions'
-import { bleLinkFrames, decodeBleScan, formatBleAddr, linksRecordId, parseBleAddr } from './bleScan'
+import { decodeBleScan, formatBleAddr, parseBleAddr } from './bleScan'
 
 describe('bleScan', () => {
   it('round-trips BLE MAC addresses between human format and little-endian bytes', () => {
@@ -42,14 +41,5 @@ describe('bleScan', () => {
     })
 
     expect(decodeBleScan(new Uint8Array(0))).toEqual({ scanning: false, devices: [] })
-  })
-
-  it('builds two stored frames for BLE slave link persistence and returns record id', () => {
-    const defs = bundledLinkDefinitions()
-    const catalog = bundledServiceCatalog()
-    const frames = bleLinkFrames(defs, catalog, { addr: 'AA:BB:CC:DD:EE:FF', addrType: 0, safety: true, deadmanMs: 500 })
-    expect(frames).toHaveLength(2)
-    expect(frames.every((f) => f.length >= 2)).toBe(true)
-    expect(linksRecordId()).toBeGreaterThan(0)
   })
 })

@@ -1,6 +1,6 @@
 import { createEngine } from '@engine'
 import type { LoadFrame } from '@engine'
-import { ACTIONS_COMMANDS, bleLinkFrames, bundledEnumValue, deviceCall, frameImage, lifecycleOf, linksRecordId, listRecords, onboardActionIds, PROVIDER_COMMANDS, readRecord, recordMaxBytes, removeRecord, requestFrame, runRecord, serviceCall, Services, storeRecord } from '@backend'
+import { ACTIONS_COMMANDS, bundledEnumValue, deviceCall, frameImage, lifecycleOf, linkFrames, linksRecordId, listRecords, onboardActionIds, PROVIDER_COMMANDS, readRecord, recordMaxBytes, removeRecord, requestFrame, runRecord, serviceCall, Services, storeRecord } from '@backend'
 import type { LinkDefinitions, RunitLink, ServiceCatalog } from '@backend'
 import type { ProjectFile } from '../project/projectFile'
 import { programDeviceDiagnostics } from '../code/useBlocks'
@@ -25,7 +25,7 @@ import type { BoardDescriptor } from './boardDescriptor'
  *           before go (the registry's REMOVE sweep leaves the board's own), then the project's power manager when it has one
  *           (`powerManagerSection`: its start, `SYS_ACTIONS_ID_POWER_LAYOUT`), the settings the project keeps as their
  *           records (settings/settingsRecords.ts), every device record (the board's devices with start commands, then the
- *           project's devices in creation order), the screens' record after them (`SYS_ACTIONS_ID_SCREENS`, screens/screens.ts), the BLE central link (`SYS_ACTIONS_ID_LINKS`), and (when `autorun !== false`
+ *           project's devices in creation order), the screens' record after them (`SYS_ACTIONS_ID_SCREENS`, screens/screens.ts), the links to other boards (`SYS_ACTIONS_ID_LINKS`), and (when `autorun !== false`
  *           and the program compiles cleanly) the VM program load + `VM EXEC normal` records (`0x03000001..`) are stored. A
  *           project boot record (`SYS_ACTIONS_ID_PROJECT`, 0x03000000) listing `ACTIONS RUN_ALL` for settings/devices and
  *           `ACTIONS RUN` for the VM program records is stored so firmware replays them at every boot after the board profile
@@ -109,7 +109,7 @@ export const projectBootFrames = (catalog: ServiceCatalog, sections: readonly Se
   ...programSections.map((s) => requestFrame(serviceCall(catalog, ACTIONS_COMMANDS.service, ACTIONS_COMMANDS.run, { [ACTIONS_COMMANDS.field.id]: s.id }).request)),
 ]
 
-/** The records a write of `project` stores and runs at boot, each as a section: settings, devices, VM program, BLE link, boot list. */
+/** The records a write of `project` stores and runs at boot, each as a section: settings, devices, VM program, links, boot list. */
 const projectRecords = (defs: LinkDefinitions, catalog: ServiceCatalog, board: BoardDescriptor, project: ProjectFile) => {
   // The project's power manager is started first (its record), then its settings can be taken; without it the board has none.
   const settings = [
@@ -121,8 +121,7 @@ const projectRecords = (defs: LinkDefinitions, catalog: ServiceCatalog, board: B
   const screens = project.screens && display ? [screensSection(catalog, project.screens, display.id)] : []
   const sections = [...settings, ...deviceSections(defs, catalog, project, board), ...screens]
   const program = programBootSections(defs, catalog, board, project)
-  const ble = project.links?.find((l) => l.kind === 'ble')
-  const links: Section | undefined = ble?.kind === 'ble' ? { id: linksRecordId(), frames: bleLinkFrames(defs, catalog, ble.link) } : undefined
+  const links: Section | undefined = project.links?.length ? { id: linksRecordId(), frames: linkFrames(defs, catalog, project.links) } : undefined
   const boot: Section | undefined = sections.length > 0 || program.sections.length > 0
     ? { id: PROJECT_RECORD_ID, frames: projectBootFrames(catalog, sections, program.sections) }
     : undefined
@@ -208,7 +207,7 @@ export const connectionRecords = (): ReadonlySet<number> => new Set(['SYS_ACTION
 
 /**
  * The records of `ids` a Write removes because the project no longer keeps them (`kept`), so they do not come back at boot:
- * a device, a setting (the system class: the power manager, the screens and the BLE link too), an old VM program chunk.
+ * a device, a setting (the system class: the power manager, the screens and the links too), an old VM program chunk.
  * The project's boot list, the board profile's records and the Wi-Fi screen's (`connectionRecords`) are never among them.
  */
 export const staleRecords = (ids: readonly number[], kept: ReadonlySet<number>): number[] => ids.filter((id) => !connectionRecords().has(id) && (
