@@ -180,8 +180,8 @@ export function useDevices({ link, linkState, project, profile, scope = 'app', r
     else { occupied.current.clear(); setLive(new Map()) }
   }, [connected, probe])
 
-  // Auto-install missing wired remote aliases on the master (CREATE_REMOTE is a RAM alias with no hardware side effects,
-  // so adding one in Boards or restarting the master never leaves `Board 1 GPIO does not exist`).
+  // Auto-install missing wired remote aliases on the main board (CREATE_REMOTE is a RAM alias with no hardware side effects,
+  // so adding one in Boards or restarting that board never leaves `Board 1 GPIO does not exist`).
   const remoteTried = useRef(new Set<string>())
   useEffect(() => { remoteTried.current.clear() }, [connected])
   useEffect(() => {

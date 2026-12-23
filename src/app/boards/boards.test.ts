@@ -41,9 +41,9 @@ describe('boards', () => {
     const project: ProjectFile = {
       ...emptyProject('Main'),
       boardId: 1,
-      boardName: 'Master',
+      boardName: 'Pump',
       boards: [
-        { id: 1, name: 'master' },
+        { id: 1, name: 'pump' },
         { id: 2, name: 'Node' },
         { id: 2, name: 'Node' },
       ],
@@ -89,7 +89,7 @@ describe('boards', () => {
   it('clears dangling board references from links in forgetBoard()', () => {
     const project: ProjectFile = {
       ...emptyProject('Main'),
-      boards: [{ id: 2, name: 'Slave' }, { id: 3, name: 'Other' }],
+      boards: [{ id: 2, name: 'Node' }, { id: 3, name: 'Other' }],
       links: [
         { kind: 'uart', wire: { uart: 1, tx: 17, rx: 18, baud: 115200 }, board: 2 },
         { kind: 'uart', wire: { uart: 2, tx: 4, rx: 5, baud: 115200 }, board: 3 },

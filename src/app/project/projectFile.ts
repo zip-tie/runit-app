@@ -94,7 +94,7 @@ export interface ProjectBoard {
 }
 
 /**
- * How this board reaches another (its slave session, sys_session.md): a UART of its own (one link per controller) or its BLE
+ * How this board reaches another (their session, sys_session.md): a UART of its own (one link per controller) or its BLE
  * central (one, the firmware's), and the board on the other end once detected (`board`, its id in `ProjectFile.boards`).
  */
 export type BoardLink = RemoteTarget & { readonly board?: number }

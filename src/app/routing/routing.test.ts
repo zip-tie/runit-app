@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bundledLinkDefinitions } from '@backend'
+import { chipLinks, sessionChipState } from './connections'
 import {
   decodeMatrixLinks,
   decodeProviderRows,
@@ -58,5 +59,19 @@ describe('routing', () => {
     const named = withProviderNames(snapshot, { '1': '  USB Console  ', '3': '   ' })
     expect(named.providers.find((p) => p.id === 1)?.name).toBe('USB Console')
     expect(named.providers.find((p) => p.id === 3)?.name).toBeUndefined()
+  })
+
+  it("shows a session's module as the app's only when the session lists it", () => {
+    const spec = { moduleId: 5, name: 'Watch', short: 'WATCH', description: '', canIn: true, canOut: true }
+    const links = chipLinks(spec, { kind: 'session', provider: 3 })
+    expect(links).toHaveLength(2)
+    const listed = { provider: 3, modules: [5] }
+
+    expect(sessionChipState(links, spec, listed)).toBe('on')
+    expect(sessionChipState(links.slice(1), spec, listed)).toBe('partial')
+    expect(sessionChipState([], spec, listed)).toBe('off')
+    // Another board's modules are linked on every session: they are not the app's
+    expect(sessionChipState(links, spec, { provider: 3, modules: [9] })).toBe('off')
+    expect(sessionChipState(links, spec, { provider: 4, modules: [5] })).toBe('off')
   })
 })

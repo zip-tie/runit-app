@@ -29,16 +29,16 @@ export const SESSION_COMMANDS = {
   /** `[board_id][request]`: an inner request to the board of an open session, its raw answer back. */
   forward: 'FORWARD',
   request: 'request',
-  row: { provider: 'provider', open: 'open', peerId: 'peer_id', safety: 'safety', buildId: 'build_id', deadmanMs: 'deadman_ms', role: 'role' },
+  row: { provider: 'provider', open: 'open', peerId: 'peer_id', safety: 'safety', buildId: 'build_id', deadmanMs: 'deadman_ms', modules: 'modules' },
 } as const
 
 /** One session of the board as PEERS tells it. */
 export interface SessionPeer {
   /** The provider the session runs on. */
   readonly provider: number
-  /** The peer's hello has come. */
+  /** Both sides have the other's hello. */
   readonly open: boolean
-  /** The peer's id from its hello; undefined before it (`CMD_SRC_NONE`). */
+  /** The peer's id from its hello; undefined before it, and for a board with no id given (`CMD_SRC_NONE`). */
   readonly peerId?: number
   /** Its end is a safety event: the board enters its safe state. */
   readonly safety: boolean
@@ -46,9 +46,13 @@ export interface SessionPeer {
   readonly buildId: number
   /** The board ends the session after this much silence from the peer; 0: never. */
   readonly deadmanMs: number
-  /** The peer is a board: the published `session_flag` slave (below this board) or master (above it); 0: a client. */
-  readonly role: number
+  /** The modules a client has on it, as ATTACH listed them. A board has its own ones on every session, whatever is listed. */
+  readonly modules: readonly number[]
 }
+
+/** Whether the peer of an open session is a board: its id says so, no board is told by the session it is on. */
+export const isBoardPeer = (peer: SessionPeer, src: { readonly none: number; readonly boardLast: number }): boolean =>
+  peer.open && (peer.peerId ?? src.none) <= src.boardLast
 
 export const peersCall = (catalog: ServiceCatalog): ServiceCall => serviceCall(catalog, SESSION_COMMANDS.service, SESSION_COMMANDS.peers)
 
@@ -64,7 +68,7 @@ export const readPeers = (call: ServiceCall, data: Uint8Array, none = 0): Sessio
       safety: r[row.safety] === true,
       buildId: Number(r[row.buildId]),
       deadmanMs: Number(r[row.deadmanMs]),
-      role: Number(r[row.role]),
+      modules: [...(r[row.modules] as Uint8Array)].filter((m) => m !== 0),
     }
   })
 }

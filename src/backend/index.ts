@@ -56,7 +56,7 @@ export { bleScanRead, bleScanStart, BRIDGE_BLE_PROVIDER, BRIDGE_DEVICE, bridgeDe
 export type { BleBoardLink, BridgeWire, RemoteTarget, ScannedBleBoard } from './session/bridge'
 export { Services } from './session/services'
 export type { Answer, CallOptions } from './session/services'
-export { decodePeers, peersCall, readPeers, SESSION_COMMANDS, Sessions } from './session/sessions'
+export { decodePeers, isBoardPeer, peersCall, readPeers, SESSION_COMMANDS, Sessions } from './session/sessions'
 export type { SessionPeer } from './session/sessions'
 export { WATCH_HEAD, Watches } from './session/watches'
 export type { FollowSpec, WatchHandler, WatchSpec } from './session/watches'

@@ -97,7 +97,7 @@ export function BoardsScreen({ project, link, services, connected, viewId, bleAd
     }
   }
 
-  // Poll BLE SCAN_RESULTS while the master is scanning, stopping as soon as the board finishes scanning.
+  // Poll BLE SCAN_RESULTS while the main board is scanning, stopping as soon as the board finishes scanning.
   useEffect(() => {
     if (!scanning || !connected) {
       if (!connected && scanning) setScanning(false)
@@ -143,7 +143,7 @@ export function BoardsScreen({ project, link, services, connected, viewId, bleAd
 
   const status = (remote: RemoteBoard | undefined): string => {
     if (!remote) return 'Not linked: its part of the project is written when it is'
-    const reason = remote.slaveError ?? (remote.state !== 'connected' ? remote.reason : undefined)
+    const reason = remote.linkError ?? (remote.state !== 'connected' ? remote.reason : undefined)
     const state = !mainConnected ? 'Waiting for main board' : remote.detecting ? 'Detecting board…' : remote.state === 'connected' ? 'Linked' : 'Linking…'
     return `${state} · ${linkName(remote.target)}${remote.target.kind === 'ble' ? ` (${remote.target.link.addr})` : ''}${reason ? ` · ${reason}` : ''}`
   }
