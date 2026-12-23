@@ -110,16 +110,20 @@ export const frameRequest = (frame: Uint8Array): Request => {
 
 /* ---- the session's control frames (sys_session.md "A session's life") ---- */
 
-/** `sizeof(sys_session_hello_t)`: boot_id u32, build_id u32 (`firmware.json`). */
+/** `sizeof(sys_session_hello_t)` (`firmware.json`). */
 export const HELLO_BYTES = structSize('sys_session_hello_t')
 
-/** Who a peer is: its id is the hello's `src`, a board's place in the project or a client's own pick. */
+/** Who a peer is and what it has of the session: its id is the hello's `src`, a board's place in the project or a client's own pick. */
 export interface Hello {
   readonly id: number
-  /** Random per boot: another one means the sender restarted, and what it had of the session is gone. */
+  /** Random per boot, never 0: another one means the sender restarted, and what it had of the session is gone. */
   readonly bootId: number
   /** The first 4 bytes of the firmware's ELF SHA-256: whether two boards run the same build; 0 from a client. */
   readonly buildId: number
+  /** The boot id of the receiver's hello that the sender has; 0: it has none. */
+  readonly peerBootId: number
+  /** The session is open at the sender. */
+  readonly open: boolean
 }
 
 /** A control frame of sender `src`: `[op][data]`. */
@@ -130,11 +134,13 @@ export const encodeControl = (defs: LinkDefinitions, src: number, op: number, da
   return encodeFrame(defs, { kind: defs.kind.control, src, key: defs.control.key, seq: 0 }, body)
 }
 
-/** A client's HELLO: its id as the source, its own boot id, build 0. */
-export const encodeHello = (defs: LinkDefinitions, hello: { readonly id: number; readonly bootId: number; readonly buildId?: number }): Uint8Array => {
+/** The HELLO of `hello.id`, the frame's source; a client's build is 0. */
+export const encodeHello = (defs: LinkDefinitions, hello: Omit<Hello, 'buildId'> & { readonly buildId?: number }): Uint8Array => {
   const data = encodeStruct('sys_session_hello_t', {
     boot_id: hello.bootId >>> 0,
     build_id: (hello.buildId ?? 0) >>> 0,
+    peer_boot_id: hello.peerBootId >>> 0,
+    open: hello.open ? 1 : 0,
   })
   return encodeControl(defs, hello.id, defs.control.hello, data)
 }
@@ -144,5 +150,11 @@ export const decodeHello = (defs: LinkDefinitions, frame: Frame): Hello | undefi
   if (frame.kind !== defs.kind.control || frame.data[0] !== defs.control.hello) return undefined
   const body = decodeStruct('sys_session_hello_t', frame.data, 1)
   if (!body) return undefined
-  return { id: frame.src, bootId: body.boot_id as number, buildId: body.build_id as number }
+  return {
+    id: frame.src,
+    bootId: body.boot_id as number,
+    buildId: body.build_id as number,
+    peerBootId: body.peer_boot_id as number,
+    open: body.open !== 0,
+  }
 }

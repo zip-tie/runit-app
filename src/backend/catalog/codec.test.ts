@@ -65,8 +65,9 @@ describe('catalog codec and structCodec', () => {
     expect(encodedHdr).toHaveLength(defs.frameHead)
     expect(decodeStruct('cmd_hdr_t', encodedHdr, 0)).toEqual({ type: 0x01, src: 2, key: 7, seq: 0x1234 })
 
-    const hello = encodeStruct('sys_session_hello_t', { boot_id: 0xdeadbeef, build_id: 0x01020304 })
+    const fields = { boot_id: 0xdeadbeef, build_id: 0x01020304, peer_boot_id: 0x89abcdef, open: 1 }
+    const hello = encodeStruct('sys_session_hello_t', fields)
     expect(hello).toHaveLength(structSize('sys_session_hello_t'))
-    expect(decodeStruct('sys_session_hello_t', hello, 0)).toEqual({ boot_id: 0xdeadbeef, build_id: 0x01020304 })
+    expect(decodeStruct('sys_session_hello_t', hello, 0)).toEqual(fields)
   })
 })
