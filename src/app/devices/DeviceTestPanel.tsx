@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { ListPlus, Pause, Play, PlugZap, RotateCcw, Send, Unplug } from 'lucide-react'
 import type { CatalogEntry, CommandDef, FieldValues, Side } from '@backend'
 import { ActionRow, Button, Card, CardStack, ChoiceField, DisclosureSection, FormGrid, FormRow, NumberField, PanelHeader, ScreenNote, Switch, TreeChildren, TreeDisclosure, TreeSlab, useErrorToast } from '@ui/components'
@@ -169,9 +170,9 @@ const pinFieldOf = (device: DeviceInfo, command: CommandDef, side: Side) =>
 /**
  * The right panel of the Devices view: the selected device's operations, tried on the board live (its lifecycle is in the main
  * toolbar, DeviceLifecycleButtons). A device with pins keeps what takes a pin for the pin's own panel (PinPanel): until a pin
- * is chosen only the operations that take none are here.
+ * is chosen only the operations that take none are here. `above`: before them all.
  */
-export function DeviceTestPanel({ device, state }: { device: DeviceInfo; state: DevicesState }) {
+export function DeviceTestPanel({ device, state, above }: { device: DeviceInfo; state: DevicesState; above?: ReactNode }) {
   // Only what the device answers (its OPS) once the board said; the descriptor's list before that.
   const withPins = devicePins(device) !== undefined
   const groups = commandGroups(state.catalog, device.type, { ops: state.ops })
@@ -179,6 +180,7 @@ export function DeviceTestPanel({ device, state }: { device: DeviceInfo; state: 
     .filter((group) => group.commands.length > 0)
   return (
     <div className="devices-test">
+      {above}
       {groups.map(({ entry, commands }) => (
         <div key={entry.id} className="devices-group">
           <h4>{entry === device.type ? `${entry.label}: own operations` : entry.label}</h4>
@@ -226,7 +228,7 @@ export function ActionCommandAdder({ actionId, state }: { actionId: number; stat
 }
 
 /** A pin's settings in the right panel: its mode (GPIO: a choice; analogue: fixed) and its interrupt (edges, or an ADC window). */
-export function PinPanel({ device, pin, state }: { device: DeviceInfo; pin: number; state: DevicesState }) {
+export function PinPanel({ device, pin, state, above }: { device: DeviceInfo; pin: number; state: DevicesState; above?: ReactNode }) {
   const modes = device.type?.pins?.modes ?? []
   const io = device.type?.contracts?.includes('IO') ? state.catalog.contracts.get('IO') : undefined
   // Offered where the device answers the command's write (before the board answers, its descriptor says so).
@@ -325,6 +327,7 @@ export function PinPanel({ device, pin, state }: { device: DeviceInfo; pin: numb
       <PanelHeader title={`Pin ${pinNumber(pin)}`}>
         <Button size="sm" onClick={() => state.select({ kind: 'device', id: device.id })}>{device.name}</Button>
       </PanelHeader>
+      {above}
       {!free && (
         <p className="devices-hint">{kept ? `${kept.label}: the board keeps this pin.` : `${user!.by.name} (${user!.use.use}) manages this pin.`}</p>
       )}

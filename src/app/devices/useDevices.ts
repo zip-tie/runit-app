@@ -359,8 +359,10 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
       onError?.(msg)
     } finally {
       setBusy(undefined)
+      // The work changed what the board has, also when it failed half way.
+      void probe()
     }
-  }, [explain, onError])
+  }, [explain, onError, probe])
 
   // An info line is for the moment: it goes by itself.
   useEffect(() => {

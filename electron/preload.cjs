@@ -42,6 +42,21 @@ contextBridge.exposeInMainWorld('runitDesktop', {
       return () => ipcRenderer.removeListener('mqtt:error', listener)
     },
   },
+  sim: {
+    start: () => ipcRenderer.invoke('sim:start'),
+    stop: () => ipcRenderer.invoke('sim:stop'),
+    write: (line, data) => ipcRenderer.invoke('sim:write', line, data),
+    onData: (handler) => {
+      const listener = (_event, line, data) => handler(line, data)
+      ipcRenderer.on('sim:data', listener)
+      return () => ipcRenderer.removeListener('sim:data', listener)
+    },
+    onClosed: (handler) => {
+      const listener = (_event, reason) => handler(reason)
+      ipcRenderer.on('sim:closed', listener)
+      return () => ipcRenderer.removeListener('sim:closed', listener)
+    },
+  },
   descriptors: {
     load: () => ipcRenderer.invoke('descriptors:load'),
   },

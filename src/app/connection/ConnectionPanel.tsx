@@ -3,6 +3,7 @@ import { BluetoothOff, ChevronDown, ChevronUp, Loader2, Plug, Unplug } from 'luc
 import { mqttMac, mqttSessionFilter } from '@backend'
 import type { LinkState, TransportKind } from '@backend'
 import { Badge, Button, ChoiceField, FormRow, NumberField, SegmentedSwitch, Switch, TextField } from '@ui/components'
+import { SimulatedHardware } from '../sim/SimulatedHardware'
 import type { useLink } from './useLink'
 
 /** The link on its way up or up: the state a board's row names (`status`), and the one connection button: its colour and icon say
@@ -16,7 +17,14 @@ const LINK_VIEW: Partial<Record<LinkState, { status: string; label: string; tone
 const TRANSPORT_OPTIONS: readonly (readonly [TransportKind, string])[] = [
   ['ble', 'Bluetooth'],
   ['mqtt', 'MQTT'],
+  ['sim', 'Simulated'],
 ]
+
+/** Why the transport cannot be used here (`useLink` `available`). */
+const NOT_HERE: Partial<Record<TransportKind, string>> = {
+  ble: 'This browser has no Web Bluetooth. Use Chrome or Edge.',
+  sim: 'The simulated board runs in the desktop app only.',
+}
 
 /** The board's address as typed: kept as written while it is edited, given on leaving the field when it is one (`mqttMac`). */
 function AddressField({ address, disabled, onCommit }: { address: string | undefined; disabled: boolean; onCommit: (address: string) => void }) {
@@ -68,10 +76,11 @@ function BoardRow({ status, tone, name, detail, detailTitle, active, onShow }: {
   )
 }
 
-/** The right panel when the connection button is open: the transport (Bluetooth or MQTT), the board the app connects to and the boards
+/** The right panel when the connection button is open: the transport (Bluetooth, MQTT or the simulated board), the board the app connects to and the boards
  *  linked to it, each a row (its state, its name, its address or topic folded under it), the one connection button, then for Bluetooth the
- *  boards nearby to pick from (desktop app), switching to another board and connecting automatically, for MQTT the broker and the board's name. */
-export function ConnectionPanel({ main, own, linked, shown, onShow, auto, onAuto }: {
+ *  boards nearby to pick from (desktop app), switching to another board and connecting automatically, for MQTT the broker and the
+ *  board's name, for the simulated board its hardware. */
+export function ConnectionPanel({ main, own, linked, shown, onShow, auto, onAuto, nameOf }: {
   /** The app's own connection (useLink). */
   main: ReturnType<typeof useLink>
   /** The board of the project that is connected, once it is known which one it is. */
@@ -83,8 +92,10 @@ export function ConnectionPanel({ main, own, linked, shown, onShow, auto, onAuto
   onShow: (board: number) => void
   auto: boolean
   onAuto: (on: boolean) => void
+  /** The project's name for a device of the connected board. */
+  nameOf: (device: number) => string | undefined
 }) {
-  const { state, board, searching, bluetoothOff, reason, available, scan, transport, mqtt } = main
+  const { state, board, searching, bluetoothOff, reason, available, scan, transport, mqtt, hardware } = main
   const many = linked.length > 0
   const up = state === 'connected' || state === 'reconnecting'
   // With the computer's Bluetooth off nothing is looked for (only whether it is on again): nothing to stop.
@@ -100,8 +111,8 @@ export function ConnectionPanel({ main, own, linked, shown, onShow, auto, onAuto
   const { broker, address, name: boardName } = mqtt.settings
   // Over MQTT the address is the shown board's until one is connected, then that one's.
   const topics = mqttMac(up ? main.address : address)
-  const ownName = own?.name ?? (ble ? board?.name ?? 'no board' : boardName)
-  const ownDetail = ble ? board?.address : topics ? mqttSessionFilter(topics) : undefined
+  const ownName = own?.name ?? (ble ? board?.name ?? 'no board' : transport === 'sim' ? 'Simulated board' : boardName)
+  const ownDetail = ble ? board?.address : transport === 'mqtt' && topics ? mqttSessionFilter(topics) : undefined
   return (
     <div className="connection-panel">
       <SegmentedSwitch label="Connection transport" options={TRANSPORT_OPTIONS} value={transport} onChange={(next) => void main.setTransport(next)} />
@@ -117,7 +128,7 @@ export function ConnectionPanel({ main, own, linked, shown, onShow, auto, onAuto
             active={id !== undefined && shown === id} {...(id !== undefined ? { onShow: () => onShow(id) } : {})} />
         })}
       </div>
-      {ble && !available && <p className="connection-error">This browser has no Web Bluetooth. Use Chrome or Edge.</p>}
+      {!available && <p className="connection-error">{NOT_HERE[transport]}</p>}
       {reason && state !== 'connected' && <p className={searching ? undefined : 'connection-error'}>{reason}</p>}
       <div className="connection-actions">
         <Button block className={`connection-state ${view?.tone ?? ''}`} disabled={!available || bluetoothOff}
@@ -126,7 +137,7 @@ export function ConnectionPanel({ main, own, linked, shown, onShow, auto, onAuto
           {view?.label ?? 'Connect'}
         </Button>
       </div>
-      {ble ? (
+      {ble && (
         <>
           {scan && (
             <ChoiceField<string> value={undefined} placeholder={scan.length ? 'Pick a board' : 'Looking for boards…'}
@@ -138,7 +149,9 @@ export function ConnectionPanel({ main, own, linked, shown, onShow, auto, onAuto
           </div>
           <Switch checked={auto} onChange={onAuto} label="Connect automatically" />
         </>
-      ) : (
+      )}
+      {hardware && <SimulatedHardware hardware={hardware} nameOf={nameOf} />}
+      {transport === 'mqtt' && (
         <>
           <div className="connection-board">
             <span className="connection-board-label">MQTT broker</span>

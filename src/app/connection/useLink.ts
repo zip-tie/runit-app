@@ -5,6 +5,9 @@ import {
   mqttDeviceAddress,
   RunitLink,
   Services,
+  SIM_BOARD,
+  SimHardware,
+  SimPlatform,
   SwitchablePlatform,
   tcpMqttStream,
   WebBluetoothPlatform,
@@ -25,8 +28,8 @@ import { DesktopScanner } from './scanner'
 
 /*
  * The connection for the screens (connection.ts does the work): the link's state, the user's board, Connect / Disconnect / Switch board,
- * the desktop app's list of boards nearby while the user picks one, and switching between Bluetooth and MQTT transports over one
- * persistent `RunitLink` (`SwitchablePlatform`). The broker, with its login, is the project's (`MqttSettings`); the board an MQTT
+ * the desktop app's list of boards nearby while the user picks one, and switching between Bluetooth, MQTT and the simulated board
+ * over one persistent `RunitLink` (`SwitchablePlatform`). The broker, with its login, is the project's (`MqttSettings`); the board an MQTT
  * session opens is the one whose address the project remembers.
  */
 
@@ -43,7 +46,7 @@ export interface MqttSettings {
   readonly setAddress: (address: string) => void
 }
 
-const parseTransport = (raw: string): TransportKind => (raw === 'mqtt' ? 'mqtt' : 'ble')
+const parseTransport = (raw: string): TransportKind => (raw === 'mqtt' || raw === 'sim' ? raw : 'ble')
 
 const store: BoardStore = {
   read: () => readStored(BOARD_KEY, parseRemembered, undefined),
@@ -69,16 +72,23 @@ interface Held {
   readonly platform: SwitchablePlatform
   readonly mqttClient: MqttClient
   readonly hasTcp: boolean
+  /** The simulated board's hardware; undefined outside the desktop app. */
+  readonly hardware: SimHardware | undefined
   transport: TransportKind
   /** The project's, set at each render of `useLink`. */
   settings: MqttSettings
-  mqttError?: string
+  /** Why the last Connect over MQTT, or to the simulated board, did not work. */
+  error?: string
   readonly listeners: Set<() => void>
   notify(): void
   connectBroker(): Promise<void>
   disconnectBroker(): Promise<void>
   setTransport(next: TransportKind): Promise<void>
   connectMqttSession(): Promise<void>
+  /** Switches the simulated board on and connects to it. */
+  connectSim(): Promise<void>
+  /** Ends the connection; a simulated board goes off with it. */
+  disconnect(): Promise<void>
   disconnectAll(): Promise<void>
 }
 
@@ -97,7 +107,9 @@ const make = (settings: MqttSettings): Held => {
     ensureConnected: () => held.connectBroker(),
     getBoard: () => ({ address: held.settings.address, name: held.settings.name }),
   })
-  const platform = new SwitchablePlatform(blePlatform, mqttPlatform)
+  const sim = bridge?.sim
+  const hardware = sim && new SimHardware(sim)
+  const platform = new SwitchablePlatform({ ble: blePlatform, mqtt: mqttPlatform, sim: new SimPlatform(sim, defs) })
   const initialTransport = readStored(TRANSPORT_KEY, parseTransport, 'ble')
   platform.setMode(initialTransport)
 
@@ -111,6 +123,7 @@ const make = (settings: MqttSettings): Held => {
     platform,
     mqttClient,
     hasTcp,
+    hardware,
     transport: initialTransport,
     settings,
     listeners: new Set(),
@@ -140,11 +153,9 @@ const make = (settings: MqttSettings): Held => {
     },
     async setTransport(next) {
       if (this.transport === next) return
-      if (link.state !== 'idle' || connection.current.searching || connection.current.choosing) {
-        await connection.disconnect()
-      }
+      if (link.state !== 'idle' || connection.current.searching || connection.current.choosing || this.transport === 'sim') await this.disconnect()
       this.transport = next
-      this.mqttError = undefined
+      this.error = undefined
       platform.setMode(next)
       writeStored(TRANSPORT_KEY, next)
       this.notify()
@@ -155,25 +166,51 @@ const make = (settings: MqttSettings): Held => {
       } else if (link.state !== 'idle') {
         await connection.disconnect()
       }
-      this.mqttError = undefined
+      this.error = undefined
       this.notify()
       try {
         if (!mqttClient.connected) await this.connectBroker()
         await link.connect(await mqttPlatform.requestDevice(), { retry: true })
       } catch (error) {
-        this.mqttError = error instanceof Error ? error.message : String(error)
+        this.error = errorText(error)
         this.notify()
         throw error
       }
     },
-    async disconnectAll() {
+    async connectSim() {
+      this.error = undefined
+      this.notify()
+      try {
+        await sim?.start()
+      } catch (error) {
+        this.error = errorText(error)
+        this.notify()
+        return
+      }
+      // A board that was on before this page was opened has told its controls already.
+      void hardware?.refresh().catch(() => undefined)
+      await link.connect(SIM_BOARD, { retry: true })
+    },
+    async disconnect() {
+      this.error = undefined
+      this.notify()
       await connection.disconnect()
+      if (this.transport === 'sim') {
+        await sim?.stop()
+        hardware?.off()
+      }
+    },
+    async disconnectAll() {
+      await this.disconnect()
       if (mqttClient.connected) await mqttClient.disconnect()
     },
   }
 
   return held
 }
+
+/** An error's text; Electron puts the name of the call before the one of its main process. */
+const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
 
 const page = globalThis as { __runitConnection?: Held }
 
@@ -197,7 +234,7 @@ export function useLink(auto: boolean, settings: MqttSettings) {
   useEffect(() => { if (!state.choosing) setScan([]) }, [state.choosing])
 
   const transport = held.transport
-  const available = transport === 'mqtt' ? true : bleAvailable
+  const available = transport === 'ble' ? bleAvailable : transport === 'sim' ? held.hardware !== undefined : true
 
   // Connect automatically: at load, and when the switch is turned on (Bluetooth only — MQTT needs explicit broker target).
   useEffect(() => { if (auto && transport === 'ble' && bleAvailable) connection.auto() }, [auto, transport, bleAvailable, connection])
@@ -217,17 +254,14 @@ export function useLink(auto: boolean, settings: MqttSettings) {
   const setTransport = useCallback((next: TransportKind) => held.setTransport(next), [held])
   const connect = useCallback(() => {
     if (held.transport === 'mqtt') return held.connectMqttSession().catch(() => undefined)
+    if (held.transport === 'sim') return held.connectSim().catch(() => undefined)
     return connection.connect()
   }, [held, connection])
-  const disconnect = useCallback(() => {
-    held.mqttError = undefined
-    held.notify()
-    return connection.disconnect()
-  }, [held, connection])
+  const disconnect = useCallback(() => held.disconnect(), [held])
 
   // While the board is looked for the link has no state of its own yet: the screens show it as connecting.
   const linkState: LinkState = state.searching || state.choosing ? 'connecting' : state.link
-  const reason = transport === 'mqtt' ? (state.reason ?? held.mqttError) : state.reason
+  const reason = transport === 'ble' ? state.reason : state.reason ?? held.error
   return {
     link: connection.link,
     state: linkState,
@@ -235,9 +269,9 @@ export function useLink(auto: boolean, settings: MqttSettings) {
     board: state.board as RememberedBoard | undefined,
     /**
      * The BLE address of the board on the link: over MQTT the one its topics are named by, whichever board is shown
-     * since.
+     * since. The simulated board has none.
      */
-    address: transport === 'mqtt' ? mqttDeviceAddress(connection.link.device) : state.board?.address,
+    address: transport === 'mqtt' ? mqttDeviceAddress(connection.link.device) : transport === 'ble' ? state.board?.address : undefined,
     searching: transport === 'ble' ? state.searching : false,
     /** The computer's Bluetooth is off while the board is looked for. */
     bluetoothOff: transport === 'ble' ? state.bluetoothOff : false,
@@ -245,6 +279,8 @@ export function useLink(auto: boolean, settings: MqttSettings) {
     scan: desktop && transport === 'ble' && state.choosing ? scan : undefined,
     available,
     bleAvailable,
+    /** The simulated board's hardware, while the app is on that board. */
+    hardware: transport === 'sim' ? held.hardware : undefined,
     transport,
     setTransport,
     choose,

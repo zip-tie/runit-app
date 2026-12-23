@@ -1,0 +1,14 @@
+/* The simulated board's hardware: one line a control, its name, then the value to set or to see in one column. */
+.sim-hardware { display: flex; flex-direction: column; gap: 14px; }
+.sim-device { display: flex; flex-direction: column; gap: 6px; }
+.sim-device h4 { margin: 0; font-size: var(--text-sm); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.sim-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 28px; align-items: center; gap: 8px; min-height: 32px; }
+.sim-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim-unit { color: var(--muted); font-size: var(--text-sm); }
+.sim-value, .sim-switch { grid-column: 2 / -1; }
+/* The switch's track starts on the values' left edge, in a field's height. */
+.sim-switch .switch { height: 32px; margin-left: -11px; padding-block: 0; }
+.sim-value { font-family: var(--font-mono); font-size: var(--text-sm); }
+.sim-serial { display: flex; flex-direction: column; gap: 6px; }
+.sim-sent { margin: 0; height: 96px; overflow: auto; padding: 8px; border: 1px solid var(--divider); border-radius: 6px; color: var(--muted); font-family: var(--font-mono); font-size: var(--text-sm); white-space: pre-wrap; word-break: break-all; }
+.sim-send { display: flex; align-items: center; gap: 6px; }
