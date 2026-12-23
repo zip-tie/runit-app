@@ -66,10 +66,13 @@ describe('protocol frame and transport framing', () => {
     expect(frameRequest(stored)).toEqual({ key: 9, body })
     expect(() => frameRequest(new Uint8Array([9]))).toThrow(RangeError)
 
-    const helloBytes = encodeHello(defs, { id: 3, bootId: 0xdeadbeef, buildId: 0x12345678 })
+    const hello = { id: 3, bootId: 0xdeadbeef, buildId: 0x12345678, peerBootId: 0x89abcdef, open: true }
+    const helloBytes = encodeHello(defs, hello)
     expect(helloBytes.length).toBe(defs.frameHead + 1 + HELLO_BYTES)
     const helloFrame = decodeFrame(defs, helloBytes)!
-    expect(decodeHello(defs, helloFrame)).toEqual({ id: 3, bootId: 0xdeadbeef, buildId: 0x12345678 })
+    expect(decodeHello(defs, helloFrame)).toEqual(hello)
+    const first = encodeHello(defs, { id: 0xf0, bootId: 1, peerBootId: 0, open: false })
+    expect(decodeHello(defs, decodeFrame(defs, first)!)).toEqual({ id: 0xf0, bootId: 1, buildId: 0, peerBootId: 0, open: false })
   })
 
   it('fragments and reassembles single- and multi-packet frames', () => {

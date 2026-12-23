@@ -5,7 +5,7 @@ import { bundledEnumValue, bundledLimit } from '../definitions'
 import type { LinkDefinitions } from '../definitions'
 import { createDeviceCall, createProviderCall, lifecycleOf, PROVIDER_COMMANDS, serviceCall } from '../protocol/calls'
 import type { ServiceCall } from '../protocol/calls'
-import { decodeFrame, encodeFrame, encodeHello, requestFrame } from '../protocol/frame'
+import { decodeFrame, decodeHello, encodeFrame, encodeHello, requestFrame } from '../protocol/frame'
 import { WATCH_COMMANDS } from '../protocol/watches'
 import type { BleChannel, BleDeviceRef, BlePlatform, OpenHandlers, OpenSpec } from '../transport/types'
 import { BRIDGE_BLE_PROVIDER, parseBleAddr } from './bleScan'
@@ -248,7 +248,7 @@ export class ProxyPlatform implements BlePlatform {
 
     const boardId = peer.peerId
     const buildId = peer.buildId
-    const bootId = ((this.master.session?.bootId ?? 1) ^ (boardId << 8) ^ (buildId & 0xff)) >>> 0
+    const bootId = ((this.master.session?.bootId ?? 1) ^ (boardId << 8) ^ (buildId & 0xff)) >>> 0 || 1 // 0 is a hello's "none"
     const defs = this.master.defs
     let clientId = defs.src.clientFirst
     let closed = false
@@ -335,9 +335,10 @@ export class ProxyPlatform implements BlePlatform {
         const frame = decodeFrame(defs, bytes)
         if (!frame) return
         if (frame.kind === defs.kind.control) {
-          if (frame.data[0] === defs.control.hello) {
-            clientId = frame.src
-            deliverSession(encodeHello(defs, { id: boardId, bootId, buildId }))
+          const hello = decodeHello(defs, frame)
+          if (hello && !hello.open) {
+            clientId = hello.id
+            deliverSession(encodeHello(defs, { id: boardId, bootId, buildId, peerBootId: hello.bootId, open: true }))
           }
           return
         }

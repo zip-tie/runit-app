@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import { bundledLinkDefinitions, bundledServiceCatalog } from '../definitions'
-import { decodeFrame, encodeControl, encodeFrame, encodeHello } from '../protocol/frame'
+import { decodeFrame, decodeHello, encodeFrame, encodeHello } from '../protocol/frame'
+import type { Hello } from '../protocol/frame'
 import type { BleChannel, BlePlatform, OpenHandlers } from '../transport/types'
 import { RunitLink } from './link'
+import type { LinkStatus } from './link'
 
-function makeFakePlatform(options: { autoAnswerHello?: boolean } = {}) {
+const BOARD = { id: 1, bootId: 0x11223344, buildId: 0x55667788 }
+
+/** A platform whose board follows the hello's rules (sys_session.md "Flow") and answers requests on an open session only. */
+function makeFakePlatform() {
   const defs = bundledLinkDefinitions()
   const catalog = bundledServiceCatalog()
   const channels: {
@@ -12,11 +17,21 @@ function makeFakePlatform(options: { autoAnswerHello?: boolean } = {}) {
     written: Uint8Array[]
     close: ReturnType<typeof vi.fn>
     answerHello: boolean
+    /** The session is open at the board. */
+    open: boolean
   }[] = []
 
   const sendToLink = (ch: (typeof channels)[number], characteristic: number, frame: Uint8Array) => {
     ch.handlers.onFrame(characteristic, frame)
   }
+  const boardHello = (ch: (typeof channels)[number], hello: Pick<Hello, 'peerBootId' | 'open'> & Partial<Hello>) =>
+    sendToLink(ch, defs.gatt.session, encodeHello(defs, { ...BOARD, ...hello }))
+  /** The hellos the link wrote, in order. */
+  const hellos = (ch: (typeof channels)[number]): Hello[] =>
+    ch.written.flatMap((bytes) => {
+      const frame = decodeFrame(defs, bytes)
+      return (frame && decodeHello(defs, frame)) ?? []
+    })
 
   const platform: BlePlatform = {
     available: true,
@@ -27,7 +42,8 @@ function makeFakePlatform(options: { autoAnswerHello?: boolean } = {}) {
         handlers,
         written: [] as Uint8Array[],
         close: vi.fn(async () => {}),
-        answerHello: options.autoAnswerHello ?? true,
+        answerHello: true,
+        open: false,
       }
       channels.push(ch)
 
@@ -36,11 +52,12 @@ function makeFakePlatform(options: { autoAnswerHello?: boolean } = {}) {
           ch.written.push(bytes)
           const frame = decodeFrame(defs, bytes)
           if (!frame) return
-          if (frame.kind === defs.kind.control && frame.data[0] === defs.control.hello && ch.answerHello) {
-            queueMicrotask(() => {
-              sendToLink(ch, defs.gatt.session, encodeHello(defs, { id: 1, bootId: 0x11223344, buildId: 0x55667788 }))
-            })
-          } else if (frame.kind === defs.kind.request) {
+          const hello = decodeHello(defs, frame)
+          if (hello && ch.answerHello) {
+            ch.open = hello.peerBootId === BOARD.bootId
+            const open = ch.open
+            if (!hello.open || !open) queueMicrotask(() => boardHello(ch, { peerBootId: hello.bootId, open }))
+          } else if (frame.kind === defs.kind.request && ch.open) {
             const peersKey = catalog.service('SESSION').key
             if (frame.key === peersKey) {
               queueMicrotask(() => {
@@ -67,10 +84,100 @@ function makeFakePlatform(options: { autoAnswerHello?: boolean } = {}) {
     }),
   }
 
-  return { defs, platform, channels, sendToLink }
+  return { defs, platform, channels, sendToLink, boardHello, hellos }
 }
 
 describe('RunitLink', () => {
+  const options = { reconnect: { openTimeoutMs: 5000, delaysMs: [0], maxAttempts: 1 } }
+  const device = { id: 'b1', name: 'Board' }
+
+  it('opens the session with a hello that names the board, before its first request', async () => {
+    const fake = makeFakePlatform()
+    const link = new RunitLink(fake.platform, options)
+    await link.connect(device)
+
+    const ch = fake.channels[0]!
+    const [first, second, ...more] = fake.hellos(ch)
+    expect(first).toMatchObject({ id: link.clientId, buildId: 0, peerBootId: 0, open: false })
+    expect(first!.bootId).toBeGreaterThan(0)
+    expect(second).toEqual({ ...first, peerBootId: BOARD.bootId, open: true })
+    expect(more).toEqual([])
+    expect(ch.written.map((bytes) => decodeFrame(fake.defs, bytes)!.kind)).toEqual([fake.defs.kind.control, fake.defs.kind.control, fake.defs.kind.request])
+    expect(link.session).toMatchObject({ boardId: BOARD.id, bootId: BOARD.bootId, buildId: BOARD.buildId })
+    await link.disconnect()
+  })
+
+  it('names the board it knows when the link comes back, so the session needs no second hello', async () => {
+    const fake = makeFakePlatform()
+    const link = new RunitLink(fake.platform, options)
+    await link.connect(device)
+    fake.channels[0]!.handlers.onClosed('out of range')
+    await vi.waitFor(() => expect(link.state).toBe('connected'))
+
+    const [before] = fake.hellos(fake.channels[0]!)
+    expect(fake.hellos(fake.channels[1]!)).toEqual([{ ...before, peerBootId: BOARD.bootId, open: false }])
+    await link.disconnect()
+  })
+
+  it('answers a hello that does not name it while the session opens, and opens on the one that does', async () => {
+    const fake = makeFakePlatform()
+    const link = new RunitLink(fake.platform, options)
+    const connecting = link.connect(device)
+    await vi.waitFor(() => expect(fake.channels).toHaveLength(1))
+    const ch = fake.channels[0]!
+    ch.answerHello = false // the board has not heard this client yet: what it says is its own first hello
+    await vi.waitFor(() => expect(fake.hellos(ch)).toHaveLength(1))
+    fake.boardHello(ch, { peerBootId: 0, open: false })
+    expect(fake.hellos(ch)[1]).toMatchObject({ peerBootId: BOARD.bootId, open: false })
+    expect(link.session).toBeUndefined()
+    expect(link.state).toBe('connecting')
+
+    ch.open = true
+    fake.boardHello(ch, { peerBootId: fake.hellos(ch)[0]!.bootId, open: true })
+    await connecting
+    expect(fake.hellos(ch)).toHaveLength(2) // the board is open: nothing more to say
+    await link.disconnect()
+  })
+
+  it.each([
+    ['the board restarted', 7, 'The board restarted.'],
+    ['the board ended its side', BOARD.bootId, 'The board ended the session.'],
+  ])('opens the session again when %s', async (_name, bootId, reason) => {
+    const fake = makeFakePlatform()
+    const link = new RunitLink(fake.platform, options)
+    await link.connect(device)
+    const ch = fake.channels[0]!
+    const said = fake.hellos(ch).length
+    const statuses: LinkStatus[] = []
+    link.onStatus((status) => statuses.push(status))
+    fake.boardHello(ch, { bootId, peerBootId: 0, open: false })
+    expect(statuses).toEqual([{ state: 'reconnecting', reason, attempt: 0 }])
+    await vi.waitFor(() => expect(link.state).toBe('connected'))
+    expect(fake.hellos(ch)[said]).toMatchObject({ peerBootId: bootId, open: false })
+    expect(fake.channels).toHaveLength(1) // on the same channel
+    await link.disconnect()
+  })
+
+  it('keeps the session through the other hellos of the board', async () => {
+    const fake = makeFakePlatform()
+    const link = new RunitLink(fake.platform, options)
+    await link.connect(device)
+    const ch = fake.channels[0]!
+    const [me] = fake.hellos(ch)
+    const said = ch.written.length
+
+    fake.boardHello(ch, { peerBootId: me!.bootId, open: true }) // said twice
+    expect(ch.written).toHaveLength(said)
+    fake.boardHello(ch, { id: 9, peerBootId: me!.bootId, open: true }) // another id
+    expect(link.session?.boardId).toBe(9)
+    expect(ch.written).toHaveLength(said)
+    fake.boardHello(ch, { id: 9, peerBootId: me!.bootId, open: false }) // the hello that opens the board's side was lost
+    expect(ch.written).toHaveLength(said + 1)
+    expect(fake.hellos(ch).at(-1)).toEqual({ ...me, peerBootId: BOARD.bootId, open: true })
+    expect(link.state).toBe('connected')
+    await link.disconnect()
+  })
+
   it('connects, handles request/response, emits raw logs stream and sends NO_SESSION on disconnect', async () => {
     vi.useFakeTimers()
     const fake = makeFakePlatform()
@@ -112,7 +219,7 @@ describe('RunitLink', () => {
     const ch1 = fake.channels[0]!
     // Stop answering HELLO on ch1 so reopenSession() stalls and times out
     ch1.answerHello = false
-    fake.sendToLink(ch1, fake.defs.gatt.session, encodeControl(fake.defs, 1, fake.defs.control.noSession))
+    fake.boardHello(ch1, { peerBootId: 0, open: false })
     expect(link.state).toBe('reconnecting')
 
     // Disconnect ch1 and connect a brand new channel before ch1's reopenSession() times out

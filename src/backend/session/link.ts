@@ -21,14 +21,16 @@ export const DEADMAN_COMMANDS = { service: 'SYS', set: 'DEADMAN', timeout: 'time
  *   - Opening is one call of the platform: the runIT service, written on its session characteristic, heard on the same one
  *     and on the ones with no session the board has (`logs`: the log lines, `telemetry`: the watches' entries). The platform
  *     takes and gives whole frames, however they travel (transport/types.ts). Then the session: this client's HELLO (its id as
- *     the source, a boot id of its own), until the board answers with its HELLO (its id, boot id, build), then SESSION PEERS for
- *     this session's dead-man. Nothing is subscribed: the board's setup links its errors and events to the session and its logs
- *     and watches to their characteristics.
+ *     the source, a boot id of its own), until the board answers with a HELLO (its id, boot id, build) that names this client's
+ *     boot id, and one more HELLO when the board is not open yet; then SESSION PEERS for this session's dead-man. The first HELLO
+ *     names the board's last boot id, so a session the board still has open goes on. Nothing is subscribed: the board's setup links
+ *     its errors and events to the session and its logs and watches to their characteristics.
  *   - Every frame has the header of cmd.md: an ANSWER settles its request (seq and key), a PUSH is a stream by its key (a
  *     module's number: `errors`, `events`, `logs`, `watches`, `remote`), a CONTROL is the session's own.
- *   - With the dead-man on, something goes to the board at least every third of its time (a PING when nothing else does). A
- *     NO_SESSION or a HELLO with a new boot id (the board restarted, or ended the session) fails the requests on the way and opens
- *     the session again. `disconnect()` sends NO_SESSION first: the board ends the session at once and frees the client's id.
+ *   - With the dead-man on, something goes to the board at least every third of its time (a PING when nothing else does). A HELLO
+ *     with a new boot id (the board restarted), or one that does not name this client (the board ended the session), fails the
+ *     requests on the way and opens the session again. `disconnect()` sends NO_SESSION first: the board ends the session at once
+ *     and frees the client's id.
  *   - A link that drops by itself is reopened at once (the first attempt has no delay), the delays growing to a ceiling, until
  *     `disconnect()`. A request on the wire when it drops fails `link-lost` (it may have run); one given while the link comes back
  *     waits for it, up to `waitForLinkMs`.
@@ -38,7 +40,7 @@ export const DEADMAN_COMMANDS = { service: 'SYS', set: 'DEADMAN', timeout: 'time
 
 const DEFAULT_RECONNECT: ReconnectPolicy = { delaysMs: [0, 100, 250, 500, 1000, 2000], maxAttempts: Number.POSITIVE_INFINITY, openTimeoutMs: 10_000 }
 
-/** A HELLO that gets no answer is sent again this often while the session opens. */
+/** The HELLO is sent again this often while the session opens. */
 const HELLO_RETRY_MS = 500
 /** `disconnect()` waits at most this long for its NO_SESSION to be written: a link that hangs still closes. */
 const BYE_WAIT_MS = 300
@@ -60,8 +62,10 @@ export class RunitLink {
   private readonly streamHandlers = new Set<(frame: StreamFrame) => void>()
   private readonly diagnosticHandlers = new Set<(diagnostic: LinkDiagnostic) => void>()
   private readonly waiters = new Set<{ resolve: () => void; reject: (error: Error) => void }>()
-  /** This client's boot id, one per link: the board sees another one as a client that started over. */
-  private readonly bootId = Math.floor(Math.random() * 0x100000000) >>> 0
+  /** This client's boot id, one per link, never 0: the board sees another one as a client that started over. */
+  private readonly bootId = 1 + Math.floor(Math.random() * 0xffffffff)
+  /** The boot id of the board's last HELLO; 0: none came yet. */
+  private boardBootId = 0
   private channel: BleChannel | undefined
   private generation = 0
   private wanted = false
@@ -262,7 +266,7 @@ export class RunitLink {
     this.resolveWaiters()
   }
 
-  /** HELLO until the board answers with its own, then SESSION PEERS for this session's dead-man; the PINGs start. */
+  /** HELLO until the board answers with one that names this client, then SESSION PEERS for this session's dead-man; the PINGs start. */
   private async openSession(limitMs: number): Promise<void> {
     this.sessionInfo = undefined
     const answered = new Promise<Hello>((resolve) => (this.helloWaiter = resolve))
@@ -271,13 +275,14 @@ export class RunitLink {
     try {
       while (!hello) {
         if (Date.now() > deadline) throw new Error(`The board did not open a session within ${limitMs} ms.`)
-        await this.sendFrame(encodeHello(this.defs, { id: this.clientId, bootId: this.bootId }))
+        await this.sendHello(false)
         hello = await Promise.race([answered, sleep(HELLO_RETRY_MS).then(() => undefined)])
       }
     } finally {
       this.helloWaiter = undefined
     }
     this.sessionInfo = { clientId: this.clientId, boardId: hello.id, bootId: hello.bootId, buildId: hello.buildId, deadmanMs: 0 }
+    if (!hello.open) await this.sendHello(true) // the board opens its side with it, before the requests come
     const call = peersCall(this.catalog)
     const peers = readPeers(call, await this.commands.request(call.request, { label: call.label }), this.defs.src.none)
     const mine = peers.find((peer) => peer.open && peer.peerId === this.clientId)
@@ -304,22 +309,34 @@ export class RunitLink {
     }, Math.max(20, time / 10))
   }
 
+  /** This client's HELLO: whose it has (the board's boot id) and whether the session is open here. */
+  private sendHello(open: boolean): Promise<void> {
+    return this.sendFrame(encodeHello(this.defs, { id: this.clientId, bootId: this.bootId, peerBootId: this.boardBootId, open }))
+  }
+
+  /** The rules of sys_session.md "Flow", the client's side of them. */
   private onControl(frame: Frame): void {
     const hello = decodeHello(this.defs, frame)
-    if (hello) {
-      const known = this.sessionInfo
-      if (this.helloWaiter) {
+    if (!hello) return
+    this.boardBootId = hello.bootId
+    const named = hello.peerBootId === this.bootId
+    if (this.helloWaiter) {
+      if (named) {
         this.helloWaiter(hello)
         this.helloWaiter = undefined
-      } else if (known && known.bootId !== hello.bootId) this.reopenSession('The board restarted.')
-      else if (known && known.boardId !== hello.id) {
-        // The same start under another id (the app gave it one): the session goes on.
-        this.sessionInfo = { ...known, boardId: hello.id }
-        this.statusHandlers.forEach((handler) => handler(this.status))
-      }
+      } else void this.sendHello(false).catch(() => undefined) // the board has not this client's hello: the answer names the board
       return
     }
-    if (frame.data[0] === this.defs.control.noSession && this.sessionInfo) this.reopenSession('The board ended the session.')
+    const session = this.sessionInfo
+    if (!session) return
+    if (session.bootId !== hello.bootId) return this.reopenSession('The board restarted.')
+    if (!named) return this.reopenSession('The board ended the session.')
+    if (session.boardId !== hello.id) {
+      // The same start under another id (the app gave it one): the session goes on.
+      this.sessionInfo = { ...session, boardId: hello.id }
+      this.statusHandlers.forEach((handler) => handler(this.status))
+    }
+    if (!hello.open) void this.sendHello(true).catch(() => undefined) // the one that opens the board's side was lost
   }
 
   /** The board has no session with this client any more: the requests on the way are lost, the session opens again. */
