@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { bundledServiceCatalog } from '@backend'
 import { emptyProject, type ProjectFile } from '../project/projectFile'
 import {
   addBoard,
@@ -8,6 +9,7 @@ import {
   connectedBoard,
   forgetBoard,
   freeBoardName,
+  linkedBoardDevices,
   linkedBoardId,
   mainBoardId,
   remoteDeviceLabel,
@@ -69,6 +71,19 @@ describe('boards', () => {
     }
     const added = addBoard(project, 1)
     expect(added.project.boards![0]!.name).toBe('Board 2')
+  })
+
+  it('leaves the devices a linked board has on a third board out of linkedBoardDevices()', () => {
+    const catalog = bundledServiceCatalog()
+    const type = [...catalog.devices.values()][0]!
+    const row = { type_id: type.typeId, suspended: false }
+
+    const devices = linkedBoardDevices(catalog, [], [
+      { ...row, id: 20, remote: false },
+      { ...row, id: 21, remote: true },
+    ])
+
+    expect(devices).toEqual([{ id: 20, type: type.id, name: `${type.label} 20` }])
   })
 
   it('clears dangling board references from links in forgetBoard()', () => {

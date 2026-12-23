@@ -272,20 +272,21 @@ export const boardSections = (defs: LinkDefinitions, catalog: ServiceCatalog, pr
 
 /**
  * The devices another board has: those of its profile (with the names the profile gives them), then those it made since (a row
- * of its registry's LIST, `{ id, type_id }`, a type id read as the variant of the board's MCU `platform`), named by that board's
- * own project when present, else by their type and id. A row whose type this app does not know is left out.
+ * of its registry's LIST, `{ id, type_id, remote }`, a type id read as the variant of the board's MCU `platform`), named by that
+ * board's own project when present, else by their type and id. A row whose type this app does not know is left out, and so is a
+ * device of a third board (`remote`): the firmware refuses its use through another board.
  */
 export const linkedBoardDevices = (
   catalog: ServiceCatalog,
   profile: readonly KnownBoardDevice[],
-  rows: readonly { readonly id: unknown; readonly type_id: unknown }[],
+  rows: readonly { readonly id: unknown; readonly type_id: unknown; readonly remote: unknown }[],
   projectDevices: readonly { readonly id: number; readonly name: string }[] = [],
   platform?: string,
 ): KnownBoardDevice[] => {
   const found = [...profile]
   for (const row of rows) {
     const id = Number(row.id)
-    if (found.some((d) => d.id === id)) continue
+    if (row.remote || found.some((d) => d.id === id)) continue
     const type = catalog.typeOf(Number(row.type_id), platform)
     if (!type) continue
     const ownName = projectDevices.find((d) => d.id === id)?.name.trim()

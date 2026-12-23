@@ -160,7 +160,7 @@ export function useBoards(
       const listed = async () => {
         if (catalog.allDevices === undefined) return []
         const { value } = await new Services(remote.link, catalog).device(catalog.allDevices, lifecycleOf(catalog).id, DEVICE_COMMANDS.list, undefined, { side: 'read', label: 'linked board devices LIST' })
-        return value as readonly { readonly id: unknown; readonly type_id: unknown }[]
+        return value as readonly { readonly id: unknown; readonly type_id: unknown; readonly remote: unknown }[]
       }
       void Promise.allSettled([readBoardProfile(remote.link, catalog), listed(), readBoardName(remote.link, catalog), readProjectTag(remote.link, catalog)]).then(([profileResult, listResult, boardNameResult, tagResult]) => {
         const stored = profileResult.status === 'fulfilled' ? profileResult.value : undefined
