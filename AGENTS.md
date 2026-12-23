@@ -11,6 +11,7 @@ Web and Electron desktop app for runIT (React, TypeScript, Vite). Follow root `A
   - `src/ui/` — reusable UI kit and theme tokens.
   - `src/app/` — screens and state wiring.
 - **Project mistakes are diagnostics, never exceptions.**
+- **The simulated board** (Connection, "Simulated"; desktop app run from the workspace) is the real firmware in QEMU: `electron/simBoard.mjs` starts the build of `runit-esp/tests/qemu` (made by `python tests/qemu/run.py` in `runit-esp/`), the transport is `src/backend/transport/simPlatform.ts`. The board describes its simulated hardware itself (`runit-esp/tests/qemu/README.md`): the app knows no chip. Use it to check a screen that needs a board.
 - **Board profile is static hardware config only** (`PROFILE_PARTS` / `asProfile` in `src/app/project/projectFile.ts`): devices, pins, power hardware and start commands — never program, runtime settings, links or actions.
 
 ## UI and theme rules

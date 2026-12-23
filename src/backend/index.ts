@@ -6,7 +6,8 @@
  *   protocol      the frame (the header of every frame, requests, answers, pushes, the session's control frames), the request of
  *                 any catalog command and its answer, the error record, the events, the watches' entries, the GATT table and ways
  *   errors        an error record read for a user: messages from errors.json, the instances it is about, the app's names
- *   transport     BLE: the platform interface, framing, Web Bluetooth
+ *   transport     the platform interface and the platforms: Web Bluetooth, MQTT, the simulated board's console; their framing
+ *   sim           the simulated board's hardware: what a user sets on its inputs and sees on its outputs
  *   session       the commands, the link that keeps itself connected, the catalog's commands, the board's sessions, the watches,
  *                 the dead-man, the records, the errors kept for a user
  */
@@ -48,6 +49,10 @@ export { MqttClient, tcpMqttStream, wsMqttStream } from './transport/mqttClient'
 export type { MqttBrokerState, MqttBrokerStatus, MqttByteStream, MqttConnectOptions, MqttMessageHandler, TcpSocketBridge } from './transport/mqttClient'
 export { MQTT_PROVIDER_IDS, MQTT_PROVIDER_OPS, MQTT_TOPIC_WIRE_SIZE, mqttBridgeTopic, mqttDeviceAddress, mqttLogsTopic, mqttMac, MqttPlatform, mqttSessionFilter, mqttSessionTopic, mqttTelemetryTopic, randomSessionId, SwitchablePlatform } from './transport/mqttPlatform'
 export type { MqttPlatformOptions, TransportKind } from './transport/mqttPlatform'
+export { SIM_BOARD, SimPlatform } from './transport/simPlatform'
+export type { SimBridge, SimLine } from './transport/simPlatform'
+export { SimHardware } from './sim/simHardware'
+export type { SimControl, SimControlKind } from './sim/simHardware'
 export { CommandClient, CommandError } from './session/commands'
 export type { CommandClientOptions, CommandErrorCode, CommandEvent, CommandOptions } from './session/commands'
 export { DEADMAN_COMMANDS, RunitLink } from './session/link'

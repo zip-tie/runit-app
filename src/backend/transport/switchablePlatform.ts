@@ -1,18 +1,15 @@
 import type { BleChannel, BleDeviceRef, BlePlatform, OpenHandlers, OpenSpec } from './types'
 
-export type TransportKind = 'ble' | 'mqtt'
+export type TransportKind = 'ble' | 'mqtt' | 'sim'
 
 /**
- * Delegates `BlePlatform` calls to whichever transport (`ble` or `mqtt`) is currently selected,
+ * Delegates `BlePlatform` calls to whichever transport is currently selected (Bluetooth, MQTT or the simulated board),
  * keeping one stable `RunitLink` instance across the whole app.
  */
 export class SwitchablePlatform implements BlePlatform {
   private _mode: TransportKind = 'ble'
 
-  constructor(
-    readonly ble: BlePlatform,
-    readonly mqtt: BlePlatform,
-  ) {}
+  constructor(private readonly platforms: Readonly<Record<TransportKind, BlePlatform>>) {}
 
   get mode(): TransportKind {
     return this._mode
@@ -23,7 +20,7 @@ export class SwitchablePlatform implements BlePlatform {
   }
 
   private get active(): BlePlatform {
-    return this._mode === 'mqtt' ? this.mqtt : this.ble
+    return this.platforms[this._mode]
   }
 
   get available(): boolean {

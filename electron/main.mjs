@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createSimBoard } from './simBoard.mjs'
 
 /*
  * The desktop app: the same page as in the browser, in Electron's Chromium. What it adds is the board chooser. Electron has no
@@ -172,6 +173,17 @@ const createWindow = () => {
     mqttSockets.delete(id)
     socket.destroy()
   })
+  // The simulated board (simBoard.mjs), from the build beside this repository: it is not packed into the installed app.
+  const simBoard = createSimBoard({
+    buildDir: process.env.RUNIT_SIM_DIR ?? at('../../runit-esp/build_qemu_esp32s3'),
+    flashFile: path.join(app.getPath('userData'), 'simulated-board', 'flash.bin'),
+    onData: (line, bytes) => sendToWindow('sim:data', line, bytes),
+    onClosed: (reason) => sendToWindow('sim:closed', reason),
+  })
+  ipcMain.handle('sim:start', (event) => (own(event) ? simBoard.start() : Promise.reject(new Error('Invalid sender'))))
+  ipcMain.handle('sim:stop', (event) => (own(event) ? simBoard.stop() : Promise.reject(new Error('Invalid sender'))))
+  ipcMain.handle('sim:write', (event, line, data) => (own(event) ? simBoard.write(line, data) : Promise.reject(new Error('Invalid sender'))))
+  process.once('exit', simBoard.kill)
   // Optional external descriptor bundle (`RUNIT_DESCRIPTORS_DIR` or `<app>/descriptors/bundle.json`), so JSON descriptors
   // can be updated without rebuilding the desktop app.
   const readJson = (file) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : undefined)
@@ -230,6 +242,8 @@ const createWindow = () => {
     window.webContents.send('app:leaving')
   })
   window.on('closed', () => {
+    simBoard.kill()
+    process.removeListener('exit', simBoard.kill)
     for (const socket of mqttSockets.values()) socket.destroy()
     mqttSockets.clear()
     ipcMain.removeAllListeners('app:left')
@@ -253,6 +267,7 @@ const createWindow = () => {
     ipcMain.removeHandler('mqtt:write')
     ipcMain.removeAllListeners('mqtt:close')
     ipcMain.removeHandler('descriptors:load')
+    for (const channel of ['sim:start', 'sim:stop', 'sim:write']) ipcMain.removeHandler(channel)
   })
 
   // The window shows the app's own page only: the preload's bridge (the board chooser, raw TCP for MQTT) must never reach

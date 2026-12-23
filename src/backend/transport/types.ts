@@ -2,7 +2,7 @@
  * What a platform gives the link, and nothing more: choose a board, open a service on it with the characteristics the link
  * names (one written, the others heard), write frames, hear frames, and say when the link is gone. A frame is whole on both
  * sides; how it travels is the platform's business: in pieces of a BLE packet (webBluetooth.ts), as an MQTT message
- * (mqttPlatform.ts), inside a request of another board's link (session/bridge.ts).
+ * (mqttPlatform.ts), among the text of a console (simPlatform.ts), inside a request of another board's link (session/bridge.ts).
  */
 
 export interface BleDeviceRef {

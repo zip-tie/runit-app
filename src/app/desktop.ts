@@ -1,3 +1,5 @@
+import type { SimBridge } from '@backend'
+
 /**
  * The desktop app's board chooser (electron/main.mjs, electron/preload.cjs); `undefined` in a browser. A scan result's `id` is
  * the one the chooser knows, not the `BluetoothDevice.id` the page sees: it is what is remembered to pick the board again.
@@ -46,6 +48,8 @@ export interface Desktop {
   onLeaving(handler: () => Promise<void>): () => void
   /** Raw TCP socket bridge for MQTT brokers in the desktop app. */
   readonly mqtt?: DesktopMqttBridge
+  /** The simulated board, the firmware in QEMU on this computer. */
+  readonly sim?: SimBridge
   /** External descriptor bundle loader (`RUNIT_DESCRIPTORS_DIR` or `<app>/descriptors/`). */
   readonly descriptors?: { load(): Promise<unknown> }
   /** USB serial port chooser bridge for Web Serial (`First flash`). */

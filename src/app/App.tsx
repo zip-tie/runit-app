@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, RotateCw, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Wifi, WifiOff, Workflow, Folder, RefreshCw, MonitorSmartphone, Cast, MonitorPlay } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, FlaskConical, Pencil, Play, Redo2, RotateCw, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Wifi, WifiOff, Workflow, Folder, RefreshCw, MonitorSmartphone, Cast, MonitorPlay } from 'lucide-react'
 import { bundledServiceCatalog, mqttMac, RunitLink } from '@backend'
 import type { LinkState } from '@backend'
 import { ErrorToastProvider, HelpOverlay, MenuOption, OptionMenu, PanelHeader, SegmentedSwitch, ToggleChip, useErrorToast } from '@ui/components'
@@ -88,6 +88,7 @@ import { BoardIdQuestion } from './boards/BoardIdQuestion'
 import { defaultReadings, readablePower } from './power/powerDisplay'
 import type { CodeState } from './code/useCode'
 import { useScreens } from './screens/useScreens'
+import { SimulatedHardware } from './sim/SimulatedHardware'
 import { rotationLabel, screensOf } from './screens/screens'
 import { ScreensExplorer } from './screens/ScreensExplorer'
 import { WidgetPalette } from './screens/WidgetPalette'
@@ -172,6 +173,14 @@ const LINK_VIEW: Record<LinkState, { tone: string; Icon: typeof Bluetooth; title
   connecting: { tone: 'status-warn', Icon: Bluetooth, title: 'Bluetooth: connecting…' },
   idle: { tone: 'status-warn', Icon: Bluetooth, title: 'Bluetooth: not connected' },
   closed: { tone: 'status-warn', Icon: BluetoothOff, title: 'Bluetooth: closed' },
+}
+
+const SIM_LINK_VIEW: Record<LinkState, { tone: string; Icon: typeof FlaskConical; title: string }> = {
+  connected: { tone: 'status-ok', Icon: FlaskConical, title: 'Simulated board: connected' },
+  reconnecting: { tone: 'status-lost', Icon: FlaskConical, title: 'Simulated board: connection lost, reconnecting…' },
+  connecting: { tone: 'status-warn', Icon: FlaskConical, title: 'Simulated board: starting…' },
+  idle: { tone: 'status-warn', Icon: FlaskConical, title: 'Simulated board: off' },
+  closed: { tone: 'status-warn', Icon: FlaskConical, title: 'Simulated board: closed' },
 }
 
 const MQTT_LINK_VIEW: Record<LinkState, { tone: string; Icon: typeof Wifi; title: string }> = {
@@ -342,6 +351,10 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const { link, state } = conn
   /** The app is connected to this board itself. */
   const direct = connected.board === id
+  // The simulated board's hardware beside the device or the pin it belongs to.
+  const simulated = (device: number, pin?: number) => (direct && main.hardware
+    ? { above: <SimulatedHardware hardware={main.hardware} nameOf={devices.nameOf} device={device} {...(pin !== undefined ? { pin } : {})} /> }
+    : {})
   /** Another board is connected: this one is told apart from it. */
   const behind = connected.board !== undefined && !direct
   /** It runs a power manager: read from the connected board; a linked one is taken to. */
@@ -662,9 +675,10 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     panels.setRightOpen(true)
   }
 
-  // The connection button is the app's, whichever board is shown: Bluetooth or MQTT.
+  // The connection button is the app's, whichever board is shown: Bluetooth, MQTT or the simulated board.
   const { tone, Icon: LinkIcon, title: linkTitle } = main.transport === 'mqtt'
     ? MQTT_LINK_VIEW[main.state]
+    : main.transport === 'sim' ? SIM_LINK_VIEW[main.state]
     : !available ? { tone: 'status-warn', Icon: BluetoothOff, title: 'This browser has no Web Bluetooth' }
     : bluetoothOff ? { tone: 'status-lost', Icon: BluetoothOff, title: "Bluetooth is off on this computer: turn it on (the board is looked for until then)" }
     : LINK_VIEW[main.state]
@@ -794,7 +808,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     </button>
   )
   const linkButton = (
-    <button className={`link-toggle ${tone} ${connectionOpen && panels.rightOpen ? 'selected' : ''}`} aria-label="Bluetooth" data-help="The connection to the board: connect, scan for one, or switch to another." title={linkTitle} aria-pressed={connectionOpen && panels.rightOpen} onClick={openConnection}>
+    <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
+      className={`link-toggle ${tone} ${connectionOpen && panels.rightOpen ? 'selected' : ''}`} aria-label="Connection" data-help="The connection to the board: connect, scan for one, or switch to another." title={linkTitle} aria-pressed={connectionOpen && panels.rightOpen} onClick={openConnection}>
       <LinkIcon aria-hidden="true" />
     </button>
   )
@@ -1082,8 +1097,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               )}
               <PowerLive onBoard={onBoard} layout="row" services={devices.services} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} />
               {!covered && testDevice && (ed.pinSelection?.device === testDevice.id
-                ? <PinPanel key={`${profileMode ? 'board' : 'app'}:${testDevice.id}/${ed.pinSelection.pin}`} device={testDevice} pin={ed.pinSelection.pin} state={ed} />
-                : <DeviceTestPanel key={`${profileMode ? 'board' : 'app'}:${testDevice.id}`} device={testDevice} state={ed} />)}
+                ? <PinPanel key={`${profileMode ? 'board' : 'app'}:${testDevice.id}/${ed.pinSelection.pin}`} device={testDevice} pin={ed.pinSelection.pin} state={ed} {...simulated(testDevice.id, ed.pinSelection.pin)} />
+                : <DeviceTestPanel key={`${profileMode ? 'board' : 'app'}:${testDevice.id}`} device={testDevice} state={ed} {...simulated(testDevice.id)} />)}
               {!covered && codeBlock !== undefined && <BlockDetails key={codeBlock} blocks={blocks} code={code} />}
               {!covered && codeVariable !== undefined && <VariableDetails code={code} />}
               {!covered && screenObject !== undefined && <ScreenDetails state={screens} program={project.project.program} others={others} catalog={code.engine.catalog} picked={pickedScreenSource} />}
@@ -1091,7 +1106,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                 {...(state !== 'connected' ? { why: 'Connect the board to debug the program.' } : {})}
                 onStart={() => void vm.run('debug', runSettings.slow, runSettings.stepping, runSettings.stepMs)} onStepping={(how) => void vm.control(how === 'continuous' ? 'normal' : how === 'loop' ? 'scan' : 'block')}
                 onNext={() => void vm.control(vm.stepping === 'step' ? 'next' : 'once')} onRewind={() => void vm.control('restart')} onSlow={(f) => void vm.slowTo(f, runSettings.stepMs)} onStepMs={(ms) => void vm.slowTo(runSettings.slow, ms)} />}
-              {connectionOpen && <ConnectionPanel main={main} {...(connected.board !== undefined && connectedName ? { own: { board: connected.board, name: connectedName } } : {})} linked={linkedRows} shown={id} onShow={onShow} auto={auto} onAuto={onAuto} />}
+              {connectionOpen && <ConnectionPanel main={main} {...(connected.board !== undefined && connectedName ? { own: { board: connected.board, name: connectedName } } : {})} linked={linkedRows} shown={id} onShow={onShow} auto={auto} onAuto={onAuto} nameOf={direct ? devices.nameOf : () => undefined} />}
             </div>
           )
           : <div className="side-panel-icons">{vm.safe && <SafeStateButton safe={vm.safe} onOpen={() => { setDebugOpen(false); setConnectionOpen(true); panels.setRightOpen(true) }} />}{boardsButton}{runButtons}{consoleButton}<PowerLive onBoard={onBoard} layout="column" services={devices.services} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} />{vm.running && <div className="safe-stop-dock">{safeStopButton}</div>}</div>}
