@@ -219,8 +219,8 @@ export interface ProjectFile {
   /** This board's name: the board keeps it with its id (`SYS_SESSION_ID`) and gives it to Bluetooth and MQTT; unique in the project. */
   readonly boardName?: string
   /**
-   * This board's links to the other boards: each kept up whenever this board is connected (a BLE one also stored on the board,
-   * `SYS_ACTIONS_ID_LINKS`, so it reconnects by itself after a reset). Absent: none.
+   * This board's links to the other boards: each kept up whenever this board is connected, and stored on the board
+   * (`SYS_ACTIONS_ID_LINKS`), which makes them itself after a reset. Absent: none.
    */
   readonly links?: readonly BoardLink[]
   /** The other boards of the project (linked to this one). Absent: none. */

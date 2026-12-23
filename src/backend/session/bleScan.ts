@@ -1,20 +1,15 @@
 import { firmwareConst } from '@engine/generated/firmware'
-import type { ServiceCatalog } from '../catalog/services'
 import { decodeStruct, structSize } from '../catalog/structCodec'
-import { bundledEnumValue } from '../definitions'
-import type { LinkDefinitions } from '../definitions'
-import { createProviderCall, serviceCall } from '../protocol/calls'
-import { requestFrame } from '../protocol/frame'
 import type { Services } from './services'
 
 /*
- * BLE central board-discovery (`BLE SCAN` / `BLE SCAN_RESULTS`) and persisted master->slave BLE link records (`SYS_ACTIONS_ID_LINKS`).
+ * BLE central board-discovery (`BLE SCAN` / `BLE SCAN_RESULTS`).
  */
 
 /** The provider id of the master's outgoing BLE central link to a slave board (`RUNIT_PROVIDER_BLE_BRIDGE + 1`, reserved slot `0x07`). */
 export const BRIDGE_BLE_PROVIDER = firmwareConst('RUNIT_PROVIDER_BLE_BRIDGE') + 1
 
-/** The master's outgoing BLE central link to a slave board: persisted in `SYS_ACTIONS_ID_LINKS` so master reconnects after reset. */
+/** The master's outgoing BLE central link to a slave board. */
 export interface BleBoardLink {
   /** Peer BLE MAC address as `AA:BB:CC:DD:EE:FF` (human MSB-first order). */
   readonly addr: string
@@ -86,26 +81,4 @@ export const bleScanStart = async (services: Services, durationMs = 3000): Promi
 export const bleScanRead = async (services: Services): Promise<{ readonly scanning: boolean; readonly devices: readonly ScannedBleBoard[] }> => {
   const { data } = await services.call('BLE', 'SCAN_RESULTS', undefined, { side: 'read', label: 'BLE SCAN_RESULTS' })
   return decodeBleScan(data)
-}
-
-/** Settings record ID storing the master's BLE central link (`SYS_ACTIONS_ID_LINKS`). */
-export const linksRecordId = (): number => bundledEnumValue('settings_record', 'SYS_ACTIONS_ID_LINKS')
-
-/** The frames stored in `SYS_ACTIONS_ID_LINKS` to restore a BLE slave link automatically at every master boot. */
-export const bleLinkFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, link: BleBoardLink): Uint8Array[] => {
-  const create = createProviderCall(catalog, BRIDGE_BLE_PROVIDER, 'ble_central', {
-    addr_type: link.addrType,
-    addr: parseBleAddr(link.addr),
-    svc: defs.gatt.service,
-    chr: defs.gatt.session,
-    telem: defs.gatt.telemetry,
-    rx_flags: bundledEnumValue('cmd_send_flag', 'CMD_SEND_NOWAIT'),
-  })
-  const attach = serviceCall(catalog, 'SESSION', 'ATTACH', {
-    provider: BRIDGE_BLE_PROVIDER,
-    flags: bundledEnumValue('session_flag', 'SYS_SESSION_SLAVE') | (link.safety ? bundledEnumValue('session_flag', 'SYS_SESSION_SAFETY') : 0),
-    deadman_ms: link.deadmanMs ?? 0,
-    modules: new Uint8Array(0),
-  }, 'write')
-  return [requestFrame(create.request), requestFrame(attach.request)]
 }

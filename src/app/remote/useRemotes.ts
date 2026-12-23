@@ -6,8 +6,8 @@ import { linkKey, remoteReason } from './remote'
 
 /*
  * The main board's links to the project's other boards (`ProjectFile.links`), each kept up through its own `SYS_SESSION_SLAVE`
- * session on the main board, over a UART of its (one link per controller, its own bridge device) or its BLE central (one, stored
- * in `SYS_ACTIONS_ID_LINKS` so the main board reconnects by itself after either side resets):
+ * session on the main board, over a UART of its (one link per controller, its own bridge device) or its BLE central (one). All of
+ * them are stored in `SYS_ACTIONS_ID_LINKS`, so the main board makes them itself after either side resets:
  *
  *   - The main board keeps every slave session attached, so its VM never loses a board.
  *   - Each link has a `RunitLink` on a `ProxyPlatform`: that board's view sends its commands through `SESSION FORWARD` and gets
@@ -75,6 +75,8 @@ export function useRemotes(
   const list = links ?? []
   const keys = list.map(linkKey)
   const keysText = keys.join('|')
+  const targets = useRef<readonly RemoteTarget[]>([])
+  targets.current = list.map(targetOf)
 
   // Every link of the project has its entry (made at once, so its link is there to render with); a gone one is let go below.
   for (const l of list) {
@@ -82,7 +84,7 @@ export function useRemotes(
     const held = helds.current.get(key)
     if (held) { held.target = targetOf(l); continue }
     const made = { key, target: targetOf(l), state: 'idle', failed: false, failedAt: 0, detecting: fresh.current.has(key), fresh: fresh.current.has(key) } as Held & { platform: ProxyPlatform; link: RunitLink }
-    made.platform = new ProxyPlatform(master, () => made.target)
+    made.platform = new ProxyPlatform(master, () => made.target, () => targets.current)
     // 4 bytes for the outer SESSION FORWARD header ([dir][op][board_id][inner_key]) so storeRecord chunks fit.
     made.link = new RunitLink(made.platform, {
       defs: { ...master.defs, frameMax: master.defs.frameMax - 4 },

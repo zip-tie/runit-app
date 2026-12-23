@@ -2,11 +2,13 @@ import { firmwareConst } from '@engine/generated/firmware'
 import type { ServiceCatalog } from '../catalog/services'
 import { decodeStruct, structOffset, structSize } from '../catalog/structCodec'
 import { bundledEnumValue, bundledLimit } from '../definitions'
+import type { LinkDefinitions } from '../definitions'
 import { createDeviceCall, createProviderCall, lifecycleOf, PROVIDER_COMMANDS, serviceCall } from '../protocol/calls'
+import type { ServiceCall } from '../protocol/calls'
 import { decodeFrame, encodeFrame, encodeHello, requestFrame } from '../protocol/frame'
 import { WATCH_COMMANDS } from '../protocol/watches'
 import type { BleChannel, BleDeviceRef, BlePlatform, OpenHandlers, OpenSpec } from '../transport/types'
-import { bleLinkFrames, BRIDGE_BLE_PROVIDER, linksRecordId, parseBleAddr } from './bleScan'
+import { BRIDGE_BLE_PROVIDER, parseBleAddr } from './bleScan'
 import type { BleBoardLink } from './bleScan'
 import { CommandError } from './commands'
 import type { RunitLink } from './link'
@@ -15,13 +17,11 @@ import { Services } from './services'
 import { SESSION_COMMANDS, Sessions } from './sessions'
 
 export {
-  bleLinkFrames,
   bleScanRead,
   bleScanStart,
   BRIDGE_BLE_PROVIDER,
   decodeBleScan,
   formatBleAddr,
-  linksRecordId,
   parseBleAddr,
 } from './bleScan'
 export type { BleBoardLink, ScannedBleBoard } from './bleScan'
@@ -77,6 +77,48 @@ export interface BridgeWire {
   readonly safety?: boolean
 }
 
+/** The provider id of a link's transport on the master: its BLE central, or the UART's of its controller. */
+const linkProvider = (target: RemoteTarget): number => (target.kind === 'ble' ? BRIDGE_BLE_PROVIDER : bridgeUartProvider(target.wire.uart))
+
+/** The calls that make a link on the master: its transport (the BLE central, or the framed UART), then the slave session on it. */
+const linkCalls = (defs: LinkDefinitions, catalog: ServiceCatalog, target: RemoteTarget): readonly ServiceCall[] => {
+  const transport = target.kind === 'ble'
+    ? createProviderCall(catalog, BRIDGE_BLE_PROVIDER, 'ble_central', {
+      addr_type: target.link.addrType,
+      addr: parseBleAddr(target.link.addr),
+      svc: defs.gatt.service,
+      chr: defs.gatt.session,
+      telem: defs.gatt.telemetry,
+      rx_flags: bundledEnumValue('cmd_send_flag', 'CMD_SEND_NOWAIT'),
+    })
+    : createDeviceCall(catalog, bridgeDevice(target.wire.uart), uartDeviceType(catalog).id, {
+      uart_num: target.wire.uart,
+      mode: bundledEnumValue('sys_uart_mode_e', 'SYS_UART_MODE_FRAMED'),
+      baud: target.wire.baud,
+      parity: bundledEnumValue('sys_uart_parity_e', 'SYS_UART_PARITY_NONE'),
+      stop_bits: 1,
+      tx_pin: { device: 0, pin: target.wire.tx },
+      rx_pin: { device: 0, pin: target.wire.rx },
+      rts_pin: null,
+      cts_pin: null,
+    } as never)
+  const { safety, deadmanMs } = target.kind === 'ble' ? target.link : target.wire
+  const attach = serviceCall(catalog, 'SESSION', 'ATTACH', {
+    provider: linkProvider(target),
+    flags: bundledEnumValue('session_flag', 'SYS_SESSION_SLAVE') | (safety ? bundledEnumValue('session_flag', 'SYS_SESSION_SAFETY') : 0),
+    deadman_ms: deadmanMs ?? 0,
+    modules: new Uint8Array(0),
+  }, 'write')
+  return [transport, attach]
+}
+
+/** The id of the settings record that holds the master's links (`SYS_ACTIONS_ID_LINKS`). */
+export const linksRecordId = (): number => bundledEnumValue('settings_record', 'SYS_ACTIONS_ID_LINKS')
+
+/** The frames of the links record: what makes every link of `targets`, run by the master at each boot, so it reaches them with no app. */
+export const linkFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, targets: readonly RemoteTarget[]): Uint8Array[] =>
+  targets.flatMap((target) => linkCalls(defs, catalog, target)).map((call) => requestFrame(call.request))
+
 /** The one reference of the board behind the master: which board it is, its hello says. */
 export const REMOTE_BOARD: BleDeviceRef = { id: 'bridge', name: 'Remote board' }
 
@@ -107,6 +149,8 @@ export class ProxyPlatform implements BlePlatform {
   constructor(
     private readonly master: RunitLink,
     private readonly target: () => RemoteTarget,
+    /** Every link the master keeps (its record holds them all), with or without this one. */
+    private readonly links: () => readonly RemoteTarget[],
   ) {
     this.catalog = master.catalog
     this.services = new Services(master)
@@ -115,8 +159,7 @@ export class ProxyPlatform implements BlePlatform {
 
   /** Provider id of the slave transport (`BRIDGE_BLE_PROVIDER`, or the bridge UART's of its controller). */
   activeProvider(): number {
-    const t = this.target()
-    return t.kind === 'ble' ? BRIDGE_BLE_PROVIDER : bridgeUartProvider(t.wire.uart)
+    return linkProvider(this.target())
   }
 
   get heard(): number {
@@ -141,64 +184,28 @@ export class ProxyPlatform implements BlePlatform {
     await this.attachSlave()
   }
 
-  /** Forces a fresh `SYS_SESSION_SLAVE` attach (for BLE, also stores `SYS_ACTIONS_ID_LINKS` so master reconnects on boot). */
+  /** Forces a fresh `SYS_SESSION_SLAVE` attach and stores the link in the master's record, so the master makes it at every boot. */
   async attachSlave(): Promise<void> {
     if (this.master.state !== 'connected') throw new Error('The main board is not connected.')
     const t = this.target()
-    if (t.kind === 'uart') {
-      await this.releaseUart(t.wire)
-      await this.createUart(t.wire)
-      await this.services.call('SESSION', 'ATTACH', {
-        provider: bridgeUartProvider(t.wire.uart),
-        flags: bundledEnumValue('session_flag', 'SYS_SESSION_SLAVE') | (t.wire.safety ? bundledEnumValue('session_flag', 'SYS_SESSION_SAFETY') : 0),
-        deadman_ms: t.wire.deadmanMs ?? 0,
-        modules: new Uint8Array(0),
-      }, { side: 'write', label: 'slave SESSION ATTACH' })
-      return
-    }
-    await this.releaseBle(false)
-    const create = createProviderCall(this.catalog, BRIDGE_BLE_PROVIDER, 'ble_central', {
-      addr_type: t.link.addrType,
-      addr: parseBleAddr(t.link.addr),
-      svc: this.master.defs.gatt.service,
-      chr: this.master.defs.gatt.session,
-      telem: this.master.defs.gatt.telemetry,
-      rx_flags: bundledEnumValue('cmd_send_flag', 'CMD_SEND_NOWAIT'),
-    })
-    await this.services.send(create)
-    await this.services.call('SESSION', 'ATTACH', {
-      provider: BRIDGE_BLE_PROVIDER,
-      flags: bundledEnumValue('session_flag', 'SYS_SESSION_SLAVE') | (t.link.safety ? bundledEnumValue('session_flag', 'SYS_SESSION_SAFETY') : 0),
-      deadman_ms: t.link.deadmanMs ?? 0,
-      modules: new Uint8Array(0),
-    }, { side: 'write', label: 'BLE slave SESSION ATTACH' })
-    // Persist in SYS_ACTIONS_ID_LINKS so master restores the BLE central link and slave session on every boot.
-    await storeRecord(this.master, this.catalog, linksRecordId(), bleLinkFrames(this.master.defs, this.catalog, t.link))
+    await this.releaseTransport(t)
+    for (const call of linkCalls(this.master.defs, this.catalog, t)) await this.services.send(call)
+    await storeRecord(this.master, this.catalog, linksRecordId(), linkFrames(this.master.defs, this.catalog, [...this.otherLinks(), t]))
   }
 
-  private async releaseBle(dropRecord: boolean): Promise<void> {
+  /** The master's links but this one: a link is told by its transport, of which the master has one each. */
+  private otherLinks(): readonly RemoteTarget[] {
+    return this.links().filter((l) => linkProvider(l) !== this.activeProvider())
+  }
+
+  private releaseTransport(t: RemoteTarget): Promise<void> {
+    return t.kind === 'ble' ? this.releaseBle() : this.releaseUart(t.wire)
+  }
+
+  private async releaseBle(): Promise<void> {
     await this.services.call('SESSION', 'DETACH', { provider: BRIDGE_BLE_PROVIDER }, { side: 'write', timeoutMs: 1000, label: 'BLE slave SESSION DETACH' }).catch(() => undefined)
     const remove = serviceCall(this.catalog, PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.remove, undefined, 'write', BRIDGE_BLE_PROVIDER)
     await this.services.send(remove, { timeoutMs: 1000, label: 'BLE central PROVIDER REMOVE' }).catch(() => undefined)
-    if (dropRecord) {
-      await removeRecord(this.master, this.catalog, linksRecordId()).catch(() => undefined)
-    }
-  }
-
-  /** The master's framed UART device for the wire, under the controller's own ID (`bridgeDevice`). */
-  private async createUart(wire: BridgeWire): Promise<void> {
-    const create = createDeviceCall(this.catalog, bridgeDevice(wire.uart), uartDeviceType(this.catalog).id, {
-      uart_num: wire.uart,
-      mode: bundledEnumValue('sys_uart_mode_e', 'SYS_UART_MODE_FRAMED'),
-      baud: wire.baud,
-      parity: bundledEnumValue('sys_uart_parity_e', 'SYS_UART_PARITY_NONE'),
-      stop_bits: 1,
-      tx_pin: { device: 0, pin: wire.tx },
-      rx_pin: { device: 0, pin: wire.rx },
-      rts_pin: null,
-      cts_pin: null,
-    } as never)
-    await this.services.send(create)
   }
 
   /** Takes the wire's slave session and UART off the master (with the UART its provider); nothing when the master has none. */
@@ -213,10 +220,12 @@ export class ProxyPlatform implements BlePlatform {
     await this.services.device(id, lifecycle.id, 'REMOVE', undefined, { side: 'write', label: 'bridge UART REMOVE' })
   }
 
-  /** Releases the active slave session and its transport on master (for BLE, also drops `SYS_ACTIONS_ID_LINKS`). */
+  /** Releases the active slave session and its transport on master, and takes the link out of the master's record. */
   async release(): Promise<void> {
-    const t = this.target()
-    await (t.kind === 'ble' ? this.releaseBle(true) : this.releaseUart(t.wire))
+    await this.releaseTransport(this.target())
+    const others = this.otherLinks()
+    if (others.length > 0) await storeRecord(this.master, this.catalog, linksRecordId(), linkFrames(this.master.defs, this.catalog, others))
+    else await removeRecord(this.master, this.catalog, linksRecordId()).catch(() => undefined)
   }
 
   async open(_device: BleDeviceRef, spec: OpenSpec, handlers: OpenHandlers): Promise<BleChannel> {

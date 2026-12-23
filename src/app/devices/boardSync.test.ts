@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { bundledLinkDefinitions, bundledServiceCatalog, recordMaxBytes } from '@backend'
+import { bundledLinkDefinitions, bundledServiceCatalog, frameImage, linkFrames, recordMaxBytes } from '@backend'
 import type { RunitLink } from '@backend'
 import { newBlock } from '@engine'
 import { bundledBoard } from '../devices/boardDescriptor'
@@ -47,6 +47,26 @@ describe('boardSync', () => {
 
     await expect(writeToBoard(link, catalog, board, emptyProject('P'), { project: 'p', name: 'P' })).rejects.toThrow('safe state')
     expect(asked).toEqual(['SYS SAFE'])
+  })
+
+  it('stores every link to another board, the wired ones too', async () => {
+    const writes: number[] = []
+    const { key } = catalog.service('ACTIONS')
+    const { op } = catalog.command(catalog.service('ACTIONS'), 'WRITE')
+    const request = vi.fn(async (req: { key: number; body: Uint8Array }, opts?: { label?: string }) => {
+      if (req.key === key && req.body[1] === op) writes.push(...req.body.subarray(4)) // [dir][op][offset u16][data]
+      return new Uint8Array(opts?.label === 'SYS SAFE' ? 5 : 2) // not in its safe state; ACTIONS LIST: 0 records
+    })
+    const link = { defs, catalog, state: 'connected', request } as unknown as RunitLink
+    const links = [
+      { kind: 'uart' as const, wire: { uart: 1, tx: 17, rx: 18, baud: 115200 } },
+      { kind: 'ble' as const, link: { addr: 'AA:BB:CC:DD:EE:FF', addrType: 0 } },
+    ]
+
+    await writeToBoard(link, catalog, board, { ...emptyProject('P'), links }, { project: 'p', name: 'P' })
+
+    const image = [...frameImage(linkFrames(defs, catalog, links))].join()
+    expect(writes.join()).toContain(image)
   })
 
   it('identifies stale records without ever touching boot list, user actions or Wi-Fi/MQTT records', () => {
