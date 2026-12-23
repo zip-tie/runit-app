@@ -15,7 +15,7 @@ import type { LinkDefinitions } from '../definitions'
  *   request   data [dir][op | id + op ...][args]     the router's input after its key (a stored frame is [key][data])
  *   answer    data the router's output, or the error record when the status is ERROR
  *   push      data the stream's own (an error record, a sys_event_t, a watch's entry, a log line)
- *   control   data [op][...]                          HELLO (sys_session_hello_t), PING, NO_SESSION (sys_session.md)
+ *   control   data [op][...]                          HELLO (sys_session_hello_t), PING, PONG, NO_SESSION (sys_session.md)
  *
  * The numbers are the definitions' (`enums.json`); the field order is cmd.h's, which `protocol.test.ts` holds against it.
  */
