@@ -158,6 +158,31 @@ describe('RunitLink', () => {
     await link.disconnect()
   })
 
+  it.each([
+    ['is silent', false, /did not open a session within 5000 ms/],
+    ['says hello but never names this client', true, /another app is probably connected/],
+  ])('gives up on a board that %s', async (_case, heard, reason) => {
+    vi.useFakeTimers()
+    try {
+      const fake = makeFakePlatform()
+      const open = fake.platform.open
+      fake.platform.open = async (...args) => {
+        const channel = await open(...args)
+        fake.channels.at(-1)!.answerHello = false
+        return channel
+      }
+      const link = new RunitLink(fake.platform, options)
+      const refused = expect(link.connect(device)).rejects.toThrow(reason)
+      await vi.advanceTimersByTimeAsync(1000)
+      if (heard) fake.boardHello(fake.channels[0]!, { peerBootId: 0, open: false })
+      await vi.advanceTimersByTimeAsync(60_000)
+      await refused
+      expect(link.session).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps the session through the other hellos of the board', async () => {
     const fake = makeFakePlatform()
     const link = new RunitLink(fake.platform, options)

@@ -87,6 +87,8 @@ export class RunitLink {
   private status: LinkStatus = { state: 'idle' }
   private sessionInfo: SessionInfo | undefined
   private helloWaiter: ((hello: Hello) => void) | undefined
+  /** The board said a hello that does not name this client since the session began to open. */
+  private unnamed = false
   private lastSentAt = 0
   private pinger: ReturnType<typeof setInterval> | undefined
 
@@ -174,7 +176,7 @@ export class RunitLink {
     this.wanted = false
     const channel = this.channel
     // The board ends this client's session now, not at its dead-man: until then it holds the client's id, and the same client
-    // on another link (MQTT after BLE, BLE after MQTT) is refused (ERR_SESSION_ID_TAKEN).
+    // on another link (MQTT after BLE, BLE after MQTT) is refused (ERR_SESSION_CLIENT_TAKEN).
     if (channel && this.sessionInfo) {
       const bye = this.sendFrame(encodeControl(this.defs, this.clientId, this.defs.control.noSession)).catch(() => undefined)
       await Promise.race([bye, sleep(BYE_WAIT_MS)])
@@ -281,12 +283,18 @@ export class RunitLink {
   /** HELLO until the board answers with one that names this client, then SESSION PEERS for this session's dead-man; the PINGs start. */
   private async openSession(limitMs: number): Promise<void> {
     this.sessionInfo = undefined
+    this.unnamed = false
     const answered = new Promise<Hello>((resolve) => (this.helloWaiter = resolve))
     const deadline = Date.now() + limitMs
     let hello: Hello | undefined
     try {
       while (!hello) {
-        if (Date.now() > deadline) throw new Error(`The board did not open a session within ${limitMs} ms.`)
+        if (Date.now() > deadline) {
+          // Heard but never answered: the board refuses this client's id, which another app's open session has.
+          throw new Error(this.unnamed
+            ? 'The board is there, but it opens no session: another app is probably connected to it. Disconnect or close that app, then try again.'
+            : `The board did not open a session within ${limitMs} ms.`)
+        }
         await this.sendHello(false)
         hello = await Promise.race([answered, sleep(HELLO_RETRY_MS).then(() => undefined)])
       }
@@ -336,7 +344,10 @@ export class RunitLink {
       if (named) {
         this.helloWaiter(hello)
         this.helloWaiter = undefined
-      } else void this.sendHello(false).catch(() => undefined) // the board has not this client's hello: the answer names the board
+      } else {
+        this.unnamed = true
+        void this.sendHello(false).catch(() => undefined) // the board has not this client's hello: the answer names the board
+      }
       return
     }
     const session = this.sessionInfo
