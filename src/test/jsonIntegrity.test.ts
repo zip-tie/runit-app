@@ -105,14 +105,17 @@ describe('JSON integrity', () => {
       })
     }
 
-    // ESP32-S3-WROOM-1U N16R8: GPIO 26..32 are the flash's and the memory's bus, 33..37 the octal memory's other lines.
-    it('runIT PCB r1 reserves the pins of its flash and octal PSRAM', () => {
-      const parsed = parseProfile(readFileSync(join(PROFILES_DIR, 'runit-board-r1.runit-board.json'), 'utf8'))
+    // The ESP32-S3 firmware needs octal PSRAM: GPIO 26..32 are the flash's and the memory's bus, 33..37 the octal memory's other lines.
+    it.each([
+      ['runit-board-r1.runit-board.json', 'pcb'],
+      ['esp32s3-devkit.runit-board.json', 'devkit'],
+    ])('%s reserves the pins of the flash and the octal PSRAM', (file, kind) => {
+      const parsed = parseProfile(readFileSync(join(PROFILES_DIR, file), 'utf8'))
       if (!parsed.ok) throw new Error(parsed.error)
       const memoryPins = [26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37]
 
       const inProfile = (parsed.profile.reservedPins ?? []).filter((r) => r.device === 0).map((r) => r.pin)
-      const inBoard = bundledBoard('pcb').reservedPins.filter((r) => r.device === 0).map((r) => r.pin)
+      const inBoard = bundledBoard(kind).reservedPins.filter((r) => r.device === 0).map((r) => r.pin)
 
       expect(inProfile).toEqual(expect.arrayContaining(memoryPins))
       expect(inBoard).toEqual(expect.arrayContaining(memoryPins))
