@@ -65,6 +65,7 @@ import { renumberKeys, workspaceKeys } from './boards/workspaceKeys'
 import type { WorkspaceKeys } from './boards/workspaceKeys'
 import { clearConsole, CONSOLE_SHOWS, CONSOLE_TABS, consoleShown, ConsoleExplorer, ConsoleScreen } from './console/ConsoleScreen'
 import type { ConsoleShow } from './console/ConsoleScreen'
+import { CountersSection } from './console/CountersSection'
 import { ConsoleContext, useConsole } from './console/useConsole'
 import { consoleJumps } from './console/jumps'
 import { draftForVariable, toPath } from '@engine'
@@ -681,7 +682,11 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                 : (
                   <div className="code-left">
                     <div className="code-palette-switch"><SegmentedSwitch label="What the console shows" value={consoleShow} options={CONSOLE_TABS} onChange={setConsoleShow} /></div>
-                    <div className="code-left-list"><ConsoleExplorer state={board} jumps={jumps} subject={consoleSubject} onSubject={setConsoleSubject} /></div>
+                    <div className="code-left-list">
+                      <ConsoleExplorer state={board} jumps={jumps} subject={consoleSubject} onSubject={setConsoleSubject}>
+                        <CountersSection services={devices.services} connected={state === 'connected'} active={active} />
+                      </ConsoleExplorer>
+                    </div>
                   </div>
                 )}
             </div>
