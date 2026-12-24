@@ -15,6 +15,9 @@ export type PinTarget =
   | { readonly block: string; readonly side: 'en'; readonly index?: number }
   | { readonly block: string; readonly side: 'out'; readonly index: number }
 
+/** A source that is another block's output. */
+export type OutputSource = Extract<Source, { kind: 'output' }>
+
 /** What a block sends on: an output pin by position, or its enable-out ("When done"). */
 export type BlockPin = number | 'eno'
 
@@ -79,8 +82,9 @@ export const sourceLabel = (ctx: Pick<BlockContext, 'catalog' | 'project'>, sour
   const block = ctx.project.blocks.find((b) => b.id === source.block)
   // An output that writes a variable is that variable: the board reads the same object.
   const written = source.kind === 'output' ? block?.outputs[source.pin] : undefined
-  if (written) return formatPath(ctx.project.variables, written.path)
-  const into = source.kind === 'output' && source.steps ? formatSteps(ctx.project.variables, source.steps) : ''
+  const steps = (source.kind === 'output' && source.steps) || []
+  if (written) return formatPath(ctx.project.variables, steps.length ? { ...written.path, steps: [...written.path.steps, { kind: 'index', index: 0 }, ...steps] } : written.path)
+  const into = formatSteps(ctx.project.variables, steps)
   return `${blockName(ctx.catalog, ctx.project.blocks, source.block)}.${blockPinName(ctx.catalog, block, source.kind === 'eno' ? 'eno' : source.pin)}${into}`
 }
 
@@ -100,7 +104,7 @@ export const pointerOptions = (ctx: Pick<BlockContext, 'catalog' | 'project'>, s
   const tree = ctx.project.variables
   const pointed = pointerTarget({ tree, blocks: ctx.project.blocks, typeOf: (b) => ctx.catalog.get(b.type) }, source)
   // Only an element of objects has anything inside it to choose.
-  if (pointed === undefined || 'ok' in pointed || pointed.kind === 'numbers') return undefined
+  if (pointed === undefined || 'ok' in pointed || pointed.kind !== 'objects') return undefined
   const options: PointerOption[] = [{ steps: [], label: 'the element itself' }]
   const visit = (at: readonly Variable[], steps: readonly PathStep[], depth: number) => {
     if (depth > 4) return
@@ -113,6 +117,13 @@ export const pointerOptions = (ctx: Pick<BlockContext, 'catalog' | 'project'>, s
   }
   visit(pointed.candidates, [], 0)
   return options
+}
+
+/** A source that reads an object made at run time (a message), else undefined: the user types the field it reads, no list of them is known. */
+export const messageSource = (ctx: Pick<BlockContext, 'catalog' | 'project'>, source: Source | null | undefined): OutputSource | undefined => {
+  if (source?.kind !== 'output') return undefined
+  const pointed = pointerTarget({ tree: ctx.project.variables, blocks: ctx.project.blocks, typeOf: (b) => ctx.catalog.get(b.type) }, source)
+  return pointed && !('ok' in pointed) && pointed.kind === 'open' ? source : undefined
 }
 
 /** A label short enough for a chip: whole when it fits, else the end that names it (`…temperature`, `…gains[2]`). */
@@ -131,6 +142,10 @@ export const sameTarget = (a: PinTarget | undefined, b: PinTarget | undefined): 
 
 /** The source a block pin stands for, read by another block. */
 export const blockSource = (block: string, pin: BlockPin): Source => (pin === 'eno' ? { kind: 'eno', block } : { kind: 'output', block, pin })
+
+/** An output's source reading a field of the object it points at (none: the whole object); any other source as it is. */
+export const withField = (source: Source, field: readonly PathStep[] | undefined): Source =>
+  source.kind === 'output' && field ? { kind: 'output', block: source.block, pin: source.pin, ...(field.length ? { steps: field } : {}) } : source
 
 /**
  * A source onto a pin: an input takes it in place of what it had, the enables get one more (once), an output writes the variable
@@ -204,8 +219,8 @@ export const wiresOf = (blocks: readonly BlockInstance[]): Wire[] => {
 /* ---- what fits where ---- */
 
 /**
- * What travels: numbers and booleans cast to each other; a whole object does not. A pointer (iterate's Item, no path into it
- * yet) is an object a path can still narrow to a value (`Item.x`, chosen under Inside), so it goes on a value pin too.
+ * What travels: numbers and booleans cast to each other; a whole object does not. A pointer (iterate's Item, a message, no path
+ * into it yet) is an object a path can still narrow to a value (`Item.x`, `Message.temp`), so it goes on a value pin too.
  */
 export type Sent = 'number' | 'bool' | 'object' | 'pointer'
 

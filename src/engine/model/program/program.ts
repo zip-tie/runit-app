@@ -15,8 +15,8 @@ export type Source =
   /** A variable (or an element of one), by path. */
   | { readonly kind: 'variable'; readonly path: ObjectPath }
   /**
-   * An output pin of another block, by position among that block's outputs. `steps`: a path into the element a pointer output
-   * points at (iterate's Item: `Item.x`, pointers.ts); none for any other output.
+   * An output pin of another block, by position among that block's outputs. `steps`: a path into the object a pointer output
+   * points at (`Item.x`, `Message.temp`, pointers.ts); none for any other output.
    */
   | { readonly kind: 'output'; readonly block: string; readonly pin: number; readonly steps?: readonly PathStep[] }
   /** The enable-out of another block: "it ran" (or what the block says it means: a pulse, a held level). */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Variable } from '../variables/variables'
+import { parseSteps } from './pathBuilder'
 import { formatPath, formatSteps, resolvePath, scanName } from './paths'
 
 describe('paths', () => {
@@ -18,6 +19,15 @@ describe('paths', () => {
     { id: 'ref_left', kind: 'reference', name: 'active', target: 'left' },
     { id: 'dyn', kind: 'folder', name: 'payload', children: [], dynamic: true },
   ]
+
+  it('reads a path into an object as it is typed, and says what is wrong with it', () => {
+    const speed = [{ kind: 'name', name: 'motor' }, { kind: 'name', name: 'speed' }]
+    expect(parseSteps('motor.speed')).toEqual({ steps: speed })
+    expect(parseSteps(' .motor["speed"] ')).toEqual({ steps: speed })
+    expect(parseSteps('["front left"][2]')).toEqual({ steps: [{ kind: 'name', name: 'front left' }, { kind: 'index', index: 2 }] })
+    expect(parseSteps('')).toEqual({ steps: [] })
+    for (const wrong of ['motor.', 'list[n]', 'list[', 'a b', 'x'.repeat(200)]) expect(parseSteps(wrong)).toHaveProperty('problem')
+  })
 
   it('resolves scalars, folders, references, array elements and dynamic folders', () => {
     expect(resolvePath(tree, { root: 'motors', steps: [{ kind: 'name', name: 'left' }, { kind: 'index', index: 2 }] })).toMatchObject({

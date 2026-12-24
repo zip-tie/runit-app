@@ -16,12 +16,13 @@ export {
   positionOptions,
   replaceStep,
   rootOptions,
+  parseSteps,
   setRoot,
   shapeText,
   toPath,
 } from './paths/pathBuilder'
 export type { ChildOption, DraftProblem, DraftStep, DraftView, NextSteps, PathDraft, PositionOption, RootOption } from './paths/pathBuilder'
-export { childrenOf, formatPath, formatSteps, resolveInside, resolvePath } from './paths/paths'
+export { childrenOf, formatPath, formatSteps, resolvePath } from './paths/paths'
 export type { ObjectPath, PathStep, Resolution, Target } from './paths/paths'
 export { concretePins } from './program/pins'
 export { pointerInput, pointerTarget, resolvePointer } from './program/pointers'

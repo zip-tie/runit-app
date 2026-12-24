@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createEngine, newBlock, type Project } from '@engine'
-import { chipLabel, connect, connectWithFlow, copyBlocks, disconnect, markStands, newBlockId, sourceLabel, wiresOf } from './blocks'
+import { chipLabel, connect, connectWithFlow, copyBlocks, disconnect, markStands, newBlockId, sentBy, sourceLabel, wiresOf, withField } from './blocks'
 
 describe('blocks helpers', () => {
   const engine = createEngine()
@@ -80,5 +80,18 @@ describe('blocks helpers', () => {
     expect(sourceLabel(ctx, { kind: 'output', block: 'e1', pin: 0 })).toBe('Calc.Result')
     expect(sourceLabel(ctx, { kind: 'eno', block: 'e1' })).toBe('Calc.When done')
     expect(sourceLabel(ctx, { kind: 'output', block: 'e2', pin: 0 })).toBe('speed')
+  })
+
+  it('reads a field of a message: named after it, and a value for any pin once the field is chosen', () => {
+    const variables = [{ id: 'v1', kind: 'reference' as const, name: 'last', target: null }]
+    const rx = newBlock('rx', 'mqtt_recv', { name: 'Receive' })
+    const plain = { catalog: engine.catalog, project: { variables, blocks: [rx] } }
+    const whole = { kind: 'output' as const, block: 'rx', pin: 0 }
+    const temp = withField(whole, [{ kind: 'name', name: 'temp' }])
+    expect([sentBy(plain, whole), sentBy(plain, temp)]).toEqual(['pointer', 'number'])
+    expect(sourceLabel(plain, temp)).toMatch(/^Receive\..+\.temp$/)
+    expect(withField(temp, [])).toEqual(whole)
+    const kept = { ...plain, project: { variables, blocks: [{ ...rx, outputs: [{ path: { root: 'v1', steps: [] } }] }] } }
+    expect(sourceLabel(kept, temp)).toBe('last[0].temp')
   })
 })

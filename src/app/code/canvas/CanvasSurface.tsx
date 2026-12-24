@@ -2,11 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Crosshair, Minus, Plus, X } from 'lucide-react'
 import { draftForVariable, newBlock, toPath } from '@engine'
-import type { BlockInstance, ObjectPath, Source } from '@engine'
+import type { BlockInstance, ObjectPath, PathStep, Source } from '@engine'
 import { OptionMenu } from '@ui/components'
 import { useErrors } from '../../console/useConsole'
-import { blockDiagnostics, blockPinName, blockSource, chipLabel, connect, connectWithFlow, disconnect, fits, isBlockTarget, pinsOf, sameSource, sameTarget, sentBy, sourceLabel } from '../blocks'
-import type { BlockPin, PinTarget, Sent } from '../blocks'
+import { blockDiagnostics, blockPinName, blockSource, chipLabel, connect, connectWithFlow, disconnect, fits, isBlockTarget, messageSource, pinsOf, sameSource, sameTarget, sentBy, sourceLabel, withField } from '../blocks'
+import type { BlockPin, PinTarget } from '../blocks'
+import { MessageField } from '../MessageField'
 import { BLOCK_DRAG_TYPE } from '../BlockPalette'
 import type { BlocksState, Placement } from '../useBlocks'
 import { decodePlacement } from '../useBlocks'
@@ -56,7 +57,8 @@ interface Picker {
   readonly source: Source
   readonly block: string
   readonly label: string
-  readonly sent: Sent
+  /** The field typed for a message is no path: nothing can be connected. */
+  readonly wrong?: boolean
   /** A chip pulled off this pin: it leaves it when it goes elsewhere. */
   readonly moveFrom?: PinTarget
   /** The variable picked in the tree: used, the tree lets it go. */
@@ -99,7 +101,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   const [chipPress, setChipPress] = useState<{ target: PinTarget; path: ObjectPath; start: Point; pulled: boolean }>()
   const [chipGhost, setChipGhost] = useState<{ at: Point; label: string }>()
   const [chipDraft, setChipDraft] = useState<{ id: string; at: Point }>()
-  const [link, setLink] = useState<{ from: string; to: string; source: number }>()
+  const [link, setLink] = useState<{ from: string; to: string; source: number; field?: readonly PathStep[] | 'wrong' }>()
   const [marquee, setMarquee] = useState<{ from: Point; to: Point }>()
   const [groupDrag, setGroupDrag] = useState<{ from: string; by: Point }>()
   const tapAction = useRef<{ id: string; kind: 'only' | 'link' | 'variable'; from?: string } | undefined>(undefined)
@@ -294,7 +296,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
     if (options.ask === false) return false
     const over = blockAt(screenToCanvas(viewportRef.current, local(clientX, clientY)))
     if (!over) return false
-    setPicker({ source, block: over.id, label: label(source), sent: sentBy(ctx, source), ...(options.moveFrom ? { moveFrom: options.moveFrom } : {}) })
+    setPicker({ source, block: over.id, label: label(source), ...(options.moveFrom ? { moveFrom: options.moveFrom } : {}) })
     return true
   }
 
@@ -388,18 +390,21 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
       return
     }
     if (draft) {
-      // A wire let go: on a pin that takes it, it connects; on a block, the pins are offered; anywhere else it is dropped.
+      // A wire let go: on a pin that takes it, it connects; on a block, the pins are offered; anywhere else it is dropped. A message
+      // is asked for its field first, unless the pin takes a whole object.
       const source = blockSource(draft.from.block, draft.from.pin)
       const hit = pinAtPoint(event.clientX, event.clientY, draft.from.block)
-      if (hit && hit.side !== 'out' && takes(hit, source)) {
+      const message = messageSource(ctx, source)
+      const onto = hit?.side === 'in' ? pinsOf(ctx.catalog, byId(hit.block)!)?.inputs[hit.index]?.pin.value : undefined
+      if (hit && hit.side !== 'out' && takes(hit, source) && (!message || onto === 'object')) {
         blocks.update(hit.block, (b) => connectWithFlow(list, b, hit, source))
         setDraft(undefined)
         return
       }
       const over = blockAt(screenToCanvas(viewportRef.current, local(event.clientX, event.clientY)), draft.from.block)
-      const only = over && onlyWay([{ key: 'wire' }], rowsInto(over, source))
+      const only = over && !message && onlyWay([{ key: 'wire' }], rowsInto(over, source))
       if (only) blocks.update(over.id, (b) => connectWithFlow(list, b, only.target, source))
-      else if (over) setPicker({ source, block: over.id, label: label(source), sent: sentBy(ctx, source) })
+      else if (over) setPicker({ source, block: over.id, label: label(source) })
       setDraft(undefined)
       return
     }
@@ -517,7 +522,11 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   const linkSources = linkFrom ? sourcesOf(linkFrom) : []
   const chosen = link ? Math.min(link.source, Math.max(0, linkSources.length - 1)) : 0
   const sent = linkSources[chosen]
-  const sentSource = linkFrom && sent ? blockSource(linkFrom.id, sent.key === 'eno' ? 'eno' : Number(sent.key.slice(1))) : undefined
+  const sentWhole = linkFrom && sent ? blockSource(linkFrom.id, sent.key === 'eno' ? 'eno' : Number(sent.key.slice(1))) : undefined
+  // Of a message, the field typed under it; while what is typed is no path, nothing can be linked.
+  const wrongField = link?.field === 'wrong'
+  const sentSource = sentWhole && withField(sentWhole, link?.field === 'wrong' ? undefined : link?.field)
+  const sentMessage = messageSource(ctx, sentWhole)
   const rowsInto = (block: BlockInstance, source: Source): PickerRow[] => [
     { key: 'en', label: 'Run when', detail: block.enables.length ? `also ${block.enables.map(label).join(', ')}` : 'the block runs only while this is true', value: 'flow', target: { block: block.id, side: 'en' }, ok: takes({ block: block.id, side: 'en' }, source), linked: block.enables.some((s) => sameSource(s, source)) },
     ...(pinsOf(ctx.catalog, block)?.inputs ?? []).map((p): PickerRow => {
@@ -527,7 +536,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
       return { key: `in${p.index}`, label: p.pin.alias, detail: current ? `now ${label(current)}` : 'Unwired', value: p.pin.value, target, ok: takes(target, source), linked, replaces: !!current && !linked }
     }),
   ]
-  const linkRows = linkTo && sentSource ? rowsInto(linkTo, sentSource) : []
+  const linkRows = (linkTo && sentSource ? rowsInto(linkTo, sentSource) : []).map((row) => (wrongField ? { ...row, ok: false } : row))
   const linkInto = (row: PickerRow) => {
     if (!link || !sentSource) return
     blocks.update(row.target.block, (b) => connectWithFlow(list, b, row.target, sentSource))
@@ -546,7 +555,8 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   const pickerBlock = picker ? byId(picker.block) : undefined
   const pickerPins = pickerBlock ? pinsOf(ctx.catalog, pickerBlock) : undefined
   // The pin menu is a window over the block, as wide as it (at least PICKER_WIDTH), kept inside the canvas.
-  const pickerRows = pickerPins ? 1 + pickerPins.inputs.length + (picker?.source.kind === 'variable' ? pickerPins.outputs.length : 0) : 0
+  const pickerMessage = messageSource(ctx, picker?.source)
+  const pickerRows = pickerPins ? (pickerMessage ? 3 : 1) + pickerPins.inputs.length + (picker?.source.kind === 'variable' ? pickerPins.outputs.length : 0) : 0
   const pickerSpot = pickerBlock && windowSpot(place(pickerBlock.id), shapeOf(pickerBlock), viewport, blocks.surfaceSize.current, pickerRows, PICKER_WIDTH)
   const failed = (id: string) => errors?.console.aboutTarget((t) => isBlockTarget(t, id)).some((e) => !e.read) ?? false
   const problem = (id: string) => blockDiagnostics(blocks.compiled.diagnostics, id).filter((d) => d.severity === 'error').map((d) => d.message).join(' ') || undefined
@@ -638,7 +648,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
               else if (action.kind === 'variable' && picked) {
                 const source: Source = { kind: 'variable', path: picked }
                 window.clearTimeout(linkTimer.current)
-                linkTimer.current = window.setTimeout(() => setPicker({ source, block: block.id, label: label(source), sent: sentBy(ctx, source), fromTree: true }), DOUBLE_CLICK_MS)
+                linkTimer.current = window.setTimeout(() => setPicker({ source, block: block.id, label: label(source), fromTree: true }), DOUBLE_CLICK_MS)
               }
               else blocks.select(block.id)
             }}
@@ -708,13 +718,15 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
             <span title={`${picker.label} → ${blocks.nameOf(pickerBlock.id)}`}>{picker.label} → {blocks.nameOf(pickerBlock.id)}</span>
             <button type="button" className="wire-picker-icon" title="Cancel" aria-label="Cancel" onClick={() => setPicker(undefined)}><X aria-hidden="true" /></button>
           </div>
-          {picker.sent !== 'object' && (
-            <PinRow value="bool" label="Run when" className="is-en" title="The block runs only while this is true" onChoose={() => pick({ block: pickerBlock.id, side: 'en' })} />
+          {pickerMessage && (
+            <MessageField source={pickerMessage} label="Field of the message to send" autoFocus
+              onChange={(steps) => setPicker({ ...picker, wrong: !steps, ...(steps ? { source: withField(pickerMessage, steps), label: label(withField(pickerMessage, steps)) } : {}) })} />
           )}
+          <PinRow value="bool" label="Run when" className="is-en" disabled={!!picker.wrong || !takes({ block: pickerBlock.id, side: 'en' }, picker.source)} title="The block runs only while this is true" onChoose={() => pick({ block: pickerBlock.id, side: 'en' })} />
           {pickerPins.inputs.map((p) => {
             const target: PinTarget = { block: pickerBlock.id, side: 'in', index: p.index }
             const now = pickerBlock.inputs[p.index]
-            return <PinRow key={`in${p.index}`} value={p.pin.value} label={p.pin.alias} disabled={!takes(target, picker.source)} title={now ? `Now ${label(now)}` : 'Unwired'} onChoose={() => pick(target)} />
+            return <PinRow key={`in${p.index}`} value={p.pin.value} label={p.pin.alias} disabled={!!picker.wrong || !takes(target, picker.source)} title={now ? `Now ${label(now)}` : 'Unwired'} onChoose={() => pick(target)} />
           })}
           {picker.source.kind === 'variable' && pickerPins.outputs.map((p) => {
             const target: PinTarget = { block: pickerBlock.id, side: 'out', index: p.index }
@@ -735,7 +747,8 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
           rows={linkRows}
           viewport={viewport}
           bounds={blocks.surfaceSize.current}
-          onChoose={(index) => setLink({ ...link, source: index })}
+          onChoose={(index) => index !== chosen && setLink({ from: link.from, to: link.to, source: index })}
+          field={sentMessage ? <MessageField key={`${link.from}:${sent.key}`} source={sentMessage} label={`Field of ${sent.label} to send`} autoFocus onChange={(steps) => setLink({ ...link, field: steps ?? 'wrong' })} /> : undefined}
           onPick={linkInto}
           onSwap={() => setLink({ from: link.to, to: link.from, source: 0 })}
           onSelect={() => { blocks.select(link.to); setLink(undefined) }}

@@ -1,15 +1,18 @@
 import type { BlockType } from '../../catalog/types'
-import { childrenOf, resolveInside, resolvePath } from '../paths/paths'
+import { childrenOf, isOpen, resolveInside, resolvePath } from '../paths/paths'
 import type { Resolution, Target } from '../paths/paths'
-import type { Variable } from '../variables/variables'
+import type { FolderVariable, Variable } from '../variables/variables'
 import { concretePins } from './pins'
 import type { BlockInstance, Source } from './program'
 
 /*
- * A pointer output: an output of value `object` whose descriptor names `element_of`, the input whose elements the block walks,
- * one a turn (iterate: Item, an element of Array). It is a reference, not a copy: a pin that reads it reads and writes the
- * element itself on the board.
+ * A pointer output: an output of value `object`. It is a reference, not a copy: a pin that reads it reads and writes the object
+ * itself on the board. One whose descriptor names `element_of` points at an element of what that input reads, one a turn
+ * (iterate: Item, an element of Array); any other points at an object the block makes at run time (MQTT receive: Message).
  *
+ * - An object made at run time, or an element of one, is `open`: its fields are known only on the board. A path into it
+ *   (`Message.temp`) is not checked here; the board finds each field by its name. With no path it may be a plain number.
+ *   An output that writes a value variable is that variable, and no pointer.
  * - Over an array of objects the block links the output to the element: a path into it (`Item.x`, the output source's
  *   `steps`) is read through it. What the element can be is known only at run time, so it is every entry of what that input
  *   reads; a path into it is checked against all of them, as a path past a run-time position is (`resolveInside`).
@@ -23,8 +26,12 @@ export interface PointerContext {
   readonly typeOf: (block: BlockInstance) => BlockType | undefined
 }
 
-/** What a pointer output points at: an entry of a folder (each it can be), or a number of an array at a position output. */
+/**
+ * What a pointer output points at: an entry of a folder (each it can be), a number of an array at a position output, or an
+ * object known only at run time (`root` stands for it: a folder named as the output is, with nothing in it).
+ */
 export type Pointed =
+  | { readonly kind: 'open'; readonly root: FolderVariable }
   | { readonly kind: 'objects'; readonly candidates: readonly Variable[] }
   | { readonly kind: 'numbers'; readonly array: Target; readonly input: Source; readonly position: number }
 
@@ -42,14 +49,22 @@ const MAX_DEPTH = 8
 type Failure = Extract<Resolution, { ok: false }>
 const failure = (code: string, message: string): Failure => ({ ok: false, code, message, at: -1 })
 
-/** What the pointer output `source` points at, from what its block's `element_of` input reads. Undefined for any other source. */
+/** What the pointer output `source` points at. Undefined for any other source. */
 export const pointerTarget = (ctx: PointerContext, source: Source, depth = 0): Pointed | Failure | undefined => {
   if (source.kind !== 'output') return undefined
   const block = ctx.blocks.find((b) => b.id === source.block)
   const type = block && ctx.typeOf(block)
   if (!block || !type) return undefined
+  const pins = concretePins(type, block)
+  const pin = pins.outputs[source.pin]?.pin
+  if (pin?.value !== 'object') return undefined
+  const open: Pointed = { kind: 'open', root: { id: '', kind: 'folder', name: pin.alias, children: [], dynamic: true } }
   const input = pointerInput(type, block, source.pin)
-  if (input === undefined) return undefined
+  if (input === undefined) {
+    const written = block.outputs[source.pin]
+    const target = written ? resolvePath(ctx.tree, written.path) : undefined
+    return target?.ok && target.target.variable.kind === 'value' ? undefined : open
+  }
   const into = block.inputs[input] ?? null
   if (into === null) return failure('pointer-unwired', 'Its array is not wired: there is no element to point at.')
   if (depth >= MAX_DEPTH) return failure('pointer-loop', 'The arrays point at each other in a loop.')
@@ -59,10 +74,9 @@ export const pointerTarget = (ctx: PointerContext, source: Source, depth = 0): P
   if (!array) return failure('pointer-unknown', 'Its array is not a variable or an element of one.')
   if (!array.ok) return array
   const t = array.target
+  if (t.unchecked || (t.element === null && isOpen(t.variable) && childrenOf(ctx.tree, t.variable).length === 0)) return open
   if (t.type === 'ptr' && t.element === null) return { kind: 'objects', candidates: childrenOf(ctx.tree, t.variable) }
-  const pins = concretePins(type, block)
-  const positionId = pins.outputs[source.pin]?.pin.position
-  const position = pins.outputs.find((p) => p.pin.id === positionId)?.index
+  const position = pins.outputs.find((p) => p.pin.id === pin.position)?.index
   if (t.type === null || t.element !== null || position === undefined) {
     return failure('ERR_VM_OBJ_NOT_PTR', `'${t.variable.name}' is not an array: there is no element to point at.`)
   }
@@ -74,6 +88,7 @@ export const resolvePointer = (ctx: PointerContext, source: Source, depth = 0): 
   const pointed = pointerTarget(ctx, source, depth)
   if (pointed === undefined || 'ok' in pointed) return pointed
   const steps = source.kind === 'output' ? source.steps ?? [] : []
+  if (pointed.kind === 'open') return { ok: true, target: { variable: pointed.root, element: null, type: null, count: 1, dynamic: true, unchecked: true } }
   if (pointed.kind === 'objects') return resolveInside(ctx.tree, pointed.candidates, steps)
   if (steps.length) return failure('pointer-into-number', `An element of '${pointed.array.variable.name}' is a number: there is nothing inside it.`)
   return { ok: true, target: { ...pointed.array, element: 0, count: 1, dynamic: true } }

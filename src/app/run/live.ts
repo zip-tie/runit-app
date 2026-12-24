@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 import { ID_NONE } from '@engine'
-import type { ObjType, ObjectDef, TelemetryUpdate, TelemetryValue, WatchPlan } from '@engine'
+import type { ObjType, ObjectDef, PathStep, TelemetryUpdate, TelemetryValue, WatchPlan } from '@engine'
 import type { TwinValues } from '../screens/twin'
 
 /*
@@ -38,6 +38,19 @@ export const liveTreeSummary = (node: LiveTreeNode): string => {
   const named = kids.some((k) => k.name.length > 0 && !k.name.startsWith('['))
   return named ? `{${kids.length}}` : `[${kids.length}]`
 }
+
+/** The step from an object to its child: by name, or by the position an unnamed child (`[2]`) is called by. */
+export const childStep = (child: LiveTreeNode): PathStep => {
+  const position = /^\[(\d+)\]$/.exec(child.name)
+  return position ? { kind: 'index', index: Number(position[1]) } : { kind: 'name', name: child.name }
+}
+
+/** The path to every single value an object holds now (`temp`, `motor.speed`), in the board's order. */
+export const liveFields = (node: LiveTreeNode, at: readonly PathStep[] = []): (readonly PathStep[])[] =>
+  (node.children ?? []).flatMap((child) => {
+    const steps = [...at, childStep(child)]
+    return child.children ? liveFields(child, steps) : [steps]
+  })
 
 const ptrIds = (value: LiveValue): number[] => {
   if (typeof value === 'number') return [value]
