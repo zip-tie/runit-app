@@ -116,6 +116,11 @@ export class ErrorLog {
     this.offset = unixMs - uptimeMs
   }
 
+  /** The board may have started again: its next records count from another start, until `setClock`. */
+  forgetClock(): void {
+    this.offset = undefined
+  }
+
   /** When a record happened: its stamp as UTC, or the arrival time while the stamp cannot be dated. */
   private dated(report: ErrorReport): number {
     const stamp = report.record.time

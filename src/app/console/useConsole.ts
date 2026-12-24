@@ -31,6 +31,8 @@ export interface ConsoleLine {
   readonly text: string
   /** The board's uptime of the line (ESP_LOG's milliseconds). */
   readonly uptimeMs?: number
+  /** `at` is when the line arrived: it came before the board's clock was known (`dateLines`). */
+  readonly undated?: true
 }
 
 const LINES_KEPT = 1000
@@ -70,6 +72,19 @@ export const parseLogLine = (text: string): Pick<ConsoleLine, 'level' | 'source'
   return m ? { level: m[1] as LogLevel, uptimeMs: Number(m[2]), source: m[3]!, text: m[4]! } : { level: 'I', text: text.replace(/\s+$/, '') }
 }
 
+/**
+ * Dates the lines that wait for the board's clock with its `offset` (the clock minus the uptime), or without one leaves them
+ * where they arrived. A dated line stays as it is: its uptime may be of a start before this one.
+ */
+export const dateLines = (lines: readonly ConsoleLine[], offset: number | undefined): readonly ConsoleLine[] => {
+  if (!lines.some((l) => l.undated)) return lines
+  return lines.map((line) => {
+    if (!line.undated) return line
+    const { undated: _undated, ...rest } = line
+    return offset === undefined || line.uptimeMs === undefined ? rest : { ...rest, at: line.uptimeMs + offset }
+  })
+}
+
 const decoder = new TextDecoder()
 
 export function useConsole(link: RunitLink, state: LinkState, interpreter: ErrorInterpreter, seenKey = 'runit.errors.seen') {
@@ -82,7 +97,10 @@ export function useConsole(link: RunitLink, state: LinkState, interpreter: Error
   const offset = useRef<number | undefined>(undefined)
   const dated = (uptimeMs: number | undefined): number => (uptimeMs !== undefined && offset.current !== undefined ? uptimeMs + offset.current : Date.now())
   const push = useCallback((line: Omit<ConsoleLine, 'id' | 'at'>) => {
-    const made: ConsoleLine = { ...line, id: nextId.current++, at: dated(line.uptimeMs) }
+    const made: ConsoleLine = {
+      ...line, id: nextId.current++, at: dated(line.uptimeMs),
+      ...(line.uptimeMs !== undefined && offset.current === undefined ? { undated: true } : {}),
+    }
     setLines((all) => (all.length >= LINES_KEPT ? [...all.slice(all.length - LINES_KEPT + 1), made] : [...all, made]))
   }, [])
 
@@ -99,7 +117,9 @@ export function useConsole(link: RunitLink, state: LinkState, interpreter: Error
   // Each time the link comes up: the board gets the time, tells its clock, and gives the errors it kept. A firmware without these commands
   // refuses them: the lines and errors then carry the time they arrived.
   useEffect(() => {
-    offset.current = undefined  // a restarted board has another clock
+    // a restarted board has another clock
+    offset.current = undefined
+    log.forgetClock()
     if (state !== 'connected') return
     let alive = true
     const services = new Services(link)
@@ -115,7 +135,8 @@ export function useConsole(link: RunitLink, state: LinkState, interpreter: Error
         offset.current = unixMs - uptimeMs
         log.setClock(unixMs, uptimeMs)
         // the lines that came before the clock was known are dated now
-        setLines((all) => all.map((l) => (l.uptimeMs === undefined ? l : { ...l, at: l.uptimeMs + offset.current! })))
+        const known = offset.current
+        setLines((all) => dateLines(all, known))
       } catch { /* a firmware without the clock */ }
       try {
         for (let index = 0, total = 1; alive && index < Math.min(total, HISTORY_MAX); index++) {
@@ -126,7 +147,10 @@ export function useConsole(link: RunitLink, state: LinkState, interpreter: Error
         }
       } catch { /* a firmware without the history, or one that is gone */ }
     })()
-    return () => { alive = false }
+    return () => {
+      alive = false
+      setLines((all) => dateLines(all, undefined))  // the next clock is not theirs
+    }
   }, [link, state, log])
 
   // The link's changes, as the app's own lines.

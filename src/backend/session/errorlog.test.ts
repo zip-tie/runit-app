@@ -76,6 +76,15 @@ describe('ErrorLog', () => {
     expect(log.addBytes(new Uint8Array(0))).toBeUndefined()
   })
 
+  it('dates a pre-clock record by its arrival once the clock is forgotten', () => {
+    const log = new ErrorLog(interpreter, { now: () => CLOCK_SET_AFTER_MS + 99999 })
+    log.setClock(CLOCK_SET_AFTER_MS + 5000, 1000)
+
+    log.forgetClock()
+
+    expect(log.add(interpreter.interpret(makeRecord(1200))).last).toBe(CLOCK_SET_AFTER_MS + 99999)
+  })
+
   it('counts distinct commands at the exact same timestamp and ignores true duplicates without firing onChange', () => {
     const log = new ErrorLog(interpreter, { duplicateMs: 2000, now: () => CLOCK_SET_AFTER_MS })
     const onChange = vi.fn()
