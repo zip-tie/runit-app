@@ -7,6 +7,7 @@ import workspaceSpec from '../ui-specs/workspace.json'
 import type { SettingSection } from '../settings/settings'
 import type { BoardSettingsState } from '../settings/useBoardSettings'
 import { useErrors } from '../console/useConsole'
+import type { ControllerKind } from '../interfaces/interfaces'
 
 /*
  * The tabs of the Project view's left panel, driven declaratively by `ui-specs/workspace.json` and each service
@@ -20,6 +21,8 @@ export const WIFI_MQTT_TAB = 'wifi-mqtt'
 export const UART_TAB = 'interfaces:uart'
 export const I2C_TAB = 'interfaces:i2c'
 export const SPI_TAB = 'interfaces:spi'
+/** The tab a controller of `kind` is set on. */
+export const interfaceTab = (kind: ControllerKind): string => (kind === 'uart' ? UART_TAB : kind === 'i2c' ? I2C_TAB : SPI_TAB)
 export const POWER_TAB = 'power'
 export const DISPLAY_TAB = 'display'
 export const APP_TAB = 'app-settings'

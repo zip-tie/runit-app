@@ -61,3 +61,5 @@
 /* A remote device alias (ghost): its real settings live on its own board. */
 .devices-explorer .devices-remote-ghost .tree-slab-item { border: 1px dashed var(--divider); opacity: 0.78; }
 .devices-explorer .devices-remote-ghost:hover .tree-slab-item { opacity: 1; }
+/* The mistakes that keep a Write off the board (WriteProblems.tsx). */
+.write-problems-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-left: 18px; }

@@ -18,6 +18,7 @@ import type { DeviceInfo } from '../devices/devices'
 import type { DevicesState } from '../devices/useDevices'
 import { useBusy } from '../useBusy'
 import { PresetField } from '../devices/PresetField'
+import { NEEDS_BOARD } from '../connection/needsBoard'
 
 /** No device (`SYS_DEVICE_ID_NONE` in enums.json): an empty adapter's display, a screen with no touch. */
 const DEVICE_NONE = bundledEnums().device_id!.members.find((m) => m.name === 'SYS_DEVICE_ID_NONE')!.value
@@ -180,7 +181,6 @@ export function DisplayScreen({ devices, owner, profileMode = false, locked = fa
   profileMode?: boolean
   locked?: boolean
 }) {
-  const { showError } = useErrorToast()
   const displays = boardDisplays(devices.devices)
 
   const [displayId, setDisplayId] = useState<number | undefined>(() => displays[0]?.id)
@@ -190,6 +190,8 @@ export function DisplayScreen({ devices, owner, profileMode = false, locked = fa
   const { heapBytes, refreshHz } = renderSettings(catalog, design)
   const rotations = writeField(devices.services.catalog.service('RENDER'), 'ROTATION', 'rotation').choices!.map((c): Choice<number> => ({ value: Number(c.value), label: c.label, ...(c.description ? { description: c.description } : {}) }))
   const [phase, setPhase] = useState<RenderPhase>('idle')
+  /** Why what the board draws could not be read when it connected; the state is not known then. */
+  const [unread, setUnread] = useState<string | undefined>()
   const [installedDisplay, setInstalledDisplay] = useState<number | undefined>()
   const { busy, run } = useBusy(devices.explain)
 
@@ -213,6 +215,7 @@ export function DisplayScreen({ devices, owner, profileMode = false, locked = fa
       setInstalledDisplay(undefined)
       return
     }
+    setUnread(undefined)
     let cancelled = false
     const sync = async () => {
       try {
@@ -229,12 +232,12 @@ export function DisplayScreen({ devices, owner, profileMode = false, locked = fa
           }
         }
       } catch (failure) {
-        if (!cancelled) showError(devices.explain(failure))
+        if (!cancelled) setUnread(devices.explain(failure))
       }
     }
     void sync()
     return () => { cancelled = true }
-  }, [devices.connected, devices.services, devices.explain, showError])
+  }, [devices.connected, devices.services, devices.explain])
 
   const selectedPresent = displayId !== undefined && devices.isPresent(displayId)
   const renderInstalled = installedDisplay !== undefined && phase !== 'idle'
@@ -305,12 +308,13 @@ export function DisplayScreen({ devices, owner, profileMode = false, locked = fa
 
   const displayChoices: Choice<number>[] = displays.map((d) => ({
     value: d.id,
-    label: `#${d.id} · ${d.name}`,
+    label: d.name,
     description: devices.connected ? (devices.isPresent(d.id) ? 'Installed on board' : 'Not installed on board') : undefined,
   }))
 
-  const statusTone = phase === 'running' ? 'success' : phase === 'stopped' ? 'warning' : 'neutral'
-  const statusLabel = phase === 'running' ? 'Rendering' : phase === 'stopped' ? 'Paused' : 'Idle'
+  const notKnown = phase === 'idle' && unread !== undefined
+  const statusTone = notKnown ? 'warning' : phase === 'running' ? 'success' : phase === 'stopped' ? 'warning' : 'neutral'
+  const statusLabel = notKnown ? 'Not read' : phase === 'running' ? 'Rendering' : phase === 'stopped' ? 'Paused' : 'Idle'
 
   const bus = spiBus(devices.devices)
   // A bus with no pin set is refused by the board: its pins are the SPI tab's.
@@ -341,7 +345,7 @@ export function DisplayScreen({ devices, owner, profileMode = false, locked = fa
         slots={{
           'display-actions': () => (
             <ActionRow inline>
-              {screen && devices.connected && <Badge tone={statusTone} size="compact">{statusLabel}</Badge>}
+              {screen && devices.connected && <Badge tone={statusTone} size="compact" title={notKnown ? unread : undefined}>{statusLabel}</Badge>}
               <span title={switchTitle}><Switch label={screen ? 'On' : 'Off'} checked={screen !== undefined} disabled={locked || busy || screen?.system === true || (!screen && !bus)} onChange={toggle} /></span>
             </ActionRow>
           ),
@@ -400,7 +404,7 @@ export function DisplayScreen({ devices, owner, profileMode = false, locked = fa
                 </FormGrid>
 
                 <ActionRow>
-                  <Button size="sm" variant="primary" disabled={!devices.connected || busy || phase === 'running'} title={devices.connected ? 'Put the display on the board and draw on it' : 'Connect the board first'}
+                  <Button size="sm" variant="primary" disabled={!devices.connected || busy || phase === 'running'} title={devices.connected ? 'Put the display on the board and draw on it' : NEEDS_BOARD}
                     onClick={() => (phase === 'stopped' ? void startRender() : installAndStartTest())}>
                     <Play aria-hidden="true" />{phase === 'stopped' ? 'Resume' : 'Start test screen'}
                   </Button>

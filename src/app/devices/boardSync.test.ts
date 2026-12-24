@@ -8,10 +8,12 @@ import { boardView, emptyPart, emptyProject } from '../project/projectFile'
 import type { BoardLink, BoardPart, BoardView, Step } from '../project/projectFile'
 import {
   connectionRecords,
+  problemsLine,
   programBootSections,
   PROJECT_TAG_RECORD_ID,
   recordSizeProblems,
   staleRecords,
+  writeProblems,
   writePlan,
   writeToBoard,
   writtenText,
@@ -65,6 +67,22 @@ describe('boardSync', () => {
 
     await expect(writeToBoard(link, catalog, board, viewOf({}, [wire(1, 1, 2), wire(2, 2, 1)]), tag)).rejects.toThrow('two links')
     expect(request).not.toHaveBeenCalled()
+  })
+
+  it('names every mistake before a Write, a pin that is not set with its device and label', async () => {
+    const lcd = (id: number, name: string) => ({ id, type: 'spi_lcd', name, config: { bus: 2 } })
+    const view = viewOf({ devices: [{ id: 2, type: 'esp32s3_spi', name: 'Bus', config: { sclk_pin: { device: 0, pin: 12 } } }, lcd(20, 'Front'), lcd(21, 'Rear')] })
+    const problems = writeProblems(view, catalog, board)
+    expect(problems).toEqual(expect.arrayContaining(['Front: DC pin is not set.', 'Rear: DC pin is not set.']))
+
+    const request = vi.fn()
+    await expect(writeToBoard({ defs, catalog, state: 'connected', request } as unknown as RunitLink, catalog, board, view, tag)).rejects.toThrow(problemsLine(problems))
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('says the first mistake, and how many more there are', () => {
+    expect(problemsLine(['A.'])).toBe('A.')
+    expect(problemsLine(['A.', 'B.', 'C.'])).toBe('A. 2 more to fix: the Project page lists them.')
   })
 
   it('stores the links the board makes, wired and wireless, not the ones made to it', async () => {

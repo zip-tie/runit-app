@@ -114,8 +114,12 @@ export function CanvasBlockView({ block, ctx, category, at: place, shape, select
       <div key={pin.index} data-block={block.id} data-pin-kind={output ? 'out' : 'in'} data-pin-index={pin.index}
         className={`canvas-block-pin ${docked ? 'has-docked-chip' : ''} ${pin.required && !connected ? 'is-required' : ''} ${connected ? 'is-connected' : ''}`}
         title={`${pin.title} (${pin.value})${pin.required ? ', required' : ''} · ${text}`}>
-        {docked}
-        {now !== undefined && <span className={`canvas-pin-live ${live.changed(outputKey(block.id, pin.index)) ? 'is-changed' : ''}`} title={`${pin.title} now: ${now}`}>{now}</span>}
+        {output ? (docked || now !== undefined) && (
+          <span className="canvas-pin-out">
+            {docked}
+            {now !== undefined && <span className={`canvas-pin-live ${live.changed(outputKey(block.id, pin.index)) ? 'is-changed' : ''}`} title={`${pin.title} now: ${now}`}>{now}</span>}
+          </span>
+        ) : docked}
         {!output ? (
           <div className="canvas-pin-slab is-in">
             <span className="canvas-block-type"><TypeLead kind={pinLead(pin.value)} {...(flag === undefined ? {} : { value: flag })} /></span>

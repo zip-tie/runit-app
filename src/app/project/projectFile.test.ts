@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  asProfile, BOARD_ID_LAST, boardView, emptyPart, emptyProfile, emptyProject, KEEP_ALIVE, keepView, linkBetween, linksOf, parseProfile, parseProject,
+  asProfile, BOARD_ID_LAST, boardView, emptyPart, emptyProfile, emptyProject, holdsPasswords, KEEP_ALIVE, keepView, linkBetween, linksOf, parseProfile, parseProject,
   projectFileName, renumberBoard, serializeProfile, serializeProject,
 } from './projectFile'
 import type { BoardLink, ProjectFile } from './projectFile'
@@ -40,6 +40,13 @@ const reread = (data: object) => parseProject(JSON.stringify({ format: 'runit-pr
 const board = (id: unknown, name = `B${String(id)}`, part: object = emptyPart()) => ({ id, name, part })
 
 describe('projectFile', () => {
+  it('knows when its file holds a password: a Wi-Fi one of any board, or the broker login', () => {
+    const file = emptyProject()
+    const wifi = (password: string) => ({ ...file, boards: [...file.boards, { id: 2, name: 'Two', part: { ...emptyPart(), wifi: { ssid: 'Net', password } } }] })
+    expect([holdsPasswords(file), holdsPasswords(wifi('')), holdsPasswords(wifi('secret'))]).toEqual([false, false, true])
+    expect(holdsPasswords({ ...file, mqtt: { host: 'h', port: 1883, wsUrl: '', username: 'u', password: 'p', keepAliveSec: 60 } })).toBe(true)
+  })
+
   it('round-trips a project with one board and with several', () => {
     for (const project of [emptyProject('Demo'), three()]) {
       const parsed = parseProject(serializeProject(project))

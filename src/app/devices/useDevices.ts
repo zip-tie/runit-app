@@ -10,7 +10,7 @@ import { profileDiff } from './profileDiff'
 import { boardLinkKind } from '../remote/remote'
 import { boardHoldsJson, chipProblem, otherBoardProfile, readBoardProfile, writeBoardProfile } from './boardProfile'
 import { bootSteps, withBoard } from './boardEditor'
-import { removeProjectBoot, writeToBoard, writtenText } from './boardSync'
+import { problemsLine, removeProjectBoot, writeProblems, writeToBoard, writtenText } from './boardSync'
 import type { ProjectTag, SyncProgress } from './boardSync'
 import { baseConfig, boardDeviceId, decodeOps, DEVICE_COMMANDS, deviceList, deviceProblems, hydrateRemoteDevices, isBuiltinType, nextActionId, nextDeviceId, pinNamer, remoteDeviceOf, renumberDevice } from './devices'
 import type { DeviceInfo, DeviceOps, RemoteBoardContext } from './devices'
@@ -386,13 +386,15 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
     return () => window.clearTimeout(timer)
   }, [note])
 
+  /** What keeps a Write off the board now: the project's mistakes, or the profile's. */
+  const problems = useMemo(() => (view ? writeProblems(view, catalog, board) : deviceProblems(project.project, catalog, board)), [view, project.project, catalog, board])
+
   const write = useCallback(() => run(async () => {
     const otherChip = await chipProblem(link, catalog, profile.board, profile.project)
     if (otherChip) throw new Error(otherChip)
     if (scope === 'board') {
       // The profile, then a restart: only a boot creates the devices. What the board would refuse at boot is refused here.
-      const problems = deviceProblems(project.project, catalog, board)
-      if (problems.length > 0) throw new Error(problems[0])
+      if (problems.length > 0) throw new Error(problemsLine(problems))
       // The project stored for another profile would fail at every boot: it no longer starts.
       const replaced = await otherBoardProfile(link, catalog, profile.project, profile.base)
       const dropped = replaced !== undefined && (await removeProjectBoot(link, catalog))
@@ -414,7 +416,7 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
     setSynced(snapshot)
     connection?.onWritten()
     return text
-  }), [run, scope, link, catalog, board, project.project, view, snapshot, boot, profile, services, onWriting, tag, connection])
+  }), [run, scope, link, catalog, board, problems, view, snapshot, boot, profile, services, onWriting, tag, connection])
 
   /** The board profile mode's Read: the profile the board holds becomes the project's. */
   const read = useCallback(() => run(async () => {
@@ -493,7 +495,7 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
     scope, project: project.project, view, locked: scope === 'board' && Boolean(profile.current.locked), catalog, board, services, lifecycle, connected, devices, selection, select, selectPin, clearPin, pinSelection, selectedDevice,
     live, ops, probe, isPresent, isInstalled, install, uninstall, nameOf, pinName, explain, interpreter, setPinAlias, pinKinds, setPinKind, resetPinKinds,
     updateDevice, addDevice, removeDevice, setDefaults, addAction, updateAction, removeAction,
-    write: () => void write(), read: () => void read(), pending, writtenProgram, busy, note: shownNote, mismatch, takeBoardProfile,
+    write: () => void write(), read: () => void read(), pending, problems, writtenProgram, busy, note: shownNote, mismatch, takeBoardProfile,
   }
 }
 

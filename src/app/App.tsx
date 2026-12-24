@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, FlaskConical, Pencil, Play, Redo2, RotateCw, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Wifi, WifiOff, Workflow, Folder, RefreshCw, MonitorSmartphone, Cast, MonitorPlay } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CheckCheck, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, FlaskConical, Pencil, Play, Redo2, RotateCw, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Wifi, WifiOff, Workflow, Folder, RefreshCw, MonitorSmartphone, Cast, MonitorPlay } from 'lucide-react'
 import { bundledServiceCatalog, mqttMac, RunitLink } from '@backend'
 import type { LinkState } from '@backend'
 import { ErrorToastProvider, HelpOverlay, MenuOption, OptionMenu, PanelHeader, ScreenNote, SegmentedSwitch, ToggleChip, useErrorToast } from '@ui/components'
@@ -11,7 +11,7 @@ import { ConnectionPanel } from './connection/ConnectionPanel'
 import type { LinkedRow } from './connection/ConnectionPanel'
 import { useLink } from './connection/useLink'
 import type { MqttSettings } from './connection/useLink'
-import { useVm } from './useVm'
+import { canPause, useVm } from './useVm'
 import { DebugPanel } from './run/DebugPanel'
 import { useRunSettings } from './run/useRunSettings'
 import { LiveContext } from './run/live'
@@ -32,6 +32,7 @@ import { storedBoard, useBoardProfile } from './devices/useBoardProfile'
 import type { PartState } from './devices/useBoardProfile'
 import { useProfileLibrary, useProfilesStored } from './devices/profileStore'
 import { ProfileMismatch } from './devices/ProfileMismatch'
+import { WriteProblems } from './devices/WriteProblems'
 import { BoardProfileScreen } from './devices/BoardProfileScreen'
 import { powerSettingsOf } from './settings/settings'
 import { setProviderName, useBoardSettings } from './settings/useBoardSettings'
@@ -40,7 +41,7 @@ import { useAppPrefs } from './appSettings/AppPrefs'
 import { READ_REPLACES, SettingsScreen, SettingsSection } from './settings/SettingsScreen'
 import { FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER } from './settings/gatt'
 import { MqttChannelsSection } from './settings/MqttChannelsCard'
-import { APP_TAB, BOARDS_TAB, CONNECTIONS_TAB, DISPLAY_TAB, I2C_TAB, POWER_TAB, SPI_TAB, UART_TAB, WIFI_MQTT_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn, sectionTab } from './project/ProjectTabs'
+import { APP_TAB, BOARDS_TAB, CONNECTIONS_TAB, DISPLAY_TAB, I2C_TAB, interfaceTab, POWER_TAB, SPI_TAB, UART_TAB, WIFI_MQTT_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn, sectionTab } from './project/ProjectTabs'
 import { WifiMqttScreen } from './wifi/WifiMqttScreen'
 import { DisplayScreen } from './display/DisplayScreen'
 import { useRemotes } from './remote/useRemotes'
@@ -97,6 +98,7 @@ import { programScreens } from './screens/screenBindings'
 import type { OtherProgram, ScreenSource } from './screens/screenBindings'
 import { BoardTwins, withBoards } from './screens/boardTwins'
 import type { TwinRequest } from './useVm'
+import { NEEDS_BOARD } from './connection/needsBoard'
 
 /** The screens, as tabs along the top of the left panel (the Console's on the right), loaded from `ui-specs/workspace.json`. */
 type ViewName = 'Project' | 'Devices' | 'Code' | 'Screens' | 'Console'
@@ -540,8 +542,15 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
-  // A controller listed in Devices or Board profile is set on its Interfaces tab.
-  const openInterface = (kind: ControllerKind) => { openTab(kind === 'uart' ? UART_TAB : kind === 'i2c' ? I2C_TAB : SPI_TAB) }
+  // A controller listed in Devices or Board profile is set on its Interfaces tab, a display on its own.
+  // The row it was opened from stays marked while its page is in the centre.
+  const [openedRow, setOpenedRow] = useState<{ readonly id: number; readonly tab: string } | undefined>()
+  const openRow = (id: number, tab: string) => { devices.select(undefined); boardEditor.select(undefined); setOpenedRow({ id, tab }); openTab(tab) }
+  const deviceRows = {
+    ...(openedRow && view === 'Project' && projectTab === openedRow.tab ? { openedId: openedRow.id } : {}),
+    onOpenInterface: (kind: ControllerKind, id: number) => openRow(id, interfaceTab(kind)),
+    onOpenDisplay: (id: number) => openRow(id, DISPLAY_TAB),
+  }
   const showView = (next: ViewName) => {
     if (next === 'Project' && view !== 'Project') setProjectTab(PROJECT_TAB)
     setView(next)
@@ -768,19 +777,19 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     <>
       {profileMode ? null : vm.running ? (
         <button className="status-lost" aria-label="Pause" data-help="Pauses the program on the board; Run goes on from where it paused." disabled={!vm.canStop}
-          title={vm.stale ? 'Pause the program: it changed, Run then loads the new one' : vm.real ? 'Pause the program on the board' : 'Pause (a simulation)'} onClick={() => void vm.stop()}>
+          title={!canPause(vm.stepping) ? 'The program is stepped: it waits for each step by itself (Debug, Continuous runs it on)' : vm.stale ? 'Pause the program: it changed, Run then loads the new one' : vm.real ? 'Pause the program on the board' : 'Pause (a simulation)'} onClick={() => void vm.stop()}>
           <Pause aria-hidden="true" />
         </button>
       ) : (
         <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
-          className={vm.canRun ? 'status-ok' : ''} aria-label="Run" data-help="Loads the program into the board and runs it; while it runs, this is Stop." disabled={!vm.canRun}
-          title={!vm.canRun ? 'Connect the board to run the program' : 'Load the program into the board and run it'} onClick={() => void vm.run('run')}>
+          className={vm.canRun ? 'status-ok' : ''} aria-label="Run" data-help="Loads the program into the board and runs it; while it runs, this is Pause." disabled={!vm.canRun}
+          title={state !== 'connected' ? NEEDS_BOARD : vm.busy ? 'Wait for the last command to end' : 'Load the program into the board and run it'} onClick={() => void vm.run('run')}>
           <Play aria-hidden="true" />
         </button>
       )}
       {view === 'Code' && !profileMode && (<>
       <button className={vm.live.mode === 'live' ? 'selected' : ''} aria-label="Live view" aria-pressed={vm.live.mode === 'live'} data-help="Shows which blocks act and what the variables and the outputs hold, as it happens. On a running program it only starts watching it." disabled={!vm.canWatch}
-        title={vm.live.mode === 'live' ? 'Watching the program live (press to stop watching; it keeps running)' : !vm.canWatch ? 'Connect the board to watch the program' : vm.running && !vm.stale ? 'Watch the running program live' : 'Run the program and watch it live'} onClick={() => void vm.watchLive()}>
+        title={vm.live.mode === 'live' ? 'Watching the program live (press to stop watching; it keeps running)' : state !== 'connected' ? NEEDS_BOARD : vm.busy ? 'Wait for the last command to end' : vm.running && !vm.stale ? 'Watch the running program live' : 'Run the program and watch it live'} onClick={() => void vm.watchLive()}>
         <Eye aria-hidden="true" />
       </button>
       <button className={vm.live.mode === 'debug' || (debugOpen && panels.rightOpen) ? 'selected' : ''} aria-label="Debug" aria-pressed={debugOpen && panels.rightOpen} data-help="Debug: step by step or loop by loop, in slow motion, with every block's output."
@@ -789,12 +798,14 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
       </button>
       </>)}
       {profileMode && (view === 'Devices' || view === 'Project') && (
-        <button aria-label="Read the board profile" data-help="Reads the profile the board holds into the board profile mode, chosen in the profile list." title={state !== 'connected' ? 'Connect the board first' : 'Read the profile the board holds (chosen in the profile list)'}
+        <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
+        aria-label="Read the board profile" data-help="Reads the profile the board holds into the board profile mode, chosen in the profile list." title={state !== 'connected' ? NEEDS_BOARD : 'Read the profile the board holds (chosen in the profile list)'}
           className="profile-io" disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.read}>
           <span className="profile-io-icon" aria-hidden="true"><Cpu /><ArrowDown /></span>
         </button>
       )}
-      <button aria-label={profileMode ? 'Write the board profile' : 'Write to the board'} data-help="Writes the project to the board: the settings it keeps, its devices, their start commands, the program and the actions. In the board profile mode: the board's profile, and the board restarts." title={state !== 'connected' ? 'Connect the board first' : profileMode ? 'Write the board profile to the board (it restarts to create its devices)' : ed.pending ? 'Write to the board: there are changes to write (the devices, their start commands, the program and the actions)' : 'Write to the board: the devices, their start commands, the program and the actions (the stored project)'}
+      <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
+        aria-label={profileMode ? 'Write the board profile' : 'Write to the board'} data-help="Writes the project to the board: the settings it keeps, its devices, their start commands, the program and the actions. In the board profile mode: the board's profile, and the board restarts." title={state !== 'connected' ? NEEDS_BOARD : profileMode ? 'Write the board profile to the board (it restarts to create its devices)' : ed.problems.length > 0 ? `Write is refused until ${ed.problems.length === 1 ? 'a mistake' : `${ed.problems.length} mistakes`} of the project ${ed.problems.length === 1 ? 'is' : 'are'} fixed: the Project page lists ${ed.problems.length === 1 ? 'it' : 'them'}` : ed.pending ? 'Write to the board: there are changes to write (the devices, their start commands, the program and the actions)' : 'Write to the board: the devices, their start commands, the program and the actions (the stored project)'}
         className={profileMode ? 'profile-io' : ed.pending ? 'toolbar-pending' : undefined} disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.write}>
         {profileMode ? <span className="profile-io-icon" aria-hidden="true"><Cpu /><ArrowUp /></span> : <HardDriveUpload aria-hidden="true" />}
       </button>
@@ -814,7 +825,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   }
   const safeStopButton = (
     <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
-      className="status-lost safe-stop" aria-label="Safe stop" title={vm.canSafeStop ? 'Safe stop: the board stops the program and switches off everything' : 'Connect the board first'} disabled={!vm.canSafeStop} onClick={() => void vm.safeStop()}>
+      className="status-lost safe-stop" aria-label="Safe stop" title={vm.canSafeStop ? 'Safe stop: the board stops the program and switches off everything' : NEEDS_BOARD} disabled={!vm.canSafeStop} onClick={() => void vm.safeStop()}>
       <span className="safe-stop-label" aria-hidden="true">STOP</span>
     </button>
   )
@@ -830,6 +841,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     <ProfileMismatch projectName={boardProfile.project.name} boardName={boardEditor.mismatch.board.name} changes={boardEditor.mismatch.changes}
       connected={state === 'connected' && boardEditor.busy === undefined} onWrite={boardEditor.write} onTake={boardEditor.takeBoardProfile} />
   )
+  // Every mistake that keeps a Write off the board, before it is pressed (the same two pages).
+  const problemsCard = ed.problems.length > 0 && <WriteProblems problems={ed.problems} />
   // The Console's tab, on the right beside Run: its red dot blinks while an error is not read.
   const consoleButton = (
     <ViewButton name="Console" selected={leftView === 'Console'} unread={board.unread()} onSelect={() => { setView('Console'); openLeft() }} />
@@ -879,9 +892,9 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                   </div>
                 )
                 : leftView === 'Devices' && profileMode
-                ? <DevicesExplorer key="board-profile" state={boardEditor} onOpenInterface={(kind) => { boardEditor.select(undefined); openInterface(kind) }} onOpenDisplay={() => { boardEditor.select(undefined); openTab(DISPLAY_TAB) }} />
+                ? <DevicesExplorer key="board-profile" state={boardEditor} {...deviceRows} />
                 : leftView === 'Devices'
-                ? <DevicesExplorer state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenInterface={openInterface} onOpenDisplay={() => { openTab(DISPLAY_TAB) }} />
+                ? <DevicesExplorer state={devices} onOpenRemoteDevice={openRemoteDevice} {...deviceRows} />
                 : (
                   <div className="code-left">
                     <div className="code-palette-switch"><SegmentedSwitch label="What the console shows" value={consoleShow} options={CONSOLE_TABS} onChange={setConsoleShow} /></div>
@@ -914,7 +927,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                 aria-label="Redo" data-help="Redoes the change that was undone (Ctrl+Y)." title="Redo (Ctrl+Y)" disabled={!toRedo} onClick={runRedo}><Redo2 aria-hidden="true" /></button>
               {pageRead && (
                 <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
-                  aria-label="Read this page" data-help="Reads what this page shows from the board again." title={pageRead.disabled && state !== 'connected' ? 'Connect the board first' : pageSection ? READ_REPLACES : 'Read this page from the board'} disabled={pageRead.disabled} onClick={pageRead.run}>
+                  aria-label="Read this page" data-help="Reads what this page shows from the board again." title={pageRead.disabled && state !== 'connected' ? NEEDS_BOARD : pageSection ? READ_REPLACES : 'Read this page from the board'} disabled={pageRead.disabled} onClick={pageRead.run}>
                   <RefreshCw aria-hidden="true" />
                 </button>
               )}
@@ -963,10 +976,18 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               {view === 'Console' && (() => {
                 const shown = consoleShown(board, jumps, consoleShow, consoleSubject)
                 return (
-                  <button className="toolbar-danger" aria-label="Clear the console" data-help="Removes what the console shows: its errors and log lines." title="Clear: remove what is shown"
+                  <>
+                  <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
+                    aria-label="Mark all as read" data-help="Marks every error the console shows as read, so nothing blinks for them; they stay in the list." title="Mark the errors shown as read"
+                    disabled={!shown.entries.some((e) => !e.read)} onClick={() => board.markRead({ ids: shown.entries.map((e) => e.id) })}>
+                    <CheckCheck aria-hidden="true" />
+                  </button>
+                  <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
+                    className="toolbar-danger" aria-label="Clear the console" data-help="Removes what the console shows: its errors and log lines." title="Clear: remove what is shown"
                     disabled={shown.entries.length === 0 && shown.lines.length === 0} onClick={() => clearConsole(board, jumps, consoleShow, consoleSubject)}>
                     <Trash2 aria-hidden="true" />
                   </button>
+                  </>
                 )
               })()}
               {view === 'Screens' && (
@@ -976,11 +997,11 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                     <RotateCw aria-hidden="true" />
                   </button>
                   <button className={screens.live ? 'selected' : undefined} aria-label="Live on the board" aria-pressed={screens.live} data-help="Shows the design on the board's display as it is edited: the screen started afresh once, then only what changes. Write stores it to show at start."
-                    title={!screens.canLive ? (state !== 'connected' ? 'Connect the board first' : 'Turn the screen on in Project, Display first') : screens.live ? 'Live on the board (press to stop sending)' : 'Show the design on the board live'} disabled={!screens.canLive && !screens.live} onClick={screens.toggleLive}>
+                    title={!screens.canLive ? (state !== 'connected' ? NEEDS_BOARD : 'Turn the screen on in Project, Display first') : screens.live ? 'Live on the board (press to stop sending)' : 'Show the design on the board live'} disabled={!screens.canLive && !screens.live} onClick={screens.toggleLive}>
                     <Cast aria-hidden="true" />
                   </button>
                   <button className={screens.twin ? 'selected' : undefined} aria-label="Mirror the board's display" aria-pressed={screens.twin} data-help="Shows what the board's display shows, read only: the screen the board has on it and the program's values in its widgets (asked for only while this view is open). Live, which sends the design to the board, turns it off."
-                    title={!screens.canLive && !screens.twin ? (state !== 'connected' ? 'Connect the board first' : 'Turn the screen on in Project, Display first') : screens.twin ? "Mirroring the board's display (press to edit the design again)" : "Mirror the board's display: its screen and the program's values"} disabled={!screens.canLive && !screens.twin} onClick={screens.toggleTwin}>
+                    title={!screens.canLive && !screens.twin ? (state !== 'connected' ? NEEDS_BOARD : 'Turn the screen on in Project, Display first') : screens.twin ? "Mirroring the board's display (press to edit the design again)" : "Mirror the board's display: its screen and the program's values"} disabled={!screens.canLive && !screens.twin} onClick={screens.toggleTwin}>
                     <MonitorPlay aria-hidden="true" />
                   </button>
                   <button aria-label="Edit the selected object" data-help="Opens the details of the selected screen or widget in the right panel, or hides them; a double-click on it does the same." title="Edit: show or hide the details of the selection (double-click it)"
@@ -1011,6 +1032,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               {storageProblem && <span className="bar-note is-error" role="status" title={storageProblem}>{storageProblem}</span>}
               {!ed.busy && barNote && <span className={`bar-note ${barNote.tone === 'error' ? 'is-error' : ''}`.trim()} role="status" title={barNote.text}>{barNote.text}</span>}
               {vm.progress && <span className="bar-note" role="status">{vm.progress}</span>}
+              {view === 'Screens' && screens.twinProblem && <span className="bar-note is-error" role="status" title={screens.twinProblem}>{screens.twinProblem}</span>}
               {view === 'Screens' && screens.liveBusy && <span className="bar-note" role="status">Sending to the board…</span>}
               {view === 'Project' && projectTab === CONNECTIONS_TAB && !routing.connected && <span className="bar-note" title="Connect the board to see and change live routing.">Offline: connect to see live routing</span>}
               <button className={`help-toggle ${help ? 'selected' : ''}`.trim()} aria-label="Help" aria-pressed={help} title={help ? 'Hide the help' : 'Help: outlines on the fields and buttons of this screen, a click shows what each does'} onClick={() => setHelp(!help)}>
@@ -1081,8 +1103,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                     onOpenOn={onOpenOn}
                   />
                 : profileMode
-                ? <BoardProfileScreen profile={boardProfile} notice={mismatchNotice} />
-                : <ProjectScreen project={project} onOpenBoard={onShow} notice={<>{storageProblem && <ScreenNote>{storageProblem}</ScreenNote>}{mismatchNotice}</>} />}
+                ? <BoardProfileScreen profile={boardProfile} notice={<>{mismatchNotice}{problemsCard}</>} />
+                : <ProjectScreen project={project} onOpenBoard={onShow} notice={<>{storageProblem && <ScreenNote>{storageProblem}</ScreenNote>}{mismatchNotice}{problemsCard}</>} />}
         </MainScreen>
       </div>
 

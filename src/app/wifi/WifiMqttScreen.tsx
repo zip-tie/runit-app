@@ -92,6 +92,8 @@ export function WifiMqttScreen({ link, catalog, connected, main, direct, wifi = 
 
   const [wifiStatus, setWifiStatus] = useState<WifiStatus | undefined>()
   const [mqttStatus, setMqttStatus] = useState<MqttBoardStatus | undefined>()
+  /** Why the board's states could not be read. */
+  const [unread, setUnread] = useState<string | undefined>()
   const [busy, setBusy] = useState<string | undefined>()
   const [note, setNote] = useState<string | undefined>()
   /** What the board's last scan found; undefined until one ran. */
@@ -100,7 +102,12 @@ export function WifiMqttScreen({ link, catalog, connected, main, direct, wifi = 
   const { ssid, password } = wifi
   const readingRef = useRef(false)
 
-  const fetchBoard = useCallback(async (silent: boolean) => {
+  /**
+   * Reads both states. `asked`: the user pressed a button, so a failure is a toast; the page's own read when the board connects
+   * says it in the badges (`unread`), and the poll says nothing.
+   */
+  const fetchBoard = useCallback(async (by: 'asked' | 'page' | 'poll') => {
+    const silent = by === 'poll'
     if (!connected || readingRef.current) return
     readingRef.current = true
     const services = new Services(link, catalog)
@@ -142,25 +149,28 @@ export function WifiMqttScreen({ link, catalog, connected, main, direct, wifi = 
         ...(currentSessionTopic ? { sessionTopic: currentSessionTopic } : {}),
       }
       setMqttStatus(nextMqtt)
+      setUnread(undefined)
     } catch (error) {
-      if (!silent) showError(errorText(error))
+      if (!silent) setUnread(errorText(error))
+      if (by === 'asked') showError(errorText(error))
     } finally {
       readingRef.current = false
       if (!silent) setBusy(undefined)
     }
   }, [connected, link, catalog, showError])
 
-  const readBoard = useCallback(() => fetchBoard(false), [fetchBoard])
+  const readBoard = useCallback(() => fetchBoard('asked'), [fetchBoard])
 
   useEffect(() => {
     if (!connected) {
       setWifiStatus(undefined)
       setMqttStatus(undefined)
       setNetworks(undefined)
+      setUnread(undefined)
       return
     }
-    void readBoard()
-  }, [connected, readBoard])
+    void fetchBoard('page')
+  }, [connected, fetchBoard])
 
   useEffect(() => {
     if (refresh > 0 && connected) void readBoard()
@@ -171,7 +181,7 @@ export function WifiMqttScreen({ link, catalog, connected, main, direct, wifi = 
     && (wifiStatus?.state === 1 || (mqttStatus?.enabled === true && !mqttStatus.online))
   useEffect(() => {
     if (!shouldPoll) return
-    const timer = window.setInterval(() => { void fetchBoard(true) }, 1500)
+    const timer = window.setInterval(() => { void fetchBoard('poll') }, 1500)
     return () => window.clearInterval(timer)
   }, [shouldPoll, fetchBoard])
 
@@ -289,6 +299,7 @@ export function WifiMqttScreen({ link, catalog, connected, main, direct, wifi = 
   const appBrokerLocked = appBrokerConnected || appBrokerConnecting
   const isBusy = busy !== undefined
 
+  const unreadBadge = <Badge tone="warning" title={unread}>not read</Badge>
   const wifiError = wifiStatus && wifiErrorText(wifiStatus.lastError)
 
   return (
@@ -299,7 +310,7 @@ export function WifiMqttScreen({ link, catalog, connected, main, direct, wifi = 
           'wifi-subhead': () =>
             connected ? (
               <span className="wifi-status-row">
-                <Badge tone={wifiTone(wifiStatus)}>{wifiStatus?.stateLabel ?? 'unknown'}</Badge>
+                {unread ? unreadBadge : <Badge tone={wifiTone(wifiStatus)}>{wifiStatus?.stateLabel ?? 'unknown'}</Badge>}
                 {wifiStatus?.ip && <span className="wifi-mono">IP: {wifiStatus.ip}</span>}
                 {wifiStatus?.ssid && <span>SSID: {wifiStatus.ssid}</span>}
                 {wifiError && <Badge tone="danger" title={`Code ${wifiStatus?.lastError}`}>{wifiError.text}</Badge>}
@@ -376,7 +387,7 @@ export function WifiMqttScreen({ link, catalog, connected, main, direct, wifi = 
           'broker-subhead': () =>
             connected ? (
               <span className="wifi-status-row">
-                <Badge tone={mqttBadge(mqttStatus).tone}>{mqttBadge(mqttStatus).text}</Badge>
+                {unread ? unreadBadge : <Badge tone={mqttBadge(mqttStatus).tone}>{mqttBadge(mqttStatus).text}</Badge>}
                 {mqttStatus?.brokerHost && <span className="wifi-mono">{mqttStatus.brokerHost}:{mqttStatus.brokerPort}</span>}
                 {mqttStatus?.clientId && <span>Client: {mqttStatus.clientId}</span>}
                 {mqttStatus?.sessionTopic && <span className="wifi-mono">{mqttStatus.sessionTopic}</span>}
@@ -386,7 +397,7 @@ export function WifiMqttScreen({ link, catalog, connected, main, direct, wifi = 
             ),
           'broker-actions': () => (
             <Switch
-              label={mqttEnabled ? 'Enabled' : 'Disabled'}
+              label={mqttEnabled ? 'On' : 'Off'}
               checked={mqttEnabled}
               disabled={!connected || isBusy || (!mqttEnabled && !broker.host.trim())}
               onChange={(on) => void boardMqttEnable(on)}

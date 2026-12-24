@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Cpu, Download, FilePlus2, FileUp, FolderOpen, Trash2, X } from 'lucide-react'
-import { ActionRow, Button, DisclosureSection, EditableField, FormGrid, FormRow, PageShell, Switch, TreeSlab } from '@ui/components'
+import { ActionRow, Button, DisclosureSection, EditableField, FormGrid, FormRow, PageShell, ScreenNote, Switch, TreeSlab } from '@ui/components'
 import { JsonLayoutRenderer } from '@ui/framework'
 import type { LayoutNode } from '@ui/framework'
 import workspaceSpec from '../ui-specs/workspace.json'
-import { partCounts } from './projectFile'
+import { holdsPasswords, partCounts } from './projectFile'
 import { projectBytes } from './projectStore'
 import type { BoardProject } from './useProject'
 
@@ -47,6 +47,7 @@ export function ProjectScreen({ project, notice, onOpenBoard }: { project: Board
           'project-actions': () => <Button size="sm" onClick={whole.exportFile}><Download aria-hidden="true" />Export</Button>,
           'project-body': () => (
             <>
+              {holdsPasswords(whole.project) && <ScreenNote>Export writes the Wi-Fi and MQTT passwords into the file as plain text: whoever gets the file can read them.</ScreenNote>}
               <FormRow label="Name">
                 <EditableField value={whole.project.name} maxLength={64} aria-label="Project name" onChange={(value) => whole.rename(value)} />
               </FormRow>

@@ -59,36 +59,42 @@ function DeviceRow({ device, state, onOpenRemoteDevice, idClash = false, section
   )
 }
 
+/** Whose a controller or display is: the board's (its profile's), or the project's. */
+const OwnerBadge = ({ device, state }: { device: DeviceInfo; state: DevicesState }) => (
+  <Badge tone="neutral" size="compact">{device.system || state.scope === 'board' ? 'Board' : 'Project'}</Badge>
+)
+
 /** A UART, I2C or SPI controller in a device list: only shown, it is set on its Interfaces tab (a click opens it). */
-function InterfaceRow({ device, state, onOpen, duplicate = false }: { device: DeviceInfo; state: DevicesState; onOpen?: (kind: ControllerKind) => void; duplicate?: boolean }) {
+function InterfaceRow({ device, state, onOpen, selected, duplicate = false }: { device: DeviceInfo; state: DevicesState; onOpen?: (kind: ControllerKind, id: number) => void; selected: boolean; duplicate?: boolean }) {
   const kind = controllerKindOf(device.type)
   const canRemove = !device.system && !state.locked
   return (
-    <TreeSlab icon={<DeviceTile size="small" icon={Plug} />} label={device.name}
+    <TreeSlab icon={<DeviceTile size="small" icon={Plug} />} label={device.name} selected={selected}
       title={duplicate ? `${device.name} (project duplicate): remove or configure in Interfaces` : `${device.name}: set it in Project, Interfaces`}
       isError={duplicate}
-      badges={<>{duplicate && <Badge tone="danger" size="compact">Duplicate</Badge>}<Badge tone="neutral" size="compact">{device.system ? 'Board' : 'Interfaces'}</Badge></>}
+      badges={<>{duplicate && <Badge tone="danger" size="compact">Duplicate</Badge>}<OwnerBadge device={device} state={state} /></>}
       actions={canRemove ? <TreeAction label={`Remove ${device.name}`} onClick={() => state.removeDevice(device.id)} /> : undefined}
-      onClick={() => kind && onOpen?.(kind)} />
+      onClick={() => kind && onOpen?.(kind, device.id)} />
   )
 }
 
 /** A DISPLAY device in the Devices explorer: managed on the dedicated Project → Display tab (a click opens it). */
-function DisplayRow({ device, state, onOpen, selected = false }: { device: DeviceInfo; state: DevicesState; onOpen?: () => void; selected?: boolean }) {
+function DisplayRow({ device, state, onOpen, selected }: { device: DeviceInfo; state: DevicesState; onOpen?: (id: number) => void; selected: boolean }) {
   const unread = useErrors()?.console.unread(`device:${device.id}`) ?? 0
   const live = state.live.get(device.id)
-  const canRemove = !device.system && state.scope === 'app'
+  const canRemove = !device.system && !state.locked
   return (
     <TreeSlab
+      twoRow
       icon={<DeviceTile size="small" icon={Monitor} />}
       label={device.name}
       selected={selected}
       title={`${device.name}: manage panel and LVGL in Project, Display`}
       refKey={`device:${device.id}`}
       isError={unread > 0}
-      badges={<><LiveBadge device={device} live={live} connected={state.connected} /><Badge tone="neutral" size="compact">Display</Badge>{unread > 0 && <Badge tone="danger" size="compact" title={`${unread} errors not read (Console)`}>{unread}</Badge>}</>}
+      badges={<><LiveBadge device={device} live={live} connected={state.connected} /><OwnerBadge device={device} state={state} />{unread > 0 && <Badge tone="danger" size="compact" title={`${unread} errors not read (Console)`}>{unread}</Badge>}</>}
       actions={canRemove ? <TreeAction label={`Remove ${device.name}`} onClick={() => state.removeDevice(device.id)} /> : undefined}
-      onClick={() => onOpen?.()}
+      onClick={() => onOpen?.(device.id)}
     />
   )
 }
@@ -97,13 +103,15 @@ function DisplayRow({ device, state, onOpen, selected = false }: { device: Devic
  * The left panel of the Devices view: the devices (the board's own and the project's, with what the board answers about each)
  * and Add, the UART, I2C, SPI controllers and Display panels apart (managed on their Project tabs); or the actions and Add.
  */
-export function DevicesExplorer({ state, onOpenRemoteDevice, onOpenInterface, onOpenDisplay }: {
+export function DevicesExplorer({ state, openedId, onOpenRemoteDevice, onOpenInterface, onOpenDisplay }: {
   state: DevicesState
   onOpenRemoteDevice?: (boardId: number, remoteDeviceId: number) => boolean
+  /** The controller or display whose page (on its Project tab) is in the centre. */
+  openedId?: number
   /** Opens the Interfaces tab of a controller's kind. */
-  onOpenInterface?: (kind: ControllerKind) => void
+  onOpenInterface?: (kind: ControllerKind, id: number) => void
   /** Opens the Project → Display tab. */
-  onOpenDisplay?: () => void
+  onOpenDisplay?: (id: number) => void
 }) {
   const [tab, setTab] = usePersistedChoice('runit.devices.tab', ['devices', 'actions'] as const, 'devices')
   const [open, setOpen] = useState({ board: state.scope === 'board', project: true, display: true, interfaces: true })
@@ -140,13 +148,13 @@ export function DevicesExplorer({ state, onOpenRemoteDevice, onOpenInterface, on
   const displayList = displays.length > 0 && (
     <>
       <PaletteSectionHeader label="Display" count={displays.length} open={q ? true : open.display} onToggle={() => setOpen((o) => ({ ...o, display: !o.display }))} />
-      {(q || open.display) && displays.map((d) => <DisplayRow key={`${d.system ? 'b' : 'p'}:${d.id}`} device={d} state={state} selected={false} {...(onOpenDisplay ? { onOpen: onOpenDisplay } : {})} />)}
+      {(q || open.display) && displays.map((d) => <DisplayRow key={`${d.system ? 'b' : 'p'}:${d.id}`} device={d} state={state} selected={d.id === openedId} {...(onOpenDisplay ? { onOpen: onOpenDisplay } : {})} />)}
     </>
   )
   const interfaceList = interfaces.length > 0 && (
     <>
       <PaletteSectionHeader label="Interfaces" count={interfaces.length} open={q ? true : open.interfaces} onToggle={() => setOpen((o) => ({ ...o, interfaces: !o.interfaces }))} />
-      {(q || open.interfaces) && interfaces.map((d) => <InterfaceRow key={`${d.system ? 'b' : 'p'}:${d.id}`} device={d} state={state} duplicate={isDuplicateInterface(d)} {...(onOpenInterface ? { onOpen: onOpenInterface } : {})} />)}
+      {(q || open.interfaces) && interfaces.map((d) => <InterfaceRow key={`${d.system ? 'b' : 'p'}:${d.id}`} device={d} state={state} selected={d.id === openedId} duplicate={isDuplicateInterface(d)} {...(onOpenInterface ? { onOpen: onOpenInterface } : {})} />)}
     </>
   )
   const actions = state.selection?.kind === 'action' ? state.selection.id : undefined
@@ -167,14 +175,14 @@ export function DevicesExplorer({ state, onOpenRemoteDevice, onOpenInterface, on
         {(q || open.board) && listed.map((d) => <DeviceRow key={d.id} device={d} state={state} />)}
         {displayList}
         {interfaceList}
-        <Button variant="dashed" block onClick={() => state.select({ kind: 'add' })}>Add device</Button>
+        <Button variant="dashed" block disabled={state.locked} title={state.locked ? 'The profile is locked: unlock it on its page to add a device' : undefined} onClick={() => state.select({ kind: 'add' })}>Add device</Button>
       </div>
     )
   }
 
   return (
     <div className="devices-explorer">
-      <SegmentedSwitch label="Devices or actions" value={tab} options={[['devices', 'Devices'], ['actions', 'Actions']]} onChange={setTab} />
+      <SegmentedSwitch label="Devices or actions" value={tab} options={[['devices', 'Devices'], ['actions', 'Actions']]} onChange={(next) => { if (next !== tab) state.select(undefined); setTab(next) }} />
       {tab === 'devices'
         ? (
           <>

@@ -247,15 +247,24 @@ export const staleRecords = (ids: readonly number[], kept: ReadonlySet<number>):
   || (recordClass(id) === PROJECT_CLASS && id !== PROJECT_RECORD_ID)
 ) && !kept.has(id))
 
+/** What keeps a Write of the project off the board of `view`, every mistake of it (the Project page lists them). */
+export const writeProblems = (view: BoardView, catalog: ServiceCatalog, board: BoardDescriptor): string[] => [
+  ...deviceProblems(view, catalog, board), ...boardProblems(view, catalog),
+  ...gattProblems(view.settings.gatt ?? []), ...mqttChannelProblems(view.settings.mqttChannels ?? [], (id) => view.providerNames?.[String(id)] ?? ''), ...writeScreenProblems(view, catalog, board),
+]
+
+/** The problems as the one line a refused Write says: the first, and how many more the Project page lists. */
+export const problemsLine = (problems: readonly string[]): string =>
+  problems.length <= 1 ? (problems[0] ?? '') : `${problems[0]} ${problems.length - 1} more to fix: the Project page lists them.`
+
 /**
  * Writes what the project puts on the board of `view`: the devices, the settings, the VM program (autorun at boot), the
  * actions and the links it makes. Resolves with a line for the user.
  */
 export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, board: BoardDescriptor, view: BoardView, tag: ProjectTag, onProgress?: (p: SyncProgress) => void): Promise<string> => {
   const defs = link.defs
-  const problems = [...deviceProblems(view, catalog, board), ...boardProblems(view, catalog),
-    ...gattProblems(view.settings.gatt ?? []), ...mqttChannelProblems(view.settings.mqttChannels ?? [], (id) => view.providerNames?.[String(id)] ?? ''), ...writeScreenProblems(view, catalog, board)]
-  if (problems.length > 0) throw new Error(problems[0])
+  const problems = writeProblems(view, catalog, board)
+  if (problems.length > 0) throw new Error(problemsLine(problems))
   const { settings, screens, sections, program, links, boot } = projectRecords(defs, catalog, board, view)
   const actions: Section[] = view.actions
     .filter((a) => a.steps.length > 0)

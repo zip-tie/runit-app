@@ -6,7 +6,8 @@ import { ActionRow, Button, Card, CardStack, ChoiceField, DisclosureSection, For
 import { ErrorsCard } from '../console/ErrorView'
 import type { Choice } from '@ui/components'
 import type { ProjectDevice, Step } from '../project/projectFile'
-import { FieldsForm, fieldValue, isFieldEnabled, isMissing } from './FieldsForm'
+import { FieldsForm } from './FieldsForm'
+import { fieldValue, isFieldEnabled, isMissing } from './fields'
 import { I2cScanResult } from './I2cScanResult'
 import { I2C_SCAN, scanAddresses, scanBitmap } from './i2cScan'
 import { PinLiveCard } from './PinLive'
@@ -15,6 +16,7 @@ import { answers, boardDeviceId, changesPin, commandGroups, defaultsDeviceId, DE
 import type { DeviceInfo, PinInterrupt, PinStart } from './devices'
 import type { DevicesState } from './useDevices'
 import { useBusy } from '../useBusy'
+import { NEEDS_BOARD } from '../connection/needsBoard'
 
 /**
  * One side of a command: its arguments, Send (live), and for a write Add to start and Add to action (a record holds writes only);
@@ -95,7 +97,7 @@ function CommandTester({ device, entry, command, side, state, fixedPin, addTo }:
             </ActionRow>
           ) : (
           <ActionRow className="devices-command-actions">
-            <Button size="sm" variant="primary" disabled={!state.connected || sending || !readyNow || missingFields.length > 0} title={!state.connected ? 'Connect the board first' : !readyNow ? 'The pin is not in a state this command needs: choose another pin' : missingNote ?? 'Send it to the board now'} onClick={() => void send()}>
+            <Button size="sm" variant="primary" disabled={!state.connected || sending || !readyNow || missingFields.length > 0} title={!state.connected ? NEEDS_BOARD : !readyNow ? 'The pin is not in a state this command needs: choose another pin' : missingNote ?? 'Send it to the board now'} onClick={() => void send()}>
               <Send aria-hidden="true" />Send
             </Button>
             {write && (

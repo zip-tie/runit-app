@@ -6,6 +6,8 @@ import { bundledServiceCatalog, PIN_REF_SIZE } from '@backend'
 import type { FieldInput, FieldValues, Layout, PinRef, WireField } from '@backend'
 import { boardDeviceId, deviceChannels, devicePins, pinList, isReserved, noPinReady, offersMember, pinChoiceLabel, pinHint, pinNamer, pinNumber, pinNotes, pinReady, usedBy } from './devices'
 import type { DeviceInfo } from './devices'
+import { choiceInput, fieldValue, isFieldEnabled, isMissing } from './fields'
+import type { FieldChoice } from './fields'
 import { useAppPrefs } from '../appSettings/AppPrefs'
 import type { BoardDescriptor } from './boardDescriptor'
 import { RAW } from '@engine/compiler'
@@ -15,9 +17,6 @@ import { RAW } from '@engine/compiler'
  * asks for: a pin of any device (a pin reference), a pin of this device (an op's `pin`), a choice or an enum member, on / off,
  * a number in its range (several for an array), text, bytes in hex. Values are kept as the backend encodes them (by field id).
  */
-
-/** An option of a `choice` / `enum` field as the descriptor gives it. */
-type FieldChoice = NonNullable<WireField['choices']>[number]
 
 /** Where pins come from: every device of the view, the one the form is about, what board.json says of the pins. */
 export interface PinContext {
@@ -38,38 +37,6 @@ export interface PinContext {
 const PIN_NONE = bundledServiceCatalog().pinNone
 
 const WIDTH: Partial<Record<string, number>> = { u8: 1, i8: 1, u16: 2, i16: 2, u32: 4, i32: 4, u64: 8, i64: 8, float: 4, double: 8 }
-
-/** The value a choice gives the form: a string member by its label, a number by its value. */
-const choiceInput = (c: FieldChoice): FieldInput => (typeof c.value === 'string' ? c.label : Number(c.value))
-
-/**
- * A field's value, else its default; an enum's default is the member's name in the descriptor, the value its member's number.
- * An on / off field (`control: switch`, two options) with neither is off, its first option: a switch has no third state.
- */
-export const fieldValue = (field: WireField, values: FieldValues): FieldInput | undefined => {
-  const value = values[field.id] ?? (field.default as FieldInput | undefined)
-    ?? (field.control === 'switch' && field.choices?.length === 2 ? choiceInput(field.choices[0]!) : undefined)
-  return typeof value === 'string' ? ((field.choices?.find((c) => c.name === value)?.value as FieldInput | undefined) ?? value) : value
-}
-
-/** A field the command or CREATE needs and nothing gives: no value, no default, not optional (or optional but named in
- *  `required`: a controller's pins while it has none). The form paints it red. */
-export const isMissing = (field: WireField, values: FieldValues, required?: ReadonlySet<string>): boolean => {
-  if (field.optional && !required?.has(field.id)) return false
-  const v = fieldValue(field, values)
-  return v === undefined || v === null || (Array.isArray(v) && v.some((x) => x === null))
-}
-
-/** Whether a field is active given sibling values and its descriptor `enabled_when` guard. */
-export const isFieldEnabled = (field: WireField, values: FieldValues, layout: Layout): boolean => {
-  if (!field.enabledWhen) return true
-  return Object.entries(field.enabledWhen).every(([key, expected]) => {
-    const other = layout.fields.find((f) => f.id === key)
-    const current = other ? fieldValue(other, values) : values[key]
-    const allowed = Array.isArray(expected) ? expected : [expected]
-    return allowed.some((want) => current === want || (other?.choices?.find((c) => c.name === want || c.label === want)?.value === current))
-  })
-}
 
 /** The pins of device `d` a reference may take: free ones only (not used by another device, not reserved), and the one it holds now. */
 const freePins = (context: PinContext, d: DeviceInfo, current: PinRef | null): Choice<number>[] => {
@@ -98,7 +65,7 @@ function PinRefControl({ error, disabled, label, value, requires, optional, cont
   return (
     <span className="fields-pinref">
       <ChoiceField<number> aria-label={`${label}: device`} value={device} choices={devices} emptyLabel="No device" placeholder="Choose a device" error={error && device === undefined} disabled={disabled}
-        onChange={(id) => { setPicked(id); if (id === undefined || id !== value?.device) onChange(null) }} unavailableLabel={(id) => `Device ${id} (not in the project)`} />
+        onChange={(id) => { setPicked(id); if (id === undefined || id !== value?.device) onChange(null) }} unavailableLabel={() => 'A removed device'} />
       <ChoiceField<number> aria-label={`${label}: pin`} value={value?.pin} choices={target ? freePins(context, target, value) : []} disabled={disabled || !target} error={error} placeholder={optional ? 'None' : 'Choose a pin'}
         {...(optional ? { emptyLabel: 'None' } : {})}
         onChange={(pin) => (pin === undefined ? optional && onChange(null) : device !== undefined && onChange({ device, pin }))} />
@@ -168,7 +135,7 @@ function FieldControl({ field, value, onChange, context, missing, disabled, layo
     const fits = context.devices.filter((d) => !field.requiresContract || d.type?.contracts.includes(field.requiresContract))
     const choices = [...(PIN_NONE ? [{ value: PIN_NONE.device, label: 'None' }] : []), ...fits.map((d): Choice<number> => ({ value: d.id, label: d.name }))]
     return <ChoiceField<number> aria-label={label} disabled={disabled} value={typeof value === 'number' ? value : undefined} choices={choices} placeholder="Choose a device"
-      unavailableLabel={(id) => `Device ${id}`} onChange={(id) => id !== undefined && onChange(id)} />
+      unavailableLabel={() => 'A removed device'} onChange={(id) => id !== undefined && onChange(id)} />
   }
   // A pin of the device a `device` field of the same layout names (a struct that gives the two apart).
   if (field.type === 'pin') {

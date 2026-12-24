@@ -17,6 +17,7 @@ import type { ProviderRegistry } from '../routing/providerRegistry'
 import type { BoardSettingsState, SettingSource } from './useBoardSettings'
 import { hexNumber } from '@ui/hex'
 import workspaceSpec from '../ui-specs/workspace.json'
+import { NEEDS_BOARD } from '../connection/needsBoard'
 
 const DEFAULT_GATT_SVC_UUID = parseInt(workspaceSpec.gatt.defaultServiceUuid, 16)
 const DEFAULT_GATT_CHR_UUID = parseInt(workspaceSpec.gatt.defaultCharUuid, 16)
@@ -46,7 +47,7 @@ export function SourceBar({ source, differs, kept, connected, busy, onApply, onD
         size="sm"
         variant={canApply ? 'primary' : 'default'}
         disabled={busy || !canApply}
-        title={!connected ? 'Connect the board first' : canApply ? 'Send these values to the board now (use toolbar Write to persist across restarts)' : 'Board already has these values'}
+        title={!connected ? NEEDS_BOARD : canApply ? 'Send these values to the board now (use toolbar Write to persist across restarts)' : 'Board already has these values'}
         onClick={onApply}
       >
         <Send aria-hidden="true" />Apply
@@ -218,7 +219,7 @@ export function SettingsSection({ title, first = false, ...props }: SectionProps
     <>
       {title && (
         <PanelHeader className={first ? undefined : 'ui-page-section-head'} title={section.title}>
-          <Button size="sm" disabled={!state.connected || state.busy !== undefined} title={state.connected ? READ_REPLACES : 'Connect the board first'} onClick={() => state.read(section)}>
+          <Button size="sm" disabled={!state.connected || state.busy !== undefined} title={state.connected ? READ_REPLACES : NEEDS_BOARD} onClick={() => state.read(section)}>
             <RefreshCw aria-hidden="true" />Read
           </Button>
         </PanelHeader>

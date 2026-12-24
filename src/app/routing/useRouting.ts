@@ -63,7 +63,7 @@ export function useRouting(link: RunitLink, connected: boolean, names?: Readonly
 
   const runAction = useCallback(async (label: string, fn: () => Promise<void>): Promise<boolean> => {
     if (!connected) {
-      onError?.('Connect the board first.')
+      onError?.(`${label}: the board is not connected.`)
       return false
     }
     setBusy(label)

@@ -9,7 +9,11 @@ import type { SafeState } from './useVm'
  * every start until it is acknowledged. Collapsed, the panel shows a red shield that opens it.
  */
 
-const since = (ms: number): string => (ms < 60_000 ? `${Math.round(ms / 1000)} s` : ms < 3_600_000 ? `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s` : `${Math.floor(ms / 3_600_000)} h ${Math.floor((ms % 3_600_000) / 60_000)} min`)
+/** How long it has been, in whole units (never "60 s"). */
+export const since = (ms: number): string => {
+  const s = Math.floor(ms / 1000)
+  return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`
+}
 
 export function SafeStateNotice({ safe, faultLatched, faultDevice, busy, programReady, onLeave, onAckFault }: {
   safe: SafeState

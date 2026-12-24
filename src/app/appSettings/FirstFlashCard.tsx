@@ -237,7 +237,7 @@ export function FirstFlashCard() {
       )}
 
       {serialPorts !== undefined && (
-        <Dialog label="Select USB serial port">
+        <Dialog label="Select USB serial port" onCancel={() => pickPort('')}>
           <Card
             title="Select USB serial port"
             help="Connect your ESP32 board over USB. If it does not enter bootloader automatically, hold BOOT while pressing EN/RESET."

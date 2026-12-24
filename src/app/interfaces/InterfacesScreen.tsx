@@ -25,6 +25,7 @@ import { BaudField } from './BaudField'
 import { I2cTransfer } from './I2cTransfer'
 import { useBusy } from '../useBusy'
 import { PresetField } from '../devices/PresetField'
+import { NEEDS_BOARD } from '../connection/needsBoard'
 
 /*
  * The Project view's Interfaces tabs (UART and I2C): every controller of the chip, consistently laid out in a CardStack,
@@ -185,7 +186,7 @@ function ControllerActions({ device, props, install, on = [] }: {
           : <Badge tone="warning" title={hasPins(kept.config) ? 'Not on board yet: click Install' : 'Set pins, then click Install'}>not installed</Badge>
       )}
       <Button size="sm" variant={present ? 'default' : 'primary'} disabled={!props.connected || install.busy}
-        title={!props.connected ? 'Connect the board first' : present ? 'Reinstall on the board with current settings' : 'Install on the board with current settings'}
+        title={!props.connected ? NEEDS_BOARD : present ? 'Reinstall on the board with current settings' : 'Install on the board with current settings'}
         onClick={() => void install.install(device.id, kept.type?.id ?? '', kept.config)}>
         <PlugZap aria-hidden="true" />Install
       </Button>
@@ -404,8 +405,8 @@ function I2cTester({ buses, props }: { buses: readonly { readonly device: Device
       icon={<Radar aria-hidden="true" />}
       actions={(
         <ActionRow inline>
-          <Button size="sm" variant="primary" disabled={off} title={off ? 'Connect the board first' : 'Scan all 7-bit addresses on this bus'} onClick={() => void runScan()}><Radar aria-hidden="true" />Scan</Button>
-          <Button size="sm" disabled={off} title={off ? 'Connect the board first' : 'Pulse SCL to release a stuck SDA line'} onClick={() => void recover()}><LifeBuoy aria-hidden="true" />Recover bus</Button>
+          <Button size="sm" variant="primary" disabled={off} title={off ? NEEDS_BOARD : 'Scan all 7-bit addresses on this bus'} onClick={() => void runScan()}><Radar aria-hidden="true" />Scan</Button>
+          <Button size="sm" disabled={off} title={off ? NEEDS_BOARD : 'Pulse SCL to release a stuck SDA line'} onClick={() => void recover()}><LifeBuoy aria-hidden="true" />Recover bus</Button>
         </ActionRow>
       )}
     >
