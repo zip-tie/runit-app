@@ -15,7 +15,7 @@ import { findMqttChannelsByTopic, mqttChannelLabel } from '../settings/mqttChann
 import type { BoardProject } from '../project/useProject'
 import { blockName, copyBlocks, newBlockId, removeBlocks, withStartFormula } from './blocks'
 import type { BlockContext } from './blocks'
-import { blockRect, blockShape, chipFor, DEFAULT_VIEWPORT, freeSpot, GRID, newChipId, positionOf, screenToCanvas, snapPoint, withoutBlocks } from './canvas/layout'
+import { blockExtent, blockShape, chipFor, DEFAULT_VIEWPORT, extentRect, freeSpot, GRID, newChipId, positionOf, screenToCanvas, snapPoint, withoutBlocks } from './canvas/layout'
 import type { CanvasLayout, Point, Viewport } from './canvas/layout'
 
 /** What a palette entry places: a block type, and for a device block its variant (`io#set_level`). */
@@ -276,8 +276,8 @@ export function useBlocks(
   const toggle = (id: string) => setSelectedIds((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id]))
   const selectMany = (ids: readonly string[], add = false) => setSelectedIds((now) => (add ? [...now, ...ids.filter((id) => !now.includes(id))] : [...ids]))
 
-  /** Where the blocks sit, as rectangles, for finding a free spot. */
-  const rects = () => program.blocks.map((b) => blockRect(positionOf(layout, program.blocks, b.id), blockShape(ctx, b)))
+  /** Where the blocks sit with their chips, as rectangles, for finding a free spot. */
+  const rects = () => program.blocks.map((b) => extentRect(positionOf(layout, program.blocks, b.id), blockExtent(ctx, b, blockShape(ctx, b), layout)))
 
   /**
    * A new block of this type (and variant), selected: at `at` (a drop on the canvas), or near the middle of the view, moved down past
@@ -298,7 +298,7 @@ export function useBlocks(
     }), engine.expression(type.id))
     const size = blockShape(ctx, block)
     const view = viewport.current ?? DEFAULT_VIEWPORT
-    const spot = at ?? freeSpot(screenToCanvas(view, { x: surfaceSize.current.width / 2 - size.width / 2, y: surfaceSize.current.height / 3 }), size, rects())
+    const spot = at ?? freeSpot(screenToCanvas(view, { x: surfaceSize.current.width / 2 - size.width / 2, y: surfaceSize.current.height / 3 }), blockExtent(ctx, block, size, layout), rects())
     edit((p) => ({ ...p, program: { ...p.program, blocks: [...p.program.blocks, block] }, canvas: { ...p.canvas, blocks: { ...p.canvas.blocks, [id]: spot } } }))
     select(id)
   }

@@ -1,8 +1,8 @@
 import { TriangleAlert } from 'lucide-react'
-import { doneKey, outputKey, variableKey, variantOf } from '@engine'
+import { doneKey, outputKey, variableKey } from '@engine'
 import type { BlockInstance, ObjectPath, Source } from '@engine'
 import { Badge, TypeLead } from '@ui/components'
-import { chipLabel, deviceLine, fieldText, formulaParts, headline, pinsOf, sourceLabel } from '../blocks'
+import { chipLabel, deviceLine, formulaParts, headline, pinsOf, settingOnPin, sourceLabel } from '../blocks'
 import type { BlockContext, BlockPin, PinTarget } from '../blocks'
 import { pinLead } from '../PathEditor'
 import { useLive } from '../../run/live'
@@ -65,16 +65,8 @@ export function CanvasBlockView({ block, ctx, category, at: place, shape, select
   const at = drag.at ?? (offset ? { x: place.x + offset.x, y: place.y + offset.y } : place)
   const enables = block.enables
   const enChips = enables.flatMap((s, index) => (isVariable(s) && !isFree(s.path) ? [{ index, path: s.path }] : []))
-  // An input that stands for a setting shows the setting's value on it while nothing is wired (`#1`, `Low`).
   const concrete = pinsOf(ctx.catalog, block)
   const branches = concrete?.outputs[0]?.pin.value === 'flow'
-  const settings = type ? [...type.fields, ...(variantOf(type, block.variant)?.fields ?? [])] : []
-  const constantOf = (index: number): string | undefined => {
-    const pin = concrete?.inputs[index]?.pin
-    const id = pin?.field ?? pin?.overrides
-    const field = id === undefined ? undefined : settings.find((f) => f.id === id)
-    return field && (field.fixed ?? block.values?.[field.id] ?? field.default) !== undefined ? fieldText(ctx, block, field) : undefined
-  }
 
   const wireFrom = (pin: BlockPin) => (event: React.PointerEvent) => {
     if (event.button !== 0 || !onWireStart) return
@@ -103,7 +95,7 @@ export function CanvasBlockView({ block, ctx, category, at: place, shape, select
     const path = output ? written?.path : isVariable(source) ? source.path : undefined
     const connected = output ? !!written : !!source
     const text = source ? sourceLabel(ctx, source) : written ? sourceLabel(ctx, { kind: 'variable', path: written.path }) : output ? 'The block\'s own output' : 'Unwired'
-    const constant = !output && !source ? constantOf(pin.index) : undefined
+    const constant = !output && !source ? settingOnPin(ctx, block, pin.index) : undefined
     const docked = path && !isFree(path)
       ? chip({ block: block.id, side: output ? 'out' : 'in', index: pin.index } as PinTarget, path, output ? 'out' : 'in')
       : constant !== undefined

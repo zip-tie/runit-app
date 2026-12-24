@@ -4,10 +4,9 @@ import { Monitor, Plus } from 'lucide-react'
 import type { Catalog, Project } from '@engine'
 import { ActionRow, Button, PageShell, ScreenNote } from '@ui/components'
 import { useLive } from '../run/live'
-import { previewTemplateParts } from './screenBindings'
 import type { OtherProgram } from './screenBindings'
-import type { PreviewPart } from './screenBindings'
-import { twinScreens } from './twin'
+import { designScreens, templateParts, twinScreens } from './twin'
+import type { TemplatePart } from './twin'
 import { CHART_POINTS, canHold, childrenOf, darken, defaultSize, isWidgetKind, LED_BRIGHT, lvglLook, rangeOf, rotationLabel, screenFonts, screenLimits, textBytes, valueRange, WIDGET_DRAG_TYPE, WIDGETS } from './screens'
 import type { ProjectScreens, ScreenObject, WidgetKind } from './screens'
 import type { ScreensState } from './useScreens'
@@ -59,7 +58,7 @@ const caretToEnd = (el: HTMLElement) => {
  * A label's text: drawn, or typed in place while `typing` (each change an edit of the label's text, at most the board's
  * bytes; Enter, Escape or a click elsewhere ends it).
  */
-function LabelText({ object, typing, preview, onText, onDone }: { object: ScreenObject; typing: Typing | undefined; preview?: readonly PreviewPart[]; onText: (text: string) => void; onDone: () => void }) {
+function LabelText({ object, typing, preview, onText, onDone }: { object: ScreenObject; typing: Typing | undefined; preview?: readonly TemplatePart[]; onText: (text: string) => void; onDone: () => void }) {
   const ref = useRef<HTMLSpanElement>(null)
   const last = useRef('')
   useLayoutEffect(() => {
@@ -186,12 +185,14 @@ function ChartLine({ object, points, look, width }: { object: ScreenObject; poin
 }
 
 /** One widget drawn as LVGL's default theme draws it, at its place in its parent's content box; a container holds its own. */
-function Widget({ object, state, tree, charts, look, typing, program, others, catalog, onGrab, onOpenDetails, onType, onText, onTypingDone }: {
+function Widget({ object, state, tree, design = false, charts, look, typing, program, others, catalog, onGrab, onOpenDetails, onType, onText, onTypingDone }: {
   object: ScreenObject
   state: ScreensState
   /** The objects drawn: the design (with a gesture's preview), or the twin's. */
   tree: ProjectScreens
-  /** The twin's charts: each one's points; absent, the design (a chart's points are the program's). */
+  /** The design (a template's value without one is drawn by its name), not the twin. */
+  design?: boolean
+  /** The points of the charts whose program is watched. */
   charts?: ReadonlyMap<number, readonly number[]>
   look: Look
   typing: Typing | undefined
@@ -205,8 +206,8 @@ function Widget({ object, state, tree, charts, look, typing, program, others, ca
   onTypingDone: () => void
 }) {
   const live = useLive()
-  const labelPreview = !charts && object.kind === 'label' && object.textTemplate && program && catalog
-    ? previewTemplateParts(object.textTemplate, program, catalog, live.text, others)
+  const labelPreview = design && object.kind === 'label' && object.textTemplate && program && catalog
+    ? templateParts(object.textTemplate, live.design, program, catalog, others)
     : undefined
   const own = defaultSize(object.kind)
   const x = object.x ?? 0
@@ -233,7 +234,7 @@ function Widget({ object, state, tree, charts, look, typing, program, others, ca
           ? ledStyle(object, look)
           : object.kind !== 'arc' && object.bgColor ? { background: object.bgColor } : {}
   const textStyle: CSSProperties = { ...(object.kind !== 'container' && object.textColor ? { color: object.textColor } : {}), ...fontStyle(object.font) }
-  const props = { state, tree, ...(charts ? { charts } : {}), look, typing, program, ...(others ? { others } : {}), catalog, onGrab, onOpenDetails, onType, onText, onTypingDone }
+  const props = { state, tree, design, ...(charts ? { charts } : {}), look, typing, program, ...(others ? { others } : {}), catalog, onGrab, onOpenDetails, onType, onText, onTypingDone }
   const { min, max } = valueRange(object)
   const pct = fraction(object.value ?? min, min, max) * 100
   const barIndicStyle: CSSProperties = barHor
@@ -362,9 +363,10 @@ export function ScreenCanvas({ state, program, others, catalog, onOpenDisplay, o
   const look = lvglLook(size.w)
   // The twin draws the program's values in the design; else the design with a gesture's preview (its colours being picked).
   const twin = state.twinOn && live.screen && program && catalog ? twinScreens(state.screens, shown.id, live.screen, program, catalog, others) : undefined
-  const tree = twin?.screens ?? (state.twinOn ? state.screens : state.drawn)
   // Without the program's values the twin draws the design as the editor does (a template's values by their names).
-  const charts = twin?.charts
+  const drawn = twin ?? (!state.twinOn && live.design ? designScreens(state.drawn, shown.id, live.design) : undefined)
+  const tree = drawn?.screens ?? (state.twinOn ? state.screens : state.drawn)
+  const charts = drawn?.charts
   const surface = tree.objects.find((o) => o.id === shown.id) ?? shown
   const type = (object: ScreenObject, start: string) => {
     state.select(object.id)
@@ -440,7 +442,7 @@ export function ScreenCanvas({ state, program, others, catalog, onOpenDisplay, o
             stage.current?.focus()
           }}
         >
-          {childrenOf(tree, shown.id).map((o) => <Widget key={o.id} object={o} state={state} tree={tree} {...(charts ? { charts } : {})} look={look} typing={typing} program={program} {...(others ? { others } : {})} catalog={catalog} onGrab={grab} onOpenDetails={onOpenDetails} onType={type} onText={typed} onTypingDone={typingDone} />)}
+          {childrenOf(tree, shown.id).map((o) => <Widget key={o.id} object={o} state={state} tree={tree} design={!twin} {...(charts ? { charts } : {})} look={look} typing={typing} program={program} {...(others ? { others } : {})} catalog={catalog} onGrab={grab} onOpenDetails={onOpenDetails} onType={type} onText={typed} onTypingDone={typingDone} />)}
         </div>
       </div>
       <div className="screens-caption">{state.twinOn ? `On the board: ${shown.name}${live.screen ? '' : ' (as designed: the app does not know the program the board runs)'}` : shown.name} · {state.display.name} · {size.w} × {size.h} px · {rotationLabel(state.rotation)}</div>

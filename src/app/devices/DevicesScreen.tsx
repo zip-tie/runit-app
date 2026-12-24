@@ -101,9 +101,9 @@ function SettingsCard({ device, state }: { device: DeviceInfo; state: DevicesSta
   return (
     <Card title="Settings" actions={<Button size="sm" onClick={() => setConfig(baseConfig(type, state.board, state.scope))}><RotateCcw aria-hidden="true" />Defaults</Button>}>
       {type.presets && type.presets.length > 0 && (
-        <ActionRow>
+        <FormRow label="Preset">
           <PresetField presets={type.presets} devices={state.devices} config={device.config} onApply={(values) => setConfig({ ...device.config, ...values })} />
-        </ActionRow>
+        </FormRow>
       )}
       <FieldsForm layout={type.config} values={device.config} context={context} hide={state.scope === 'board' ? undefined : isBusField} onChange={(config) => setConfig(config, `device-config:${device.id}`)} />
       {liveNote}

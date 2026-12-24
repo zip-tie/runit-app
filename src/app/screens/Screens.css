@@ -23,6 +23,8 @@
 .screens-stage.is-twin .screens-surface, .screens-stage.is-twin .lv-widget { cursor: default; }
 /* The screens on the action bar, after its fixed buttons: a chip a screen, the shown one selected. */
 .screens-tabs { display: flex; flex: 0 1 auto; align-items: center; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* The bar's buttons give way before the names of the screens are cut. */
+.main-action-bar > .screens-tabs { flex-shrink: 0.05; }
 /* A chip, not a square bar button: as wide as its name. */
 .shell .main-action-bar .screens-tabs > .ui-chip { flex: none; width: auto; height: 32px; padding: 0 12px; border-radius: 16px; white-space: nowrap; }
 
@@ -58,7 +60,11 @@
 .screens-handle { position: absolute; right: calc(-6px / var(--zoom)); bottom: calc(-6px / var(--zoom)); width: calc(10px / var(--zoom)); height: calc(10px / var(--zoom));
   border: calc(1px / var(--zoom)) solid var(--on-accent); border-radius: calc(2px / var(--zoom)); background: var(--accent); cursor: nwse-resize; }
 
-.screens-details { display: flex; flex-direction: column; gap: 10px; }
+.screens-details { display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 24px; }
+.screens-details > .ui-card-stack { margin-top: 0; }
+/* As many columns as hold a colour's swatch, its reset and its link icon side by side. */
+.screens-details .form-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 98px), 1fr)); }
+.screens-details .form-grid > .form-row:has(.listable-field-wrap) { grid-column: 1 / -1; }
 .screens-bound-icon { width: 11px; height: 11px; }
 
 /* The Variables tab of the Screens left panel (variables + block outputs) */

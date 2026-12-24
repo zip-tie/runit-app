@@ -40,13 +40,20 @@ export const EditableField: React.FC<EditableFieldProps> = ({
   const isBlocked = disabled || rest.readOnly
   const statusClass = isBlocked ? 'is-blocked' : selected ? 'is-selected' : 'is-editable'
   const computedIconTitle = iconTitle || (isBlocked ? 'Locked (Read-only)' : 'Editable field')
-  // The text stops before the tag: the input's right padding is the tag's width and the pencil's.
+  // The text stops before the tag: the input's right padding is the tag's width and the pencil's. A narrow field is the name's alone:
+  // the tag is not drawn there (EditableField.css) and its width is 0.
   const tagRef = useRef<HTMLSpanElement>(null)
   const [tagWidth, setTagWidth] = useState(0)
-  useLayoutEffect(() => setTagWidth(tagRef.current?.offsetWidth ?? 0), [tag])
+  useLayoutEffect(() => {
+    const el = tagRef.current
+    if (!el) return
+    const observer = new ResizeObserver(() => setTagWidth(el.offsetWidth))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [tag])
 
   return (
-    <div className={`adorned-field-wrap editable-field-wrap ${statusClass}${error ? ' is-error' : ''} ${className}`.trim()}>
+    <div className={`adorned-field-wrap editable-field-wrap ${tag ? 'has-tag ' : ''}${statusClass}${error ? ' is-error' : ''} ${className}`.trim()}>
       <TextField
         type={type}
         className={`editable-field-input ${inputClassName}`.trim()}
@@ -59,7 +66,7 @@ export const EditableField: React.FC<EditableFieldProps> = ({
         onBlur={onBlur}
         onChange={(e) => onChange?.(e.target.value, e)}
         {...rest}
-        {...(tag ? { style: { ...rest.style, paddingRight: tagWidth + 36 } } : {})}
+        {...(tag ? { style: { ...rest.style, paddingRight: tagWidth ? tagWidth + 36 : 28 } } : {})}
       />
       {tag && <span ref={tagRef} className="editable-field-tag" title={tag}>{tag}</span>}
       {showIcon && (

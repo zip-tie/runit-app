@@ -6,6 +6,8 @@
 .ui-card-header h3 { margin: 0; }
 .ui-card-subhead { font-size: var(--text-sm); color: var(--muted); margin: 0 0 14px; }
 .ui-card-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+/* A card of a title alone, or one that ends in a field, keeps the same padding all round. */
+.ui-card > :is(.ui-card-title, .ui-card-header, .form-row):last-child { margin-bottom: 0; }
 .ui-card-title > :last-child { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 0 0 0 auto; }
 .ui-card-title h3, .ui-card-title .ui-card-header { margin: 0; }
 /* A title that is a field (a name, a choice) shrinks before its operations go under it. */

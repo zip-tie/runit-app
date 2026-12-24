@@ -15,8 +15,9 @@ import { CanvasBlockView } from './CanvasBlockView'
 import { CanvasScopes } from './CanvasScopes'
 import { CanvasWires } from './CanvasWires'
 import { FreeChip } from './FreeChip'
-import { blockRect, blockShape, canvasToScreen, CHIP_HEIGHT, CHIP_WIDTH, chipFor, collides, GRID, landingSpot, nearestFreeSpot, overlaps, positionOf, screenToCanvas, snapPoint, zoomAt } from './layout'
-import { DEFAULT_VIEWPORT, union } from './layout'
+import { useLive } from '../../run/live'
+import { blockExtent, blockRect, blockShape, canvasToScreen, CHIP_HEIGHT, CHIP_WIDTH, chipFor, collides, extentRect, fitView, GRID, nearestFreeSpot, overlaps, panInto, positionOf, screenToCanvas, snapPoint, zoomAt } from './layout'
+import { DEFAULT_VIEWPORT } from './layout'
 import type { BlockShape, Point, Rect, Viewport } from './layout'
 import { LinkWindows, PinRow, windowSpot } from './LinkWindows'
 import { scopesOf } from './scopes'
@@ -111,11 +112,14 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   const shapeOf = (b: BlockInstance) => shapes.get(b.id) ?? blockShape(ctx, b)
   const place = (id: string) => positionOf(layout, list, id)
   const rectOf = (b: BlockInstance, at: Point = place(b.id)): Rect => blockRect(at, shapeOf(b))
+  /** The room a block takes with the chips on its pins: what a free spot is searched for with, so chips do not cover each other. */
+  const extentOf = (b: BlockInstance) => blockExtent(ctx, b, shapeOf(b), layout)
+  const takenBy = (b: BlockInstance): Rect => extentRect(place(b.id), extentOf(b))
   // A block from the palette lands at the free spot nearest to where it is put: never on another block.
   const addAt = (placement: Placement, wanted: Point) => {
     const type = ctx.catalog.get(placement.type)
-    const shape = type && blockShape(ctx, newBlock('', type.id, placement.variant ? { variant: placement.variant } : {}))
-    blocks.add(placement, shape ? landingSpot(wanted, shape, layout, list, shapeOf) : snapPoint(wanted))
+    const block = type && newBlock('', type.id, placement.variant ? { variant: placement.variant } : {})
+    blocks.add(placement, block ? nearestFreeSpot(wanted, extentOf(block), list.map(takenBy)) : snapPoint(wanted))
   }
   const scopes = useMemo(() => scopesOf(ctx.catalog, list, (b) => blockRect(positionOf(layout, list, b.id), shapes.get(b.id)!)), [ctx.catalog, list, layout, shapes])
   // The selected block, for the resize observer (it reads it when a panel opens, after this render).
@@ -125,17 +129,12 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   const byId = (id: string) => list.find((b) => b.id === id)
   const label = (s: Source) => sourceLabel(ctx, s)
 
-  // First shown in this session: centred on the blocks (on the origin when there are none).
+  // First shown in this session: all the blocks (the origin when there are none).
   useLayoutEffect(() => {
     if (blocks.viewport.current) return
     const surface = surfaceRef.current
     if (!surface) return
-    let middle = { x: 0, y: 0 }
-    if (list.length) {
-      const box = union(list.map((b) => rectOf(b)))
-      middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-    }
-    setViewport({ zoom: 1, x: Math.round(surface.clientWidth / 2 - middle.x), y: Math.round(surface.clientHeight / 2 - middle.y) })
+    setViewport(fitView(list.map(takenBy), { width: surface.clientWidth, height: surface.clientHeight }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -171,6 +170,17 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
     return () => observer.disconnect()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Stepped by block, the board waits before the next one: it is brought into view.
+  const next = useLive().next
+  useEffect(() => {
+    const block = next === undefined ? undefined : byId(next)
+    const surface = surfaceRef.current
+    if (!block || !surface) return
+    const view = panInto(viewportRef.current, takenBy(block), { width: surface.clientWidth, height: surface.clientHeight })
+    if (view !== viewportRef.current) setViewport(view)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [next])
 
   const clearPicks = () => setMark(undefined)
 
@@ -483,7 +493,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   }
   const recenter = () => {
     const rect = surfaceRef.current!.getBoundingClientRect()
-    setViewport({ zoom: 1, x: Math.round(rect.width / 2 / GRID) * GRID, y: Math.round(rect.height / 2 / GRID) * GRID })
+    setViewport(fitView(list.map(takenBy), rect))
   }
 
   const cell = GRID * viewport.zoom
@@ -644,8 +654,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
                 const others = list.filter((b) => !selectedIds.includes(b.id)).map((b) => rectOf(b))
                 if (!collides(moved, others)) blocks.moveBy(selectedIds, by)
               } else {
-                const others = list.filter((b) => b.id !== block.id).map((b) => rectOf(b))
-                blocks.moveTo({ [block.id]: nearestFreeSpot(to, shapeOf(block), others) })
+                blocks.moveTo({ [block.id]: nearestFreeSpot(to, extentOf(block), list.filter((b) => b.id !== block.id).map(takenBy)) })
               }
             }}
             onDrag={(by) => setGroupDrag(by && selectedIds.length > 1 && selectedIds.includes(block.id) ? { from: block.id, by } : undefined)}
@@ -742,7 +751,8 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
         <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomButton(1 / BUTTON_ZOOM)}><Minus aria-hidden="true" /></button>
         <button type="button" className="canvas-zoom-value" title="Back to 100 %" onClick={() => zoomButton(1 / viewport.zoom)}>{`${Math.round(viewport.zoom * 100)}%`}</button>
         <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => zoomButton(BUTTON_ZOOM)}><Plus aria-hidden="true" /></button>
-        <button type="button" aria-label="Back to the origin" title="Back to the origin at 100 %" onClick={recenter}><Crosshair aria-hidden="true" /></button>
+        <button // ui-raw: an icon of the canvas's zoom bar, which styles its own buttons
+          type="button" aria-label="Show all blocks" title="Show all the blocks, at 100 % at most" onClick={recenter}><Crosshair aria-hidden="true" /></button>
       </div>
     </div>
   )

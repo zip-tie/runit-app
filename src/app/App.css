@@ -64,7 +64,7 @@
 /* The safe stop is the one button that must not be missed, and must not be taken for the program's Pause: a road stop
    sign, an octagon with the word on it. */
 .shell button.safe-stop { clip-path: polygon(29% 0, 71% 0, 100% 29%, 100% 71%, 71% 100%, 29% 100%, 0 71%, 0 29%); border-radius: 0; }
-.shell .safe-stop-dock { margin-top: auto; padding-top: 8px; }
+.shell .safe-stop-dock { display: flex; flex-direction: column; gap: 6px; margin-top: auto; padding-top: 8px; }
 .shell .safe-stop-label { font-size: var(--text-sm); font-weight: 800; letter-spacing: 0.04em; line-height: 1; color: var(--status-on); }
 
 /* The Project screen */
@@ -95,7 +95,7 @@
 .shell button.toolbar-pending { color: var(--status-ok); }
 
 /* A toolbar toggle that is on (the help mode): its icon takes the accent. */
-.shell button[aria-pressed='true'] { color: var(--accent); }
+.shell button[aria-pressed='true']:not(.status-ok, .status-warn, .status-lost) { color: var(--accent); }
 /* The board's settings (Project screen): one form per setting of a service, apart. */
 .settings-group + .settings-group { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--divider); }
 .settings-group-title { margin: 0 0 10px; font-size: var(--text-md); font-weight: 600; }
