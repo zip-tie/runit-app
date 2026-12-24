@@ -86,9 +86,11 @@ import { BoardIdQuestion } from './boards/BoardIdQuestion'
 import { defaultReadings, readablePower } from './power/powerDisplay'
 import type { CodeState } from './code/useCode'
 import { useScreens } from './screens/useScreens'
+import { useSimDisplay } from './sim/DisplayPicture'
 import { SimulatedHardware } from './sim/SimulatedHardware'
 import { ScreensExplorer } from './screens/ScreensExplorer'
 import { WidgetPalette } from './screens/WidgetPalette'
+import { BoardPicture } from './screens/BoardPicture'
 import { ScreenCanvas } from './screens/ScreenCanvas'
 import { ScreenDataExplorer } from './screens/ScreenDataExplorer'
 import { ScreenDetails } from './screens/ScreenDetails'
@@ -345,6 +347,10 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     [code.engine.catalog, project.project, devices.devices, devices.live],
   )
   const screens = useScreens(project, devices, showError, view === 'Screens', link, devices.writtenProgram)
+  // The simulated board's own picture of its display, on the canvas instead of the design while `realPicture` is on.
+  const simBoard = direct && state === 'connected' ? main.hardware : undefined
+  const simDisplay = useSimDisplay(simBoard, screens.display?.id)
+  const [realPicture, setRealPicture] = usePersistedFlag('runit.screens.real', false)
   // The screens the program sets: this board's, and its values on the other boards' screens.
   const boundScreens = useMemo(() => programScreens(project.project), [project.project.id, project.project.screens, boardsOf])
   // What another board's twin asks of this program joins this board's own twin (undefined: neither).
@@ -734,7 +740,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               )}
               {view === 'Code' && <CodeTools blocks={blocks} canvas={codeMode === 'canvas'} details={details} />}
               {view === 'Console' && <ConsoleTools state={board} shown={consoleShown(board, jumps, consoleShow, consoleSubject)} onClear={() => clearConsole(board, jumps, consoleShow, consoleSubject)} />}
-              {view === 'Screens' && <ScreensTools screens={screens} connected={state === 'connected'} details={details} />}
+              {view === 'Screens' && <ScreensTools screens={screens} connected={state === 'connected'} details={details} {...(simBoard && screens.display ? { real: { on: realPicture, toggle: () => setRealPicture(!realPicture) } } : {})} />}
               {behind && (
                 <ToolbarButton className="remote-mark" label={`Showing board ${shownName}: go to ${connectedName}, the connected board`} help="This view is not of the board the app is connected to: everything here is this board's, reached through the connected one while the two are linked. A click goes to the connected board."
                   title={`Everything here is ${shownName}. The app is connected to ${connectedName}: click to show it`} onClick={() => onShow(connected.board!)}>
@@ -764,6 +770,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
             ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenBoards={() => { openTab(BOARDS_TAB) }} /></div>
             : view === 'Code' && codeMode === 'details'
             ? (codePalette === 'blocks' ? <BlocksList blocks={blocks} /> : <VariablesEditor code={pickVariable} />)
+            : view === 'Screens' && realPicture && simBoard && screens.display
+            ? <BoardPicture hardware={simBoard} control={simDisplay} name={screens.display.name} />
             : view === 'Screens'
             ? <ScreenCanvas state={screens} program={project.project.program} others={others} catalog={code.engine.catalog} onOpenDisplay={() => openTab(DISPLAY_TAB)} onOpenDetails={openDetails} />
             : view === 'Code'
@@ -795,7 +803,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                   explain={devices.explain}
                 />
             : view === 'Project' && projectTab === DISPLAY_TAB
-              ? <DisplayScreen devices={profileMode ? boardEditor : devices} owner={profileMode ? profilePart : project} profileMode={profileMode} locked={profileMode && boardProfile.current.locked} />
+              ? <DisplayScreen devices={profileMode ? boardEditor : devices} owner={profileMode ? profilePart : project} profileMode={profileMode} locked={profileMode && boardProfile.current.locked} {...(simBoard ? { hardware: simBoard } : {})} />
             : view === 'Project' && projectTab.startsWith('settings:') && tabSettings[0]
               ? <SettingsScreen section={tabSettings[0]} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />
             : projectTab === CONNECTIONS_TAB

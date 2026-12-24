@@ -81,3 +81,58 @@ describe('SimHardware', () => {
     expect(hardware.controls).toEqual([])
   })
 })
+
+describe('the picture of a simulated display', () => {
+  const PICTURE = { id: '21.picture', device: 21, type: 0x50, name: 'Picture', kind: 'display', unit: '%', scale: 10, min: 0, max: 1000, driven: false, value: 1000, width: 3, height: 2 }
+  const BLACK = [0, 0, 0, 255]
+  const pixels = (hardware: SimHardware) => {
+    const { width, pixels: all } = hardware.picture(PICTURE.id)!
+    return Array.from({ length: all.length / 4 / width }, (_, y) => Array.from({ length: width }, (_, x) => [...all.slice((y * width + x) * 4, (y * width + x + 1) * 4)]))
+  }
+
+  it('draws the rows the board sends, black until then', () => {
+    const { hardware, tells } = board()
+
+    tells(PICTURE, { id: PICTURE.id, row: 1, runs: '02f80001001f' })
+
+    expect(pixels(hardware)).toEqual([[BLACK, BLACK, BLACK], [[255, 0, 0, 255], [255, 0, 0, 255], [0, 0, 255, 255]]])
+  })
+
+  it('keeps to its size: a row or a run past it draws nothing there', () => {
+    const { hardware, tells } = board()
+
+    tells(PICTURE, { id: PICTURE.id, row: 0, runs: 'ffffff' }, { id: PICTURE.id, row: 2, runs: '03ffff' })
+
+    expect(pixels(hardware)).toEqual([[[255, 255, 255, 255], [255, 255, 255, 255], [255, 255, 255, 255]], [BLACK, BLACK, BLACK]])
+  })
+
+  it('tells of new rows as a new picture, and leaves the controls as they are', () => {
+    const { hardware, tells } = board()
+    tells(PICTURE)
+    const before = { picture: hardware.picture(PICTURE.id), controls: hardware.controls }
+    const heard = { picture: vi.fn(), controls: vi.fn() }
+    hardware.subscribePictures(heard.picture)
+    hardware.subscribe(heard.controls)
+
+    tells({ id: PICTURE.id, row: 0, runs: '03ffff' }, { id: PICTURE.id, row: 1, runs: '03ffff' })
+
+    expect([heard.picture.mock.calls.length, heard.controls.mock.calls.length]).toEqual([1, 0])
+    expect(hardware.picture(PICTURE.id)).not.toBe(before.picture)
+    expect(hardware.controls).toBe(before.controls)
+  })
+
+  it('starts afresh when the display is turned, and ends with its device and with the board', () => {
+    const { hardware, tells, ends } = board()
+    tells(PICTURE, { id: PICTURE.id, row: 0, runs: '03ffff' })
+
+    tells({ ...PICTURE, width: 2, height: 3 })
+    expect(pixels(hardware)).toEqual([[BLACK, BLACK], [BLACK, BLACK], [BLACK, BLACK]])
+
+    tells({ id: PICTURE.id, gone: true })
+    expect(hardware.picture(PICTURE.id)).toBeUndefined()
+
+    tells(PICTURE)
+    ends('QEMU ended')
+    expect(hardware.picture(PICTURE.id)).toBeUndefined()
+  })
+})

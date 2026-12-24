@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Activity, Play, PlugZap, RotateCcw, Sparkles, Square, Unplug } from 'lucide-react'
 import { bundledEnums } from '@backend'
-import type { CatalogEntry, FieldValues } from '@backend'
+import type { CatalogEntry, FieldValues, SimHardware } from '@backend'
 import { ActionRow, Badge, Button, ChoiceField, DisclosureSection, EditableField, FormGrid, FormRow, NumberField, PageShell, ScreenNote, Slider, Switch, useErrorToast } from '@ui/components'
 import { JsonLayoutRenderer } from '@ui/framework'
 import type { LayoutNode } from '@ui/framework'
@@ -19,6 +19,7 @@ import type { DevicesState } from '../devices/useDevices'
 import { useBusy } from '../useBusy'
 import { PresetField } from '../devices/PresetField'
 import { NEEDS_BOARD } from '../connection/needsBoard'
+import { DisplayPicture, useSimDisplay } from '../sim/DisplayPicture'
 
 /** No device (`SYS_DEVICE_ID_NONE` in enums.json): an empty adapter's display, a screen with no touch. */
 const DEVICE_NONE = bundledEnums().device_id!.members.find((m) => m.name === 'SYS_DEVICE_ID_NONE')!.value
@@ -173,12 +174,14 @@ function DisplayPanel({ device, devices, onBeforeRemove, tools }: {
  * Project → Board → Display: manages DISPLAY devices (wiring, presets, backlight, health) and the
  * board's LVGL render adapter (`RENDER`: install, pool size, refresh rate, rotation, start/stop/reset, test screen).
  */
-export function DisplayScreen({ devices, owner, profileMode = false, locked = false }: {
+export function DisplayScreen({ devices, owner, profileMode = false, locked = false, hardware }: {
   devices: DevicesState
   /** Where the screen turned on is made: the project, or the board profile in its mode. */
   owner: PartState
   profileMode?: boolean
   locked?: boolean
+  /** The simulated board's hardware, when that is the board. */
+  hardware?: SimHardware
 }) {
   const displays = boardDisplays(devices.devices)
 
@@ -195,6 +198,7 @@ export function DisplayScreen({ devices, owner, profileMode = false, locked = fa
   const { busy, run } = useBusy(devices.explain)
 
   const screen = displays.find((d) => d.id === displayId) ?? displays[0]
+  const picture = useSimDisplay(hardware, screen?.id)
   const rotation: ScreenRotation = screen
     ? (profileMode ? displayOrientation(screen) : effectiveRotation(design, screen))
     : 0
@@ -340,7 +344,7 @@ export function DisplayScreen({ devices, owner, profileMode = false, locked = fa
     <PageShell>
       <JsonLayoutRenderer
         nodes={workspaceSpec.screens.display as unknown as readonly LayoutNode[]}
-        flags={{ needsSpiBus: !screen && !bus, busNoPins: Boolean(screen && busNoPins), hasScreen: screen !== undefined }}
+        flags={{ needsSpiBus: !screen && !bus, busNoPins: Boolean(screen && busNoPins), hasScreen: screen !== undefined, hasPicture: picture !== undefined }}
         slots={{
           'display-actions': () => (
             <ActionRow inline>
@@ -348,6 +352,7 @@ export function DisplayScreen({ devices, owner, profileMode = false, locked = fa
               <span title={switchTitle}><Switch label={screen ? 'On' : 'Off'} checked={screen !== undefined} disabled={locked || busy || screen?.system === true || (!screen && !bus)} onChange={toggle} /></span>
             </ActionRow>
           ),
+          'display-picture': () => (hardware && picture ? <DisplayPicture hardware={hardware} control={picture} /> : null),
           'display-body': () =>
             screen ? (
               <>

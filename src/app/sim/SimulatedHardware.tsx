@@ -5,6 +5,7 @@ import type { SimControl, SimDeviceSpec, SimHardware } from '@backend'
 import { Button, Card, NumberField, Slider, Switch, TextField, useErrorToast } from '@ui/components'
 import { readStored, writeStored } from '@ui/hooks/useStorage'
 import { categoryLabel } from '../devices/categories'
+import { DisplayPicture } from './DisplayPicture'
 import { simCategories, simPinControls, simRaw, simSections, simStep, simSummary, simText, simValue } from './simView'
 import type { PinAbout, SimDevice, SimRow } from './simView'
 import './SimulatedHardware.css'
@@ -49,6 +50,7 @@ function ControlRow({ row, hardware }: { row: SimRow; hardware: SimHardware }) {
   const { showError } = useErrorToast()
   const set = (value: number) => void hardware.set(control.id, value).catch(showError)
   if (control.kind === 'serial') return <SerialLine control={control} hardware={hardware} />
+  if (control.kind === 'display') return <DisplayPicture hardware={hardware} control={control} />
   const range = { min: control.min / control.scale, max: control.max / control.scale, step: simStep(control) }
   const setTyped = (typed: number | undefined) => { if (typed !== undefined) set(simRaw(control, typed)) }
   return (

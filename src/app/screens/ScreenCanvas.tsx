@@ -10,13 +10,8 @@ import type { TemplatePart } from './twin'
 import { CHART_POINTS, canHold, childrenOf, darken, defaultSize, isWidgetKind, LED_BRIGHT, lvglLook, rangeOf, rotationLabel, screenFonts, screenLimits, textBytes, valueRange, WIDGET_DRAG_TYPE, WIDGETS } from './screens'
 import type { ProjectScreens, ScreenObject, WidgetKind } from './screens'
 import type { ScreensState } from './useScreens'
+import { useStage } from './useStage'
 import './Screens.css'
-
-/** The room kept round the display on the stage, px of the window. */
-const STAGE_MARGIN = 48
-/** The zoom's range: a small panel grows to fill the stage, a large one shrinks to fit it. */
-const ZOOM_MIN = 0.25
-const ZOOM_MAX = 4
 
 /** A widget being moved or resized: where the pointer went from (window px) and the place and size the widget had then (display px). */
 interface Drag {
@@ -295,23 +290,11 @@ export function WidgetSample({ kind, state }: { kind: WidgetKind; state: Screens
  * its details (a label's too). A selected label takes what is typed (a key, Enter or F2 starts it), on the canvas.
  */
 export function ScreenCanvas({ state, program, others, catalog, onOpenDisplay, onOpenDetails }: { state: ScreensState; program?: Project; others?: readonly OtherProgram[]; catalog?: Catalog; onOpenDisplay: () => void; onOpenDetails: () => void }) {
-  const stage = useRef<HTMLDivElement>(null)
+  const size = state.size
+  const { stage, takeStage, zoom } = useStage(size)
   const live = useLive()
-  const [room, setRoom] = useState({ w: 0, h: 0 })
   const [drag, setDrag] = useState<Drag | undefined>()
   const [typing, setTyping] = useState<Typing | undefined>()
-  useLayoutEffect(() => {
-    const el = stage.current
-    if (!el) return
-    const observer = new ResizeObserver(() => setRoom({ w: el.clientWidth, h: el.clientHeight }))
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [state.display !== undefined, state.shown !== undefined])
-
-  const size = state.size
-  const zoom = size && size.w > 0 && size.h > 0
-    ? Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, (room.w - STAGE_MARGIN) / size.w, (room.h - STAGE_MARGIN * 1.5) / size.h))
-    : 1
 
   // The drag follows the pointer anywhere in the window, each step a preview; letting go makes it one edit.
   const { update, preview } = state
@@ -374,12 +357,12 @@ export function ScreenCanvas({ state, program, others, catalog, onOpenDisplay, o
     setTyping({ id: object.id, start })
   }
   const typed = (object: ScreenObject, text: string) => state.update(object.id, { text }, `text:${object.id}`)
-  const typingDone = () => { setTyping(undefined); stage.current?.focus() }
+  const typingDone = () => { setTyping(undefined); stage?.focus() }
   const grab = (event: PointerEvent<HTMLElement>, object: ScreenObject, mode: Drag['mode']) => {
     if (event.button !== 0 || state.twinOn) return
     event.stopPropagation()
     event.preventDefault()
-    stage.current?.focus()
+    stage?.focus()
     state.select(object.id)
     // A size not set yet (a label's, the widget's own) starts from what is drawn.
     const box = (mode === 'size' ? event.currentTarget.parentElement! : event.currentTarget).getBoundingClientRect()
@@ -415,7 +398,7 @@ export function ScreenCanvas({ state, program, others, catalog, onOpenDisplay, o
 
   return (
     // ui-raw: the stage is a drawing surface, not a control; it takes the keys of the selected widget.
-    <div className={`screens-stage ${state.armed && !state.twinOn ? 'is-placing' : ''} ${state.twinOn ? 'is-twin' : ''}`.trim()} ref={stage} tabIndex={0} onKeyDown={onKey} onPointerDown={() => { if (!state.twinOn) state.select(shown.id) }}>
+    <div className={`screens-stage ${state.armed && !state.twinOn ? 'is-placing' : ''} ${state.twinOn ? 'is-twin' : ''}`.trim()} ref={takeStage} tabIndex={0} onKeyDown={onKey} onPointerDown={() => { if (!state.twinOn) state.select(shown.id) }}>
       <div className="screens-frame" style={{ width: size.w * zoom, height: size.h * zoom }}>
         <div
           className={`screens-surface ${state.selectedId === shown.id && !state.twinOn ? 'is-selected' : ''}`.trim()}
@@ -427,7 +410,7 @@ export function ScreenCanvas({ state, program, others, catalog, onOpenDisplay, o
             event.stopPropagation()
             event.preventDefault()
             put(event, state.armed)
-            stage.current?.focus()
+            stage?.focus()
           }}
           onDragOver={(event) => {
             if (state.twinOn || !event.dataTransfer.types.includes(WIDGET_DRAG_TYPE)) return
@@ -439,7 +422,7 @@ export function ScreenCanvas({ state, program, others, catalog, onOpenDisplay, o
             if (!isWidgetKind(kind)) return
             event.preventDefault()
             put(event, kind)
-            stage.current?.focus()
+            stage?.focus()
           }}
         >
           {childrenOf(tree, shown.id).map((o) => <Widget key={o.id} object={o} state={state} tree={tree} design={!twin} {...(charts ? { charts } : {})} look={look} typing={typing} program={program} {...(others ? { others } : {})} catalog={catalog} onGrab={grab} onOpenDetails={onOpenDetails} onType={type} onText={typed} onTypingDone={typingDone} />)}

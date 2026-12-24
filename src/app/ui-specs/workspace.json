@@ -70,6 +70,17 @@
               { "kind": "note", "when": "busNoPins", "text": "The SPI bus has no pins yet: set them in Interfaces → SPI." },
               { "kind": "slot", "id": "display-body", "when": "hasScreen" }
             ]
+          },
+          {
+            "kind": "card",
+            "title": "Real picture",
+            "icon": "monitor",
+            "subhead": "What the simulated board draws on this display.",
+            "help": "The pixels the simulated board's firmware sends to the panel, as bright as its backlight.",
+            "when": "hasPicture",
+            "children": [
+              { "kind": "slot", "id": "display-picture" }
+            ]
           }
         ]
       }
