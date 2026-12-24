@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { bundledLinkDefinitions, bundledServiceCatalog } from '@backend'
+import { bundledLinkDefinitions, bundledServiceCatalog, PROVIDER_COMMANDS, requestFrame } from '@backend'
 import type { GattService } from '../project/projectFile'
-import { FIRST_WAY_PROVIDER, gattFromRecord, gattProblems, gattRecord, MAX_WAY_PROVIDER, ownGattService, sameGatt } from './gatt'
+import { FIRST_WAY_PROVIDER, gattApply, gattFromRecord, gattProblems, gattRecord, MAX_WAY_PROVIDER, ownGattService, sameGatt } from './gatt'
 
 describe('gatt', () => {
   const defs = bundledLinkDefinitions()
@@ -42,6 +42,14 @@ describe('gatt', () => {
     const frames = gattRecord(defs, catalog, services)
     expect(frames).toHaveLength(2)
     expect(gattFromRecord(defs, catalog, frames)).toEqual(services)
+  })
+
+  it('takes off the board what the project no longer has, before it makes its own', () => {
+    const services: GattService[] = [{ uuid: 0x180f, characteristics: [{ provider: 0x11, chr: 0x2a19, framed: false, name: 'Battery' }] }]
+    const calls = gattApply(defs, catalog, [0x10, 0x11], services)
+    expect(calls.map((c) => c.command.id)).toEqual([PROVIDER_COMMANDS.remove, PROVIDER_COMMANDS.remove, PROVIDER_COMMANDS.create])
+    expect(gattFromRecord(defs, catalog, calls.map((c) => requestFrame(c.request)))).toEqual(services)
+    expect(gattApply(defs, catalog, [0x10], []).map((c) => c.command.id)).toEqual([PROVIDER_COMMANDS.remove])
   })
 
   it('compares GATT tables ignoring locked services and ordering, and exposes ownGattService()', () => {

@@ -13,6 +13,8 @@ const KEY = 'runit.board.profiles'
 
 let library: ProfileLibrary = readStored(KEY, parseLibrary, EMPTY_LIBRARY)
 const listeners = new Set<() => void>()
+/** The library is in the storage as it is here: false when that is full. */
+let stored = true
 
 export const profileLibrary = (): ProfileLibrary => library
 
@@ -21,7 +23,7 @@ export const changeProfileLibrary = (change: (library: ProfileLibrary) => Profil
   const next = change(library)
   if (next === library) return
   library = next
-  writeStored(KEY, serializeLibrary(next))
+  stored = writeStored(KEY, serializeLibrary(next))
   for (const listener of listeners) listener()
 }
 
@@ -31,3 +33,4 @@ const subscribe = (listener: () => void) => {
 }
 
 export const useProfileLibrary = (): ProfileLibrary => useSyncExternalStore(subscribe, profileLibrary)
+export const useProfilesStored = (): boolean => useSyncExternalStore(subscribe, () => stored)

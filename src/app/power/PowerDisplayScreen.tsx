@@ -11,6 +11,7 @@ import workspaceSpec from '../ui-specs/workspace.json'
 import type { DeviceInfo } from '../devices/devices'
 import { powerManagerRestartCalls } from '../devices/boardProfile'
 import type { BoardProject } from '../project/useProject'
+import { READ_REPLACES } from '../settings/SettingsScreen'
 import { answerFields, commandOf, defaultReadings, newReading, readablePower, readCommands, readKey, showValue, valueSpec } from './powerDisplay'
 import type { PowerReading } from './powerDisplay'
 import { usePowerLive, usePowerOps } from './usePowerLive'
@@ -122,7 +123,7 @@ export function PowerDisplayScreen({ project, services, board, devices, connecte
                 <Button
                   size="sm"
                   disabled={!connected || pmBusy || settingsBusy}
-                  title={connected ? 'Read current values from the board' : 'Connect the board first'}
+                  title={connected ? READ_REPLACES : 'Connect the board first'}
                   onClick={onReadSettings}
                 >
                   <RefreshCw aria-hidden="true" />Read

@@ -16,11 +16,13 @@ export function readStored<T>(key: string, parse: (raw: string) => T | undefined
   return fallback
 }
 
-export function writeStored(key: string, text: string): void {
+/** Stores the text; false when the storage is missing or full. What only is a preference may leave it at that. */
+export function writeStored(key: string, text: string): boolean {
   try {
     localStorage.setItem(key, text)
+    return true
   } catch {
-    // A preference only.
+    return false
   }
 }
 

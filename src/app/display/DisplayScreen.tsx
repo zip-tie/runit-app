@@ -10,8 +10,8 @@ import workspaceSpec from '../ui-specs/workspace.json'
 import type { Choice } from '@ui/components'
 import type { PartState } from '../devices/useBoardProfile'
 import { FieldsForm } from '../devices/FieldsForm'
-import { boardDisplays, spiBus, withScreen } from './display'
-import { displayOrientation, effectiveRotation, EMPTY_SCREENS, isRotation, setScreenRotation } from '../screens/screens'
+import { boardDisplays, dutyOfPercent, percentOfDuty, spiBus, withScreen } from './display'
+import { displayOrientation, effectiveRotation, EMPTY_SCREENS, isRotation, renderLimits, renderSettings, setRenderSetting, setScreenRotation, withScreens } from '../screens/screens'
 import type { ScreenRotation } from '../screens/screens'
 import { DEVICE_COMMANDS, baseConfig, showAnswer } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
@@ -97,12 +97,12 @@ function DisplayPanel({ device, devices, onBeforeRemove, tools }: {
             <Slider
               label="Backlight"
               disabled={!present || busy}
-              value={brightness}
+              value={percentOfDuty(brightness, backlight.max!)}
               min={0}
-              max={backlight.max!}
-              step={64}
-              format={(n) => `${Math.round((n / backlight.max!) * 100)}%`}
-              onChange={changeBrightness}
+              max={100}
+              step={1}
+              format={(n) => `${n}%`}
+              onChange={(percent) => changeBrightness(dutyOfPercent(percent, backlight.max!))}
             />
           </FormRow>
         </FormGrid>
@@ -184,18 +184,18 @@ export function DisplayScreen({ devices, owner, profileMode = false, locked = fa
   const displays = boardDisplays(devices.devices)
 
   const [displayId, setDisplayId] = useState<number | undefined>(() => displays[0]?.id)
-  const pool = writeField(devices.services.catalog.service('RENDER'), 'INSTALL', 'heap_bytes')
-  const refresh = writeField(devices.services.catalog.service('RENDER'), 'INSTALL', 'refresh_hz')
+  const { catalog } = devices.services
+  const limits = renderLimits(catalog)
+  const design = owner.project.screens ?? EMPTY_SCREENS
+  const { heapBytes, refreshHz } = renderSettings(catalog, design)
   const rotations = writeField(devices.services.catalog.service('RENDER'), 'ROTATION', 'rotation').choices!.map((c): Choice<number> => ({ value: Number(c.value), label: c.label, ...(c.description ? { description: c.description } : {}) }))
-  const [poolKb, setPoolKb] = useState<number>(Number(pool.default) / 1024)
-  const [refreshHz, setRefreshHz] = useState<number>(Number(refresh.default))
   const [phase, setPhase] = useState<RenderPhase>('idle')
   const [installedDisplay, setInstalledDisplay] = useState<number | undefined>()
   const { busy, run } = useBusy(devices.explain)
 
   const screen = displays.find((d) => d.id === displayId) ?? displays[0]
   const rotation: ScreenRotation = screen
-    ? (profileMode ? displayOrientation(screen) : effectiveRotation(owner.project.screens ?? EMPTY_SCREENS, screen))
+    ? (profileMode ? displayOrientation(screen) : effectiveRotation(design, screen))
     : 0
 
   // Keep selected display aligned when displays are added or removed.
@@ -218,12 +218,10 @@ export function DisplayScreen({ devices, owner, profileMode = false, locked = fa
       try {
         const { value } = await devices.services.call('RENDER', 'INSTALL', undefined, { side: 'read' })
         if (!cancelled && value && typeof value === 'object' && !Array.isArray(value)) {
-          const rec = value as { display?: number; heap_bytes?: number; refresh_hz?: number }
+          const rec = value as { display?: number }
           if (typeof rec.display === 'number' && rec.display !== DEVICE_NONE) {
             setInstalledDisplay(rec.display)
             setDisplayId(rec.display)
-            if (typeof rec.heap_bytes === 'number' && rec.heap_bytes >= pool.min!) setPoolKb(Math.round(rec.heap_bytes / 1024))
-            if (typeof rec.refresh_hz === 'number' && rec.refresh_hz >= refresh.min!) setRefreshHz(rec.refresh_hz)
             setPhase((prev) => (prev === 'idle' ? 'running' : prev))
           } else {
             setInstalledDisplay(undefined)
@@ -236,7 +234,7 @@ export function DisplayScreen({ devices, owner, profileMode = false, locked = fa
     }
     void sync()
     return () => { cancelled = true }
-  }, [devices.connected, devices.services, devices.explain, showError, pool, refresh])
+  }, [devices.connected, devices.services, devices.explain, showError])
 
   const selectedPresent = displayId !== undefined && devices.isPresent(displayId)
   const renderInstalled = installedDisplay !== undefined && phase !== 'idle'
@@ -254,7 +252,7 @@ export function DisplayScreen({ devices, owner, profileMode = false, locked = fa
       await devices.services.call('RENDER', 'INSTALL', {
         display: displayId,
         touch: DEVICE_NONE,
-        heap_bytes: poolKb * 1024,
+        heap_bytes: heapBytes,
         refresh_hz: refreshHz,
       }, { side: 'write' })
       setInstalledDisplay(displayId)
@@ -293,18 +291,17 @@ export function DisplayScreen({ devices, owner, profileMode = false, locked = fa
       }
     } else {
       const base = screen ? displayOrientation(screen) : 0
-      owner.edit((p) => {
-        const screens = setScreenRotation(p.screens ?? EMPTY_SCREENS, next, base)
-        if (screens.objects.length > 0 || screens.rotation !== undefined) return { ...p, screens }
-        const { screens: _gone, ...rest } = p
-        return rest
-      })
+      owner.edit((p) => withScreens(p, setScreenRotation(p.screens ?? EMPTY_SCREENS, next, base)))
     }
     if (!renderInstalled || !devices.connected) return
     void run(async () => {
       await devices.services.call('RENDER', 'ROTATION', { rotation: next }, { side: 'write' })
     })
   }
+
+  /** One of the adapter's settings, kept with the project's screens: what starts it next takes it. */
+  const changeRender = (key: 'heapBytes' | 'refreshHz', value: number) =>
+    owner.edit((p) => withScreens(p, setRenderSetting(catalog, p.screens ?? EMPTY_SCREENS, key, value)), `render:${key}`)
 
   const displayChoices: Choice<number>[] = displays.map((d) => ({
     value: d.id,
@@ -371,30 +368,35 @@ export function DisplayScreen({ devices, owner, profileMode = false, locked = fa
                       onChange={changeRotation}
                     />
                   </FormRow>
-                  <FormRow label="LVGL pool (KB)" note="32 KB recommended on ESP32 without PSRAM; up to 200 KB with PSRAM.">
-                    <NumberField
-                      aria-label="LVGL pool in KB"
-                      value={poolKb}
-                      min={pool.min! / 1024}
-                      max={pool.max! / 1024}
-                      step={8}
-                      integer
-                      disabled={busy}
-                      onCommit={(v) => setPoolKb(Math.max(pool.min! / 1024, Math.min(pool.max! / 1024, v)))}
-                    />
-                  </FormRow>
-                  <FormRow label="Refresh rate (Hz)">
-                    <NumberField
-                      aria-label="LVGL refresh rate in Hz"
-                      value={refreshHz}
-                      min={refresh.min}
-                      max={refresh.max}
-                      step={1}
-                      integer
-                      disabled={busy}
-                      onCommit={(v) => setRefreshHz(Math.max(refresh.min!, Math.min(refresh.max!, v)))}
-                    />
-                  </FormRow>
+                  {/* The profile keeps what the board is, not what runs on it: these two are the project's. */}
+                  {!profileMode && (
+                    <>
+                      <FormRow label="LVGL pool (KB)" note="32 KB recommended on ESP32 without PSRAM; up to 200 KB with PSRAM. Taken at the next start of the screen (Write, Live, the test screen).">
+                        <NumberField
+                          aria-label="LVGL pool in KB"
+                          value={heapBytes / 1024}
+                          min={limits.heapBytes.min / 1024}
+                          max={limits.heapBytes.max / 1024}
+                          step={8}
+                          integer
+                          disabled={busy}
+                          onCommit={(kb) => changeRender('heapBytes', kb * 1024)}
+                        />
+                      </FormRow>
+                      <FormRow label="Refresh rate (Hz)" note="Taken at the next start of the screen.">
+                        <NumberField
+                          aria-label="LVGL refresh rate in Hz"
+                          value={refreshHz}
+                          min={limits.refreshHz.min}
+                          max={limits.refreshHz.max}
+                          step={1}
+                          integer
+                          disabled={busy}
+                          onCommit={(hz) => changeRender('refreshHz', hz)}
+                        />
+                      </FormRow>
+                    </>
+                  )}
                 </FormGrid>
 
                 <ActionRow>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MQTT_TOPIC_WIRE_SIZE } from '@backend'
 import { FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER } from './gatt'
-import { findMqttChannelsByTopic, mqttChannelProblems, mqttTopicError, sameMqttChannels } from './mqttChannels'
+import { findMqttChannelsByTopic, mqttChannelProblems, mqttTopicError, newMqttChannel, sameMqttChannels } from './mqttChannels'
 
 describe('mqttChannels', () => {
   it('validates MQTT publish and subscribe topic rules', () => {
@@ -33,6 +33,14 @@ describe('mqttChannels', () => {
       { provider: FIRST_WAY_PROVIDER, pubTopic: 'b', subTopic: '', framed: false },
       { provider: FIRST_WAY_PROVIDER + 1, pubTopic: '  ', subTopic: '  ', framed: false },
     ])).toHaveLength(6)
+  })
+
+  it('gives a new channel topics no other has', () => {
+    const [a, b] = [newMqttChannel([], 16), newMqttChannel([newMqttChannel([], 16)], 17)]
+    expect(b.pubTopic).not.toBe(a.pubTopic)
+    const third = newMqttChannel([b], 16)
+    expect([third.pubTopic, third.subTopic]).toEqual([a.pubTopic, a.subTopic])
+    expect(newMqttChannel([{ ...a, pubTopic: '' }], 16).subTopic).toBe(b.subTopic)
   })
 
   it('compares channels order-insensitively and finds exact/opposite/substring matches', () => {

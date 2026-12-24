@@ -1,13 +1,13 @@
 import { checkVariables, flattenVariables } from '@engine'
 import type { PowerReading } from '../power/powerDisplay'
 import type { Project } from '@engine'
-import { bundledEnumValue } from '@backend'
+import { bundledEnumValue, bundledServiceCatalog } from '@backend'
 import type { BleBoardLink, BridgeWire, FieldValues, LinkTarget } from '@backend'
 import { EMPTY_LAYOUT, readLayout } from '../code/canvas/layout'
 import type { CanvasLayout } from '../code/canvas/layout'
 import type { BoardPower } from '../devices/boardDescriptor'
 import { renumberSources } from '../screens/screenBindings'
-import { readScreens } from '../screens/screens'
+import { readScreens, saysSomething } from '../screens/screens'
 import type { ProjectScreens } from '../screens/screens'
 
 /*
@@ -170,9 +170,17 @@ export interface ProjectMqtt {
   readonly wsUrl: string
   readonly username: string
   readonly password: string
+  /** How often the board's MQTT client says it is there, s (0: never). */
+  readonly keepAliveSec: number
 }
 
-export const DEFAULT_PROJECT_MQTT: ProjectMqtt = { host: '127.0.0.1', port: 1883, wsUrl: 'ws://localhost:9001', username: '', password: '' }
+/** The range and the default the firmware gives a board's Keep-Alive (`MQTT.CONFIG`). */
+export const KEEP_ALIVE = (() => {
+  const { min, max, default: usual } = bundledServiceCatalog().service('MQTT').commands.get('CONFIG')!.write!.args!.fields.find((f) => f.id === 'keepalive_sec')!
+  return { min: min!, max: max!, default: usual as number }
+})()
+
+export const DEFAULT_PROJECT_MQTT: ProjectMqtt = { host: '127.0.0.1', port: 1883, wsUrl: 'ws://localhost:9001', username: '', password: '', keepAliveSec: KEEP_ALIVE.default }
 
 /** What the project puts on one board, and what the app keeps of it (the canvas, the Live power display). */
 export interface BoardPart {
@@ -451,7 +459,9 @@ const readMqtt = (raw: unknown): ProjectMqtt | 'bad' | undefined => {
   const port = raw.port === undefined ? DEFAULT_PROJECT_MQTT.port : raw.port
   const host = text('host'), wsUrl = text('wsUrl'), username = text('username'), password = text('password')
   if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535 || [host, wsUrl, username, password].includes('bad')) return 'bad'
-  return { host, port, wsUrl, username, password }
+  const keepAliveSec = raw.keepAliveSec === undefined ? KEEP_ALIVE.default : raw.keepAliveSec
+  if (typeof keepAliveSec !== 'number' || !Number.isInteger(keepAliveSec) || keepAliveSec < KEEP_ALIVE.min || keepAliveSec > KEEP_ALIVE.max) return 'bad'
+  return { host, port, wsUrl, username, password, keepAliveSec }
 }
 
 type ReadPart =
@@ -501,7 +511,7 @@ const readPart = (data: Record<string, unknown>): ReadPart => {
     ...(isObject(data.providerNames) && Object.values(data.providerNames).every((n) => typeof n === 'string') ? { providerNames: data.providerNames as Record<string, string> } : {}),
     // A display that is not readable is left out: the board's default stands in.
     ...(Array.isArray(data.powerDisplay) && data.powerDisplay.every((r) => isObject(r) && typeof r.name === 'string' && isObject(r.read)) ? { powerDisplay: data.powerDisplay as unknown as PowerReading[] } : {}),
-    ...((() => { const screens = readScreens(data.screens); return screens && screens.objects.length > 0 ? { screens } : {} })()),
+    ...((() => { const screens = readScreens(data.screens); return screens && saysSomething(screens) ? { screens } : {} })()),
     ...(typeof data.autorun === 'boolean' ? { autorun: data.autorun } : {}),
     ...(data.powerManager === true ? { powerManager: true } : {}),
     ...(wifi ? { wifi } : {}),
@@ -515,7 +525,7 @@ const readPart = (data: Record<string, unknown>): ReadPart => {
 
 const readProject = (data: Record<string, unknown>): ParseResult => {
   const mqtt = readMqtt(data.mqtt)
-  if (mqtt === 'bad') return { ok: false, error: 'The MQTT broker in the project is not readable (a host, a port from 1 to 65535, a WebSocket URL, a user and a password).' }
+  if (mqtt === 'bad') return { ok: false, error: 'The MQTT broker in the project is not readable (a host, a port from 1 to 65535, a WebSocket URL, a user, a password and a Keep-Alive).' }
   if (!Array.isArray(data.boards) || data.boards.length === 0) return { ok: false, error: 'The project has no boards.' }
   const boards: ProjectBoard[] = []
   const problems: string[] = []

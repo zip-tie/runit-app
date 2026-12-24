@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, FlaskConical, Pencil, Play, Redo2, RotateCw, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Wifi, WifiOff, Workflow, Folder, RefreshCw, MonitorSmartphone, Cast, MonitorPlay } from 'lucide-react'
 import { bundledServiceCatalog, mqttMac, RunitLink } from '@backend'
 import type { LinkState } from '@backend'
-import { ErrorToastProvider, HelpOverlay, MenuOption, OptionMenu, PanelHeader, SegmentedSwitch, ToggleChip, useErrorToast } from '@ui/components'
+import { ErrorToastProvider, HelpOverlay, MenuOption, OptionMenu, PanelHeader, ScreenNote, SegmentedSwitch, ToggleChip, useErrorToast } from '@ui/components'
 import { resolveIcon } from '@ui/framework'
 import workspaceSpec from './ui-specs/workspace.json'
 import { usePersistedChoice, usePersistedFlag } from '@ui/hooks/useStorage'
@@ -31,14 +31,14 @@ import type { DeviceSelection } from './devices/useDevices'
 import { deviceList, isBuiltinType, remoteDeviceOf } from './devices/devices'
 import { storedBoard, useBoardProfile } from './devices/useBoardProfile'
 import type { PartState } from './devices/useBoardProfile'
-import { useProfileLibrary } from './devices/profileStore'
+import { useProfileLibrary, useProfilesStored } from './devices/profileStore'
 import { ProfileMismatch } from './devices/ProfileMismatch'
 import { BoardProfileScreen } from './devices/BoardProfileScreen'
 import { powerSettingsOf } from './settings/settings'
 import { setProviderName, useBoardSettings } from './settings/useBoardSettings'
 import { AppSettingsScreen } from './appSettings/AppSettingsScreen'
 import { useAppPrefs } from './appSettings/AppPrefs'
-import { SettingsScreen, SettingsSection } from './settings/SettingsScreen'
+import { READ_REPLACES, SettingsScreen, SettingsSection } from './settings/SettingsScreen'
 import { FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER } from './settings/gatt'
 import { MqttChannelsSection } from './settings/MqttChannelsCard'
 import { APP_TAB, BOARDS_TAB, CONNECTIONS_TAB, DISPLAY_TAB, I2C_TAB, POWER_TAB, SPI_TAB, UART_TAB, WIFI_MQTT_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn, sectionTab } from './project/ProjectTabs'
@@ -381,6 +381,9 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const boardProfile = useBoardProfile(project, showError)
   // The aliases of other boards' devices get their board's profile and pin setup, so Code filters pins accurately.
   const library = useProfileLibrary()
+  const profilesStored = useProfilesStored()
+  /** What the user must know of what the app keeps: a project it could not open, changes it could not store. */
+  const storageProblem = whole.problem ?? (profilesStored ? undefined : 'The board profiles are not stored: the storage of this app is full or cannot be written. Delete projects you no longer need.')
   const boardsOf = project.project.boards
   const remoteContext = useMemo(() => {
     const catalog = bundledServiceCatalog()
@@ -901,7 +904,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
                 aria-label="Redo" data-help="Redoes the change that was undone (Ctrl+Y)." title="Redo (Ctrl+Y)" disabled={!toRedo} onClick={runRedo}><Redo2 aria-hidden="true" /></button>
               {pageRead && (
-                <button aria-label="Read this page" data-help="Reads what this page shows from the board again." title={pageRead.disabled && state !== 'connected' ? 'Connect the board first' : 'Read this page from the board'} disabled={pageRead.disabled} onClick={pageRead.run}>
+                <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
+                  aria-label="Read this page" data-help="Reads what this page shows from the board again." title={pageRead.disabled && state !== 'connected' ? 'Connect the board first' : pageSection ? READ_REPLACES : 'Read this page from the board'} disabled={pageRead.disabled} onClick={pageRead.run}>
                   <RefreshCw aria-hidden="true" />
                 </button>
               )}
@@ -995,6 +999,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               {profileMode && <span className="profile-mark" title="What the board is, apart from the project: Write writes the profile">Board profile</span>}
               <span className="toolbar-spacer" />
               {ed.busy && <span className="bar-note" role="status">{ed.busy.step}… {ed.busy.done}/{ed.busy.total}</span>}
+              {storageProblem && <span className="bar-note is-error" role="status" title={storageProblem}>{storageProblem}</span>}
               {!ed.busy && barNote && <span className={`bar-note ${barNote.tone === 'error' ? 'is-error' : ''}`.trim()} role="status" title={barNote.text}>{barNote.text}</span>}
               {vm.progress && <span className="bar-note" role="status">{vm.progress}</span>}
               {view === 'Screens' && screens.liveBusy && <span className="bar-note" role="status">Sending to the board…</span>}
@@ -1068,7 +1073,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                   />
                 : profileMode
                 ? <BoardProfileScreen profile={boardProfile} notice={mismatchNotice} />
-                : <ProjectScreen project={project} onOpenBoard={onShow} notice={mismatchNotice} />}
+                : <ProjectScreen project={project} onOpenBoard={onShow} notice={<>{storageProblem && <ScreenNote>{storageProblem}</ScreenNote>}{mismatchNotice}</>} />}
         </MainScreen>
       </div>
 

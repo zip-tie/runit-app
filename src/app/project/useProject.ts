@@ -7,7 +7,7 @@ import { boardView, emptyProject, keepView, parseProject, PROJECT_EXTENSION, pro
 import type { BoardPart, BoardView, ProjectFile } from './projectFile'
 import { editPart, editWhole, projectOf, redoPart, redoWhole, renumber, reportPart, reportWhole, startProject, undoPart, undoWhole } from './projectHistory'
 import type { ProjectHistory } from './projectHistory'
-import { newProjectId, readIndex, readProjectText, removeProjectText, writeIndex, writeProjectText } from './projectStore'
+import { lastReadable, newProjectId, openStored, readProjectText, removeProjectText, writeIndex, writeProjectText } from './projectStore'
 import type { ProjectIndex } from './projectStore'
 import { stepsOf } from './undoOrder'
 import type { UndoStore } from './undoOrder'
@@ -20,18 +20,7 @@ import type { UndoStore } from './undoOrder'
  * project beside it.
  */
 
-/** The index the app starts with: the stored one when its open project reads, else a new empty project is made and opened. */
-const startIndex = (): { index: ProjectIndex; project: ProjectFile } => {
-  const stored = readIndex()
-  const open = stored && readProjectText(stored.current)
-  if (stored && open) return { index: stored, project: open }
-  const project = emptyProject()
-  const id = newProjectId()
-  const index = { current: id, entries: [...(stored?.entries ?? []).filter((e) => readProjectText(e.id)), { id, name: project.name, changed: Date.now() }] }
-  writeProjectText(id, serializeProject(project))
-  writeIndex(index)
-  return { index, project }
-}
+const NOT_STORED = 'The last changes are not stored: the storage of this app is full or cannot be written. Export the project to a file, or delete projects you no longer need.'
 
 /** The file chooser: a file the user picks, as text; undefined when the chooser is closed. */
 export const chooseFile = (accept = `${PROJECT_EXTENSION},.json,application/json`): Promise<{ name: string; text: string } | undefined> =>
@@ -59,8 +48,10 @@ const download = (name: string, text: string) => {
 }
 
 export function useProject(onError?: (text: string) => void) {
-  const [start] = useState(startIndex)
+  const [start] = useState(() => openStored(Date.now()))
   const [index, setIndex] = useState<ProjectIndex>(start.index)
+  /** What the user must know of the stored projects: the open one could not be read, or its changes are not stored. */
+  const [problem, setProblem] = useState(start.problem)
   const [histories, setHistories] = useState<ProjectHistory>(() => startProject(start.project))
   const reportError = useCallback((text: string, problems?: readonly string[]) => {
     onError?.(problems && problems.length > 0 ? `${text} ${problems[0]}` : text)
@@ -68,18 +59,22 @@ export function useProject(onError?: (text: string) => void) {
   const project = projectOf(histories)
   const text = serializeProject(project)
 
+  /** Stores the list, and project `id` when its text is given; says so while that does not succeed. */
+  const store = (list: ProjectIndex, id?: string, contents?: string) => {
+    const stored = (id === undefined || contents === undefined || writeProjectText(id, contents)) && writeIndex(list)
+    setProblem((p) => (stored ? (p === NOT_STORED ? undefined : p) : NOT_STORED))
+  }
+
   /* The text the open project had when it was opened: storing it again is no change (its time stays). */
   const opened = useRef(text)
   useEffect(() => {
     if (text === opened.current) return
     opened.current = text
-    writeProjectText(index.current, text)
-    setIndex((i) => {
-      const next = { ...i, entries: i.entries.map((e) => (e.id === i.current ? { ...e, name: project.name, changed: Date.now() } : e)) }
-      writeIndex(next)
-      return next
-    })
-  }, [text, index.current, project.name])
+    const changed = Date.now()
+    const next = { ...index, entries: index.entries.map((e) => (e.id === index.current ? { ...e, name: project.name, changed } : e)) }
+    store(next, index.current, text)
+    setIndex(next)
+  }, [text, index, project.name])
 
   /**
    * An edit of the whole (its name, boards, links or broker; never a board's part), undone with Undo. Edits with the
@@ -109,19 +104,19 @@ export function useProject(onError?: (text: string) => void) {
   const undo = useCallback(() => setHistories(undoWhole), [])
   const redo = useCallback(() => setHistories(redoWhole), [])
 
-  /** Opens project `id` of `next` (the index with it in), `opened` its contents: a new undo history starts. */
-  const show = (next: ProjectIndex, id: string, contents: ProjectFile) => {
+  /** Opens project `id` of `next` (the index with it in), `contents` what it holds (`made`: just now, so it is stored too): a new undo history starts. */
+  const show = (next: ProjectIndex, id: string, contents: ProjectFile, made = false) => {
     const shown = { ...next, current: id }
     opened.current = serializeProject(contents)
-    writeIndex(shown)
+    setProblem(undefined)
+    store(shown, ...(made ? [id, opened.current] as const : []))
     setIndex(shown)
     setHistories(startProject(contents))
   }
 
   /** Adds `contents` to the list as a new project (`id`: the one a board names) and opens it. */
   const add = (contents: ProjectFile, id = newProjectId()) => {
-    writeProjectText(id, serializeProject(contents))
-    show({ ...index, entries: [...index.entries, { id, name: contents.name, changed: Date.now() }] }, id, contents)
+    show({ ...index, entries: [...index.entries, { id, name: contents.name, changed: Date.now() }] }, id, contents, true)
   }
 
   const newProject = () => {
@@ -130,9 +125,9 @@ export function useProject(onError?: (text: string) => void) {
 
   const switchTo = (id: string) => {
     if (id === index.current) return
-    const contents = readProjectText(id)
-    if (!contents) return reportError('That project is no longer readable.')
-    show(index, id, contents)
+    const read = readProjectText(id)
+    if (!read.ok) return reportError(`The project cannot be opened: ${read.error}`)
+    show(index, id, read.project)
   }
 
   /** Deletes project `id`; deleting the open one opens the last changed other one, or a new empty one when it was the only one. */
@@ -141,17 +136,16 @@ export function useProject(onError?: (text: string) => void) {
     const entries = index.entries.filter((e) => e.id !== id)
     if (id !== index.current) {
       const next = { ...index, entries }
-      writeIndex(next)
+      store(next)
       setIndex(next)
       return
     }
-    const other = [...entries].sort((a, b) => b.changed - a.changed).map((e) => ({ id: e.id, contents: readProjectText(e.id) })).find((e) => e.contents)
-    if (other) show({ ...index, entries }, other.id, other.contents!)
+    const other = lastReadable(entries)
+    if (other) show({ ...index, entries }, other.id, other.project)
     else {
       const contents = emptyProject()
       const fresh = newProjectId()
-      writeProjectText(fresh, serializeProject(contents))
-      show({ ...index, entries: [{ id: fresh, name: contents.name, changed: Date.now() }] }, fresh, contents)
+      show({ ...index, entries: [...entries, { id: fresh, name: contents.name, changed: Date.now() }] }, fresh, contents, true)
     }
   }
 
@@ -186,6 +180,7 @@ export function useProject(onError?: (text: string) => void) {
     ...stepsOf(histories.whole),
     /** The open project's text as it is stored (its size is shown). */
     text,
+    problem,
     /** The projects of the list and the open one's id. */
     projects: index.entries,
     current: index.current,
