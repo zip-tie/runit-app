@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { bundledEnums } from '@backend'
+import { createEngine } from '@engine'
 import type { Project } from '@engine'
-import { canPause, isStale, SafeStops, statusRuns } from './useVm'
+import { canPause, compileChecked, isStale, SafeStops, statusRuns } from './useVm'
 
 describe('useVm helpers', () => {
   it('classifies VM run modes via statusRuns() from published enums', () => {
@@ -14,6 +15,16 @@ describe('useVm helpers', () => {
     }
     expect(statusRuns(undefined)).toBe(false)
     expect(statusRuns({ mode: 9999 })).toBe(false)
+  })
+
+  it('compiles a program with every enable output, and refuses one with a mistake of its own or of the project', () => {
+    const engine = createEngine()
+    const program: Project = { variables: [], blocks: [] }
+    expect(compileChecked(engine, program).ok).toBe(true)
+    const warning = { severity: 'warning', code: 'w', message: 'Only a warning.', where: { kind: 'program' } } as const
+    expect(compileChecked(engine, program, [warning]).ok).toBe(true)
+    const mistake = { severity: 'error', code: 'e', message: 'This channel is gone.', where: { kind: 'program' } } as const
+    expect(() => compileChecked(engine, program, [warning, mistake])).toThrow('The program has 1 mistake, fix it first: This channel is gone.')
   })
 
   it('ends what is under way with a safe stop, and nothing begun after it', () => {

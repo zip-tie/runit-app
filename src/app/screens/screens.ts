@@ -248,13 +248,6 @@ const NONE_NAMED: ReadonlySet<number> = new Set()
 export const kindLabel = (kind: ScreenKind): string =>
   kind === 'screen' ? 'Screen' : bundledEnums().sys_screen_type_e?.members.find((m) => m.name === `SYS_SCREEN_TYPE_${kind.toUpperCase()}`)?.alias ?? kind
 
-/** A widget kind in a sentence, with its article: "a label", "an arc", "a LED". */
-export const widgetName = (kind: WidgetKind): string => {
-  const label = kindLabel(kind)
-  const word = label === label.toUpperCase() ? label : label.toLowerCase()
-  return `${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word}`
-}
-
 /** A name not taken yet: the kind's, numbered. */
 const freeName = (s: ProjectScreens, kind: ScreenKind): string => {
   const base = kindLabel(kind)
@@ -272,13 +265,13 @@ export const addScreen = (s: ProjectScreens, named = NONE_NAMED): { readonly scr
 /** The gap a new widget keeps under the others of its parent, px. */
 const NEW_GAP = 8
 
-/** Where a new widget goes in `parent`: under the lowest of the others there (a label's height is its line's). */
 /** A width and a height, px. */
 export interface Size {
   readonly w: number
   readonly h: number
 }
 
+/** Where a new widget goes in `parent`: under the lowest of the others there (a label's height is its line's). */
 const nextPlace = (s: ProjectScreens, parent: number): { readonly x: number; readonly y: number } => {
   const bottoms = childrenOf(s, parent).map((o) => (o.y ?? 0) + (o.h ?? defaultSize(o.kind)?.h ?? lvglLook(0).font.lineHeight))
   return { x: NEW_GAP, y: bottoms.length > 0 ? Math.max(...bottoms) + NEW_GAP : NEW_GAP }

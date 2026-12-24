@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Bluetooth, Cable, Link2, Terminal, Trash2, Wifi } from 'lucide-react'
-import { isBoardPeer } from '@backend'
+import { errorText, isBoardPeer } from '@backend'
 import type { RunitLink, SessionPeer } from '@backend'
-import { ActionRow, Button, Card, CardStack, DisclosureSection, EditableField, PageShell, PanelHeader, ScreenNote, ToggleChip, errorText, useErrorToast } from '@ui/components'
+import { ActionRow, Button, Card, CardStack, DisclosureSection, EditableField, PageShell, PanelHeader, ScreenNote, ToggleChip, useErrorToast } from '@ui/components'
 import { JsonLayoutRenderer } from '@ui/framework'
 import type { LayoutNode } from '@ui/framework'
 import workspaceSpec from '../ui-specs/workspace.json'
@@ -15,7 +15,7 @@ import type { DeviceInfo } from '../devices/devices'
 import { chipLinks, chipState, sessionChipState } from './connections'
 import type { Endpoint } from './connections'
 import { DeadmanFields } from './DeadmanFields'
-import { PROV_TYPE, providerPort, standardModulePorts, uartProviderNames } from './routing'
+import { PROV_TYPE, providerPort, standardModulePorts, takesSession, uartProviderNames } from './routing'
 import type { LiveProvider, MatrixLink, ModulePortSpec } from './routing'
 import { useRouting } from './useRouting'
 import type { RoutingState } from './useRouting'
@@ -54,7 +54,7 @@ function SessionBlock({ provider, session, routing, modules, board, own }: {
   const busy = !routing.connected || !!routing.busy
   const changed = session !== undefined && (deadman !== session.deadmanMs || safety !== session.safety)
 
-  if (!provider.framed || provider.id >= 128) return null
+  if (!takesSession(provider)) return null
 
   const start = async () => {
     await routing.attachSession(provider.id, deadman, safety, picked)
@@ -164,39 +164,43 @@ function ProviderCard({ registry, provider, session, others, links, modules, rou
     <Card
       title={<EditableField className="connections-name" value={provider.name ?? ''} maxLength={32} placeholder={registry.name(provider.id)} aria-label={`Name of ${registry.name(provider.id)}`} onChange={(name) => onName(provider.id, name)} />}
       icon={<Icon aria-hidden="true" />}
-      {...(provider.up ? {} : { subhead: 'Down' })}
+      {...(provider.up || !routing.known ? {} : { subhead: 'Down' })}
       actions={!provider.system
         ? <Button size="sm" variant="danger" disabled={busy} title={`Remove ${registry.name(provider.id)}`} onClick={() => void routing.removeProvider(provider.id)}><Trash2 aria-hidden="true" />Remove</Button>
         : undefined}
     >
-      <div className="connections-label">{session ? 'Routes (session)' : 'Routes'}</div>
-      {board ? (
-        <ScreenNote>Commands, errors, events, values and remote devices go between the two boards by themselves.</ScreenNote>
-      ) : (
-        <div className="connections-chips">
-          {modules.map((m) => {
-            const state = session ? sessionChipState(links, m, session) : chipState(links, chipLinks(m, endpoint))
-            return (
-              <ToggleChip key={m.moduleId} selected={state === 'on'} {...(state === 'partial' ? { className: 'is-partial' } : {})} disabled={busy} title={m.description} onClick={() => void toggleModule(m)}>{m.name}</ToggleChip>
-            )
-          })}
-        </div>
-      )}
-
-      {!session && others.length > 0 && (
+      {routing.known && (
         <>
-          <div className="connections-label">Forwards to</div>
-          <div className="connections-chips">
-            {others.map((o) => {
-              const expected = [{ from: providerPort(provider.id), to: providerPort(o.id) }]
-              const on = chipState(links, expected) === 'on'
-              return <ToggleChip key={o.id} selected={on} disabled={busy} onClick={() => void toggle(expected, on)}>{registry.name(o.id)}</ToggleChip>
-            })}
-          </div>
+          <div className="connections-label">{session ? 'Routes (session)' : 'Routes'}</div>
+          {board ? (
+            <ScreenNote>Commands, errors, events, values and remote devices go between the two boards by themselves.</ScreenNote>
+          ) : (
+            <div className="connections-chips">
+              {modules.map((m) => {
+                const state = session ? sessionChipState(links, m, session) : chipState(links, chipLinks(m, endpoint))
+                return (
+                  <ToggleChip key={m.moduleId} selected={state === 'on'} {...(state === 'partial' ? { className: 'is-partial' } : {})} disabled={busy} title={m.description} onClick={() => void toggleModule(m)}>{m.name}</ToggleChip>
+                )
+              })}
+            </div>
+          )}
+
+          {!session && others.length > 0 && (
+            <>
+              <div className="connections-label">Forwards to</div>
+              <div className="connections-chips">
+                {others.map((o) => {
+                  const expected = [{ from: providerPort(provider.id), to: providerPort(o.id) }]
+                  const on = chipState(links, expected) === 'on'
+                  return <ToggleChip key={o.id} selected={on} disabled={busy} onClick={() => void toggle(expected, on)}>{registry.name(o.id)}</ToggleChip>
+                })}
+              </div>
+            </>
+          )}
+
+          <SessionBlock key={`${provider.id}:${session ? 'on' : 'off'}`} provider={provider} {...(session ? { session } : {})} routing={routing} modules={modules} board={board} own={own} />
         </>
       )}
-
-      <SessionBlock key={`${provider.id}:${session ? 'on' : 'off'}`} provider={provider} {...(session ? { session } : {})} routing={routing} modules={modules} board={board} own={own} />
     </Card>
   )
 }
@@ -209,6 +213,7 @@ function BoardProviders({ routing, registry, onName }: { routing: RoutingState; 
   return (
     <CardStack>
       <ErrorsCard about={`router_key:${routing.link.defs.keys.provider}`} />
+      {!routing.known && <ScreenNote>{!routing.connected ? 'Connect the board to see and change what each one carries.' : routing.busy ? 'Reading from the board…' : 'Not read from the board: press Read.'}</ScreenNote>}
       {providers.map((p) => {
         const session = sessions.find((s) => s.provider === p.id)
         return (

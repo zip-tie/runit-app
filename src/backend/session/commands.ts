@@ -1,3 +1,4 @@
+import { errorText } from '../errorText'
 import type { ErrorInfo, LinkDefinitions } from '../definitions'
 import { ErrorInterpreter } from '../errors/interpret'
 import { decodeErrorRecord } from '../protocol/errors'
@@ -201,7 +202,7 @@ export class CommandClient {
     } catch (error) {
       if (this.inFlight.get(seq) !== entry) return // the link went, or the client closed, meanwhile: already failed
       this.inFlight.delete(seq)
-      entry.reject(new CommandError(`Sending ${entry.options.label ?? 'a request'} failed: ${error instanceof Error ? error.message : String(error)}`, 'send-failed', { seq, cause: error }))
+      entry.reject(new CommandError(`Sending ${entry.options.label ?? 'a request'} failed: ${errorText(error)}`, 'send-failed', { seq, cause: error }))
       this.pump()
       this.options.onSendFailed?.(error)
       return

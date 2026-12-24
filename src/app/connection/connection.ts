@@ -1,4 +1,4 @@
-import { Services } from '@backend'
+import { errorText, Services } from '@backend'
 import type { BleDeviceRef, LinkState, RunitLink } from '@backend'
 import { boardLabel } from './board'
 import type { RememberedBoard } from './board'
@@ -59,8 +59,7 @@ export interface ConnectionState {
 /** A scan that did not see the board is tried again after this pause. */
 const SEARCH_PAUSE_MS = 500
 
-const message = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-const cancelled = (error: unknown): boolean => /cancel/i.test(message(error))
+const cancelled = (error: unknown): boolean => /cancel/i.test(errorText(error))
 
 export class BoardConnection {
   private state: ConnectionState
@@ -184,7 +183,7 @@ export class BoardConnection {
         return
       }
     } catch (error) {
-      if (this.wanted) this.set({ reason: message(error) })
+      if (this.wanted) this.set({ reason: errorText(error) })
     } finally {
       this.seeking = false
       this.set({ searching: false, bluetoothOff: false })
@@ -202,7 +201,7 @@ export class BoardConnection {
       await this.open(ref)
     } catch (error) {
       if (error instanceof BluetoothOff) this.set({ reason: BLUETOOTH_OFF_CHOOSE })
-      else if (!cancelled(error)) this.set({ reason: message(error) })
+      else if (!cancelled(error)) this.set({ reason: errorText(error) })
     } finally {
       this.set({ choosing: false })
     }

@@ -1,8 +1,7 @@
-import type { FieldRecord } from '../catalog/codec'
 import { decodeStruct, structSize } from '../catalog/structCodec'
 import type { ServiceCatalog } from '../catalog/services'
 import type { LinkDefinitions } from '../definitions'
-import { createProviderCall, readProviderFrame, serviceCall } from './calls'
+import { createProviderCall, serviceCall } from './calls'
 import type { ServiceCall } from './calls'
 
 /*
@@ -44,20 +43,6 @@ export const bleWayCall = (defs: LinkDefinitions, catalog: ServiceCatalog, way: 
     [BLE_WAYS.rxFlags]: defs.ble.sendNoWait,
     [BLE_WAYS.name]: way.name,
   })
-
-/** The way a stored PROVIDER CREATE frame makes; undefined for any other frame, a provider of another type included. */
-export const readBleWay = (defs: LinkDefinitions, catalog: ServiceCatalog, frame: Uint8Array): BleWay | undefined => {
-  const read = readProviderFrame(catalog, frame)
-  if (!read || read.type.id !== BLE_WAYS.provider) return undefined
-  const c: FieldRecord = read.config
-  return {
-    provider: read.id,
-    service: Number(c[BLE_WAYS.service]),
-    chr: Number(c[BLE_WAYS.chr]),
-    framed: (Number(c[BLE_WAYS.flags]) & defs.ble.providerFramed) !== 0,
-    name: String(c[BLE_WAYS.name] ?? ''),
-  }
-}
 
 /** A characteristic of the board's table. */
 export interface LiveCharacteristic {

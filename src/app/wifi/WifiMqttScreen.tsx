@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Lock, Plug, Radio, RefreshCw, Save, ScanSearch, Unplug, Wifi } from 'lucide-react'
 import {
+  errorText,
   bundledEnums,
   decodeMqttTopic,
   MQTT_PROVIDER_IDS,
@@ -13,11 +14,10 @@ import {
   storeRecord,
 } from '@backend'
 import type { RunitLink, ServiceCatalog } from '@backend'
-import { ActionRow, Badge, Button, errorText, FormGrid, FormRow, NumberField, PageShell, ScreenNote, Switch, TextField, ToggleChip, useErrorToast } from '@ui/components'
+import { ActionRow, Badge, Button, FormGrid, FormRow, NumberField, PageShell, ScreenNote, Switch, TextField, ToggleChip, useErrorToast } from '@ui/components'
 import { JsonLayoutRenderer } from '@ui/framework'
 import type { LayoutNode } from '@ui/framework'
 import workspaceSpec from '../ui-specs/workspace.json'
-import type { BadgeTone } from '@ui/components'
 import type { useLink } from '../connection/useLink'
 import { KEEP_ALIVE } from '../project/projectFile'
 import type { ProjectWifi } from '../project/projectFile'
@@ -25,6 +25,8 @@ import { wifiErrorText } from './wifiError'
 import { mqttBadge, mqttBoardOps } from './mqttStatus'
 import { scanWifi, signalText } from './wifiScan'
 import type { WifiNetwork } from './wifiScan'
+import { wifiTone } from './wifiStatus'
+import type { WifiStatus } from './wifiStatus'
 
 /*
  * Project -> Wi-Fi & MQTT tab. The Wi-Fi network (this board's) and the MQTT broker with its login (the project's) are kept in the
@@ -35,14 +37,6 @@ import type { WifiNetwork } from './wifiScan'
  */
 
 const NO_WIFI: ProjectWifi = { ssid: '', password: '' }
-
-interface WifiStatus {
-  readonly state: number
-  readonly stateLabel: string
-  readonly lastError: number
-  readonly ip: string
-  readonly ssid: string
-}
 
 interface MqttBoardStatus {
   readonly enabled: boolean
@@ -58,13 +52,6 @@ interface MqttBoardStatus {
 const enumLabel = (group: string, value: number, fallback: string): string => {
   const member = bundledEnums()[group]?.members.find((m) => m.value === value)
   return member?.alias ?? member?.name ?? fallback
-}
-
-const wifiTone = (st: WifiStatus | undefined): BadgeTone => {
-  if (!st) return 'neutral'
-  if (st.state === 2) return 'success'
-  if (st.state === 1) return st.lastError !== 0 ? 'danger' : 'warning'
-  return 'neutral'
 }
 
 const asRecord = (value: unknown): Record<string, unknown> =>

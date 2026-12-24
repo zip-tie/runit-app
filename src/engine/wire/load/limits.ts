@@ -43,13 +43,7 @@ export interface VmLimits {
 /** Root key + direction byte + op byte placed after `cmd_hdr_t` in a VM request frame (`cmd_service_frame_hdr`). */
 const VM_REQUEST_PREFIX_BYTES = firmwareStruct('cmd_service_frame_hdr').size
 
-/**
- * What a frame puts in front of a VM frame's payload: the room for its header (`CMD_HEAD` from `firmware.json` / `enums.json`),
- * the root key (`MODULE_ID_VM`), the direction byte and the op.
- */
-export const FRAME_OVERHEAD = firmwareStruct('cmd_hdr_t').size + VM_REQUEST_PREFIX_BYTES
-
-/** The most payload one frame holds. */
+/** The most payload one frame holds: what its header (`frameHead`), the root key, the direction byte and the op leave of it. */
 export const frameCapacity = (limits: VmLimits): number =>
   limits.frameMax - ((limits.frameHead ?? firmwareStruct('cmd_hdr_t').size) + VM_REQUEST_PREFIX_BYTES)
 

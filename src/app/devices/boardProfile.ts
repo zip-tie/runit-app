@@ -1,7 +1,7 @@
 import { bundledEnums, Services, bundledEnumValue, createDeviceCall, crc32, decodeAnswer, deviceCall, frameImage, recordInfo, recordMaxBytes, removeRecord, requestFrame, serviceCall, storeRecord, CommandError } from '@backend'
 import { withBoard } from './boardEditor'
 import { profileDiff } from './profileDiff'
-import type { FieldRecord, LinkDefinitions, RunitLink, ServiceCall, ServiceCatalog } from '@backend'
+import type { FieldRecord, RunitLink, ServiceCall, ServiceCatalog } from '@backend'
 import { asProfile, parseProfile, serializeProfile } from '../project/projectFile'
 import type { BoardProfile, ProjectSettings, Step } from '../project/projectFile'
 import { powerPdValues } from '../settings/settings'
@@ -85,7 +85,7 @@ export const powerManagerSection = (catalog: ServiceCatalog, board: BoardDescrip
 }
 
 /** The frames of the profile's record. */
-export const boardProfileFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, board: BoardDescriptor, boot: ReadonlyMap<number, readonly Step[]> = new Map()): Uint8Array[] => {
+export const boardProfileFrames = (catalog: ServiceCatalog, board: BoardDescriptor, boot: ReadonlyMap<number, readonly Step[]> = new Map()): Uint8Array[] => {
   const frames: Uint8Array[] = []
   for (const device of board.devices) {
     const type = boardType(catalog, device.descriptor)
@@ -96,7 +96,7 @@ export const boardProfileFrames = (defs: LinkDefinitions, catalog: ServiceCatalo
       frames.push(frameOf(deviceCall(catalog, device.id, 'IO', 'MODE', { pin: pin.pin, mode: pin.mode }, 'write')))
       if (pin.level !== undefined) frames.push(frameOf(deviceCall(catalog, device.id, 'IO', 'LEVEL', { pin: pin.pin, level: pin.level ? 1 : 0 }, 'write')))
     }
-    for (const step of boot.get(device.id) ?? []) frames.push(stepFrame(defs, catalog, step))
+    for (const step of boot.get(device.id) ?? []) frames.push(stepFrame(catalog, step))
   }
   return frames
 }
@@ -165,19 +165,11 @@ export const chipProblem = async (link: RunitLink, catalog: ServiceCatalog, boar
   return `The board has an ${chipLabel(catalog, chip)}, and the profile of the project (${profile.name}) is for an ${chipLabel(catalog, profile.platform)}: nothing was written. Choose a profile for the ${chipLabel(catalog, chip)} on the Project page.`
 }
 
-/** Whether the board holds this profile: the record and the JSON, each by its length and CRC. */
-export const boardHasProfile = async (link: RunitLink, catalog: ServiceCatalog, board: BoardDescriptor, profile: BoardProfile, boot: ReadonlyMap<number, readonly Step[]>): Promise<boolean> => {
-  const image = frameImage(boardProfileFrames(link.defs, catalog, board, boot))
-  const record = await storedRecord(link, catalog)
-  if (!record || record.bytes !== image.length || record.crc !== crc32(image)) return false
-  return boardHoldsJson(link, catalog, profile)
-}
-
 /** Writes the profile: the JSON, checked, then the record. The caller restarts the board: only a boot runs it. */
 export const writeBoardProfile = async (link: RunitLink, catalog: ServiceCatalog, board: BoardDescriptor, profile: BoardProfile, boot: ReadonlyMap<number, readonly Step[]>): Promise<void> => {
   const json = boardProfileJson(profile)
   // A profile whose boot record the board cannot store is refused before the board's own profile is erased.
-  const frames = boardProfileFrames(link.defs, catalog, board, boot)
+  const frames = boardProfileFrames(catalog, board, boot)
   if (frameImage(frames).length > recordMaxBytes()) throw new Error(`The profile's boot record has ${frameImage(frames).length} bytes; the board stores at most ${recordMaxBytes()}: set up fewer pins or chips.`)
   await link.request(serviceCall(catalog, BOARD_SERVICE, 'JSON_ERASE').request, { label: 'BOARD JSON_ERASE' })
   for (let offset = 0; offset < json.length; offset += JSON_CHUNK) {

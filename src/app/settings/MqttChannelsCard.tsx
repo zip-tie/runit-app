@@ -43,7 +43,7 @@ export function MqttChannelsSection({ state, registry, onAfterApply }: {
         <Card
           title="Custom MQTT channels"
           help="Custom pub/sub MQTT channels backed by sys_mqtt. Apply creates them on the board immediately; toolbar Write saves them across restarts. Select these channels in MQTT send and MQTT receive blocks."
-          actions={<SourceBar source={state.mqttChannelsSource()} differs={state.mqttChannelsDiffers()} kept connected={state.connected} busy={busy}
+          actions={<SourceBar source={state.mqttChannelsSource()} differs={state.mqttChannelsDiffers()} connected={state.connected} busy={busy}
             onApply={() => state.applyMqttChannels(onAfterApply)} onDrop={() => state.dropMqttChannels()} />}
         >
           <ActionRow inline>

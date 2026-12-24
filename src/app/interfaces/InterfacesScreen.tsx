@@ -1,16 +1,15 @@
 import { useState } from 'react'
 import { Cable, CircuitBoard, LifeBuoy, Plug, PlugZap, Radar, Unplug } from 'lucide-react'
-import { bundledEnums } from '@backend'
+import { errorText, bundledEnums } from '@backend'
 import type { BridgeWire, FieldValues, RunitLink } from '@backend'
-import { ActionRow, Badge, Button, Card, ChoiceField, DisclosureSection, EditableField, FormGrid, FormRow, NumberField, PageShell, SegmentedSwitch, Switch, errorText, useErrorToast } from '@ui/components'
+import { ActionRow, Badge, Button, Card, ChoiceField, DisclosureSection, EditableField, FormGrid, FormRow, PageShell, SegmentedSwitch, Switch, useErrorToast } from '@ui/components'
 import { JsonLayoutRenderer } from '@ui/framework'
 import type { LayoutNode } from '@ui/framework'
 import workspaceSpec from '../ui-specs/workspace.json'
-import type { Choice } from '@ui/components'
 import type { DevicesState } from '../devices/useDevices'
 import type { BoardProfileState } from '../devices/useBoardProfile'
 import { FieldsForm } from '../devices/FieldsForm'
-import { DEVICE_COMMANDS, isBuiltinType, isBusField, showValue } from '../devices/devices'
+import { gpioPins, isBuiltinType, isBusField, pinNumber, showValue } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 import { I2C_SCAN, scanAddresses, scanBitmap } from '../devices/i2cScan'
 import type { BoardProject } from '../project/useProject'
@@ -220,6 +219,7 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
   const install = useInstall(props)
   const held = holder(devices.devices, project.project, controller)
   const on = () => turnOn(props, controller, install, RAW)
+  const pins = gpioPins(devices.devices).map((pin) => ({ value: pin, label: pinNumber(pin) }))
 
   if (held.kind === 'console') return <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead="System console" />
 
@@ -280,8 +280,8 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
       {linking && (
         <>
           <FormGrid>
-            <FormRow label="TX pin" note="Connects to the other board's RX."><NumberField aria-label="TX pin" integer min={0} max={48} value={wire.tx} onCommit={(tx) => tx !== undefined && setWire({ ...wire, tx })} /></FormRow>
-            <FormRow label="RX pin" note="Connects to the other board's TX."><NumberField aria-label="RX pin" integer min={0} max={48} value={wire.rx} onCommit={(rx) => rx !== undefined && setWire({ ...wire, rx })} /></FormRow>
+            <FormRow label="TX pin" note="Connects to the other board's RX."><ChoiceField<number> aria-label="TX pin" value={wire.tx} choices={pins} onChange={(tx) => tx !== undefined && setWire({ ...wire, tx })} /></FormRow>
+            <FormRow label="RX pin" note="Connects to the other board's TX."><ChoiceField<number> aria-label="RX pin" value={wire.rx} choices={pins} onChange={(rx) => rx !== undefined && setWire({ ...wire, rx })} /></FormRow>
             <FormRow label="Baud rate" note="Must match the other board's UART link baud rate."><BaudField value={wire.baud} onChange={(baud) => setWire({ ...wire, baud })} /></FormRow>
           </FormGrid>
           <DeadmanFields
@@ -318,7 +318,7 @@ function UartTester({ ports, props }: { ports: readonly { readonly device: Devic
 }
 
 /** Compact 1-line summary of a locked onboard controller's config so it doesn't crowd out tools below. */
-function DeviceSummary({ device, props, kind }: { device: DeviceInfo; props: Props; kind: ControllerKind }) {
+function DeviceSummary({ device, props }: { device: DeviceInfo; props: Props }) {
   const owner = ownerOf(device, props)
   const kept = keptOf(device, props)
   const portField = kept.type?.controller?.portField
@@ -359,7 +359,7 @@ function I2cBusCard({ controller, props }: { controller: Controller; props: Prop
   return (
       <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead={<DeviceName device={d} props={props} locked={isLocked} />}
         actions={<ControllerActions device={d} props={props} install={install} on={onBus} />}>
-        {isLocked ? <DeviceSummary device={d} props={props} kind="i2c" /> : <DeviceForm device={d} props={props} kind="i2c" locked={false} />}
+        {isLocked ? <DeviceSummary device={d} props={props} /> : <DeviceForm device={d} props={props} kind="i2c" locked={false} />}
       </Card>
   )
 }

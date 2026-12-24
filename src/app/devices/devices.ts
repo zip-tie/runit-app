@@ -1,7 +1,7 @@
 import { RAW } from '@engine/compiler'
 import { hexBytes, hexNumber } from '@ui/hex'
 import { bundledEnums, createDeviceCall, createRemoteDeviceCall, deviceCall, deviceOp, firmwareConst, isMirror, onboardActionIds, PIN_REF_SIZE, rangesForConfig, requestFrame, serviceCall, sidesOf } from '@backend'
-import type { CatalogEntry, CommandDef, DevicePins, FieldRanges, FieldValues, LinkDefinitions, PinRef, ServiceCall, ServiceCatalog, Side, WireField } from '@backend'
+import type { CatalogEntry, CommandDef, DevicePins, FieldRanges, FieldValues, PinRef, ServiceCall, ServiceCatalog, Side, WireField } from '@backend'
 import type { BoardPart, BoardView, ProjectBoard, ProjectDevice, Step } from '../project/projectFile'
 import { freshId, moveNamed, namedIds, POLICY, policyActions } from '../project/references'
 import type { BoardDescriptor, BoardDevice } from './boardDescriptor'
@@ -244,13 +244,13 @@ const i2cBuses = (board: BoardDescriptor): readonly BoardDevice[] => board.devic
 /** The device of the I2C bus on controller port `port`. */
 const busDeviceOf = (board: BoardDescriptor, port: number): number | undefined => i2cBuses(board).find((d) => d.config.port === port)?.id
 
-/** The config a new project device starts from: its I2C bus is the user bus. */
 /** A device's config with the descriptor's default for every field it does not set: what the device runs with. */
 const withConfigDefaults = (type: CatalogEntry | undefined, config: FieldValues): FieldValues => ({
   ...Object.fromEntries((type?.config?.fields ?? []).filter((f) => f.default !== undefined).map((f) => [f.id, f.default as FieldValues[string]])),
   ...config,
 })
 
+/** The config a new device starts from: its I2C bus. */
 export const baseConfig = (type: CatalogEntry | undefined, board: BoardDescriptor, scope: 'app' | 'board' = 'app'): FieldValues => {
   // The board's own devices start on the board's own bus (the first), the project's on the user bus.
   const bus = scope === 'board' ? i2cBuses(board)[0]?.id : busDeviceOf(board, USER_I2C_PORT)
@@ -727,22 +727,21 @@ const CREATE_REMOTE = 'CREATE_REMOTE'
 /* ---- frames and records ---- */
 
 /** The frame of a step, as a record holds it: a step is a write (a record holds writes only, sys_actions.md). */
-export const stepFrame = (defs: LinkDefinitions, catalog: ServiceCatalog, step: Step): Uint8Array =>
-  step.kind === 'frame' ? Uint8Array.from(step.bytes) : requestFrame(stepCall(defs, catalog, step).request)
+export const stepFrame = (catalog: ServiceCatalog, step: Step): Uint8Array =>
+  step.kind === 'frame' ? Uint8Array.from(step.bytes) : requestFrame(stepCall(catalog, step).request)
 
 /** The write a device step sends: a device command, or the device's error policy (the POLICY service, the device in its args). */
-export const stepCall = (defs: LinkDefinitions, catalog: ServiceCatalog, step: Extract<Step, { kind: 'device' }>): ServiceCall =>
+export const stepCall = (catalog: ServiceCatalog, step: Extract<Step, { kind: 'device' }>): ServiceCall =>
   step.contract === POLICY.service
     ? serviceCall(catalog, POLICY.service, POLICY.command, { id: step.device, ...step.args } as never, 'write')
     : deviceCall(catalog, step.device, step.contract, step.command, step.args, 'write')
 
 /** The install packet of a project device: CREATE with its type and config. */
-const installFrame = (defs: LinkDefinitions, catalog: ServiceCatalog, device: ProjectDevice): Uint8Array =>
+const installFrame = (catalog: ServiceCatalog, device: ProjectDevice): Uint8Array =>
   requestFrame(createDeviceCall(catalog, device.id, device.type, device.config).request)
 
 /** The alias on this board of a project device that is on another board: CREATE_REMOTE (sys_device_remote.md). */
 export const remoteFrame = (
-  defs: LinkDefinitions,
   catalog: ServiceCatalog,
   device: ProjectDevice & { readonly board: number },
   link: 'wired' | 'wireless' = 'wired',
@@ -753,12 +752,12 @@ export const remoteFrame = (
  * The frames of a device's record on this board: CREATE for a project device, then its start commands; a device on another board
  * only its alias (its CREATE and start commands are in that board's part).
  */
-const deviceFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, view: BoardView, device: DeviceInfo): Uint8Array[] => {
+const deviceFrames = (catalog: ServiceCatalog, view: BoardView, device: DeviceInfo): Uint8Array[] => {
   const own = view.devices.find((d) => d.id === device.id)
   if (own?.board !== undefined) {
-    return [remoteFrame(defs, catalog, { ...own, board: own.board }, boardLinkKind(view, own.board))]
+    return [remoteFrame(catalog, { ...own, board: own.board }, boardLinkKind(view, own.board))]
   }
-  const frames: Uint8Array[] = device.system || !own ? [] : [installFrame(defs, catalog, own)]
+  const frames: Uint8Array[] = device.system || !own ? [] : [installFrame(catalog, own)]
   // System devices survive the REMOVE sweep on re-Write: a pin configured on an earlier Write (or live) refuses a second
   // IO MODE with ERR_IO_PIN_IN_USE unless reset first. Devices with a defaultMode (e.g. TCA6424A) accept MODE directly.
   const resetBeforeMode = device.system && !device.type?.pins?.defaultMode && !device.type?.pins?.fixedModes
@@ -766,7 +765,7 @@ const deviceFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, view: Boar
     if (resetBeforeMode && s.kind === 'device' && s.contract === 'IO' && s.command === PIN_START_COMMANDS.mode && typeof s.args?.pin === 'number') {
       frames.push(requestFrame(deviceCall(catalog, s.device, 'IO', 'RESET', { pin: s.args.pin }, 'write').request))
     }
-    frames.push(stepFrame(defs, catalog, s))
+    frames.push(stepFrame(catalog, s))
   }
   return frames
 }
@@ -789,11 +788,11 @@ export interface Section {
  * the aliases of other boards' devices only those the part uses: a board takes few subscriptions
  * (`SYS_DEVICE_REMOTE_SUBSCRIPTIONS`).
  */
-export const deviceSections = (defs: LinkDefinitions, catalog: ServiceCatalog, view: BoardView, board: BoardDescriptor): Section[] => {
+export const deviceSections = (catalog: ServiceCatalog, view: BoardView, board: BoardDescriptor): Section[] => {
   const used = usedDevices(view)
   return deviceList(view, catalog, board)
     .filter((d) => (d.system ? d.defaults.length > 0 : d.board === undefined || used.has(d.id)))
-    .map((d) => ({ id: deviceRecordOf(d.id), frames: deviceFrames(defs, catalog, view, d) }))
+    .map((d) => ({ id: deviceRecordOf(d.id), frames: deviceFrames(catalog, view, d) }))
 }
 
 /** What is wrong with the devices before they go to the board: an ID twice, a cycle of uses (the order is `creationOrder`'s), a controller without pins, a step the board cannot do. */
@@ -972,6 +971,9 @@ export const showAnswer = (command: CommandDef, side: Side, value: unknown, name
 
 /** Whether a device type is created automatically by firmware at boot (e.g. SoC GPIO: no CREATE frame, cannot be added). */
 export const isBuiltinType = (type: CatalogEntry | undefined): boolean => type?.builtin === true
+
+/** The numbers of the chip's own GPIOs: the pins of the device the firmware makes for it. */
+export const gpioPins = (devices: readonly DeviceInfo[]): number[] => pinList(devicePins(devices.find((d) => isBuiltinType(d.type))))
 
 /** UI bounds and label for a numeric `WireField`, honoring `scale`, `unit`, `min`, `max`, `step` and `rawType`. */
 export const numericFieldSpec = (field: WireField | undefined, fallbackLabel: string): {

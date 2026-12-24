@@ -1,6 +1,6 @@
 export { arenaUsage } from './load/arena'
 export type { ArenaUsage } from './load/arena'
-export { ByteWriter, toHex } from './format/bytes'
+export { ByteWriter } from './format/bytes'
 export { checkProgram } from './load/check'
 export type { ProgramProblem } from './load/check'
 export { decodeValue, encodeValue } from './format/codec'

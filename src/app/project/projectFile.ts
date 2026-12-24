@@ -43,10 +43,6 @@ export type Step =
   | { readonly kind: 'device'; readonly device: number; readonly contract: string; readonly command: string; readonly args?: FieldValues }
   | { readonly kind: 'frame'; readonly bytes: readonly number[] }
 
-/**
- * A device the project creates on the board (`Services.create`): its id there, its type (a device descriptor's id), its name, its
- * config, and the commands it gets right after it is created (`defaults`). Stored as the device's record (sys_actions.md).
- */
 /** A pin of the board nothing may take (the board's profile): which device's, what it is and why. */
 export interface ProfileReservedPin {
   readonly device: number
@@ -55,6 +51,10 @@ export interface ProfileReservedPin {
   readonly reason?: string
 }
 
+/**
+ * A device the project creates on the board (`Services.create`): its id there, its type (a device descriptor's id), its name, its
+ * config, and the commands it gets right after it is created (`defaults`). Stored as the device's record (sys_actions.md).
+ */
 export interface ProjectDevice {
   readonly id: number
   readonly type: string

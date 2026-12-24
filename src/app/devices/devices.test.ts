@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { bundledLinkDefinitions, bundledServiceCatalog } from '@backend'
+import { bundledServiceCatalog } from '@backend'
 import { newBlock } from '@engine'
 import { boardView, emptyPart, emptyProject, withPart, type BoardPart, type ProjectDevice, type Step } from '../project/projectFile'
 import { bundledBoard, type BoardDescriptor } from './boardDescriptor'
 import {
   creationOrder,
+  deviceList,
   deviceProblems,
   deviceRecordOf,
   deviceSections,
+  gpioPins,
   hexText,
   liveSettingsArgs,
   liveSettingsChange,
@@ -179,7 +181,7 @@ describe('devices', () => {
   it("puts of the other boards' devices only the ones the part uses on the board", () => {
     const alias = (id: number): ProjectDevice => ({ id, type: 'pca9685', name: `PWM ${id}`, board: 2, remoteId: id })
     const project = withPart({ ...emptyProject(), links: [] }, 1, (part) => ({ ...part, devices: [alias(40), alias(41)], actions: [{ id: 1, name: 'Act', steps: [step(41)] }] }))
-    const ids = deviceSections(bundledLinkDefinitions(), bundledServiceCatalog(), boardView(project, 1), bundledBoard()).map((s) => s.id)
+    const ids = deviceSections(bundledServiceCatalog(), boardView(project, 1), bundledBoard()).map((s) => s.id)
     expect(ids).toEqual([deviceRecordOf(41)])
   })
 
@@ -187,5 +189,14 @@ describe('devices', () => {
     expect(hexText(0x0a, -5)).toBe('0x0A')
     expect(hexText(0x1a, 0)).toBe('0x1A')
     expect(hexText(0x123, 0xffff)).toBe('0x0123')
+  })
+
+  it('lists the GPIOs of the chip, none it lacks', () => {
+    const board = bundledBoard()
+    const pins = gpioPins(deviceList(boardView(emptyProject(), 1), bundledServiceCatalog(), board))
+    const type = [...bundledServiceCatalog().devices.values()].find((d) => d.builtin && d.platform === board.platform)!
+    expect(pins.length).toBe(type.pins!.count - (type.pins!.absent?.length ?? 0))
+    expect(pins.some((pin) => type.pins!.absent?.includes(pin))).toBe(false)
+    expect(gpioPins([])).toEqual([])
   })
 })

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { concretePins, newBlock, variantOf } from '@engine'
-import type { BlockInstance, BlockType, Catalog, Diagnostic, Engine, ObjectPath, Project } from '@engine'
+import type { BlockInstance, BlockType, Catalog, Diagnostic, Engine, ObjectPath } from '@engine'
 import { onboardActionIds, onboardActions } from '@backend'
 import { boardDeviceId, changesPin, devicePins, pinList, isReserved, pinIoEvents, pinReady, pinStateOf, usedBy } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'

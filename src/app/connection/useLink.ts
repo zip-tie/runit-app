@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  errorText,
   MqttClient,
   MqttPlatform,
   mqttDeviceAddress,
@@ -114,7 +115,7 @@ const make = (settings: MqttSettings): Held => {
   platform.setMode(initialTransport)
 
   const link = new RunitLink(platform, { reconnect: { openTimeoutMs: OPEN_TIMEOUT_MS } })
-  connection = new BoardConnection(link, scanner ? desktopFinder(scanner, blePlatform) : browserFinder(blePlatform), store)
+  connection = new BoardConnection(link, scanner ? desktopFinder(scanner) : browserFinder(blePlatform), store)
 
   held = {
     connection,
@@ -208,9 +209,6 @@ const make = (settings: MqttSettings): Held => {
 
   return held
 }
-
-/** An error's text; Electron puts the name of the call before the one of its main process. */
-const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
 
 const page = globalThis as { __runitConnection?: Held }
 

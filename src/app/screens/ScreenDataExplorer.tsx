@@ -159,7 +159,7 @@ export function ScreenDataExplorer({ code, program, others = [], catalog, picked
   })
   const blockRows = blockRowsOf(program)
 
-  const renderBlocks = (rows: ReturnType<typeof blockRowsOf>): React.ReactNode => rows.map(({ block, bName, items, blockMatch, key }) => {
+  const renderBlocks = (rows: ReturnType<typeof blockRowsOf>): React.ReactNode => rows.map(({ bName, items, blockMatch, key }) => {
     const open = searching || openBlocks.has(key)
     return (
       <div key={key}>

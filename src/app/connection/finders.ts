@@ -19,7 +19,7 @@ const UNNAMED = 'runit'
 const RESTORE_FLAGS = 'This browser cannot reconnect after a reload. Enable "Use the new permissions backend for Web Bluetooth" and '
   + '"Experimental Web Platform features" in chrome://flags (edge://flags), restart it and connect once. Until then press Connect.'
 
-export const desktopFinder = (scanner: DesktopScanner, platform: WebBluetoothPlatform): BoardFinder => ({
+export const desktopFinder = (scanner: DesktopScanner): BoardFinder => ({
   find: async (board) => {
     if (!board.address) throw new NeedsUser(`${board.name} has no address remembered: pick it from the list.`)
     return scanner.find(board.address, SCAN_MS)

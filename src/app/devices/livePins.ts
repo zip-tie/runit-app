@@ -1,4 +1,4 @@
-import { deviceCall, Watches } from '@backend'
+import { errorText, deviceCall, Watches } from '@backend'
 import type { Decoded, RunitLink, ServiceCatalog } from '@backend'
 
 /*
@@ -175,7 +175,7 @@ export class LivePins {
         }
       })
       .catch((failure: unknown) => {
-        const failed = failure instanceof Error ? failure.message : String(failure)
+        const failed = errorText(failure)
         for (const pin of pins) tell(pin, { samples: group.pins.get(pin)?.history.samples ?? [], failed })
         return undefined
       })

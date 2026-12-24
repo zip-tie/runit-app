@@ -1,3 +1,4 @@
+import { errorText } from '../errorText'
 import type { ServiceCatalog } from '../catalog/services'
 import { bundledLinkDefinitions, bundledServiceCatalog, errorCatalog, STREAM_NAMES } from '../definitions'
 import type { LinkDefinitions, StreamName } from '../definitions'
@@ -46,7 +47,6 @@ const HELLO_RETRY_MS = 500
 const BYE_WAIT_MS = 300
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 /** Where a device really is: the link to its board, and its id there. */
 export interface DeviceRoute {

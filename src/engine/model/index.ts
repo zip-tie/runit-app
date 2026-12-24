@@ -37,7 +37,6 @@ export {
   locate,
   moveVariable,
   removeVariable,
-  renameVariable,
   updateVariable,
   VALUE_TYPES,
 } from './variables/variables'

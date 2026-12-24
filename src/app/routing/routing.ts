@@ -1,4 +1,4 @@
-import { bundledEnums, bundledEnumValue, bundledServiceCatalog, decodeAnswer, firmwareConst, UART_PROVIDER_BASE } from '@backend'
+import { bundledEnums, bundledEnumValue, bundledServiceCatalog, decodeAnswer, firmwareConst, MQTT_PROVIDER_IDS, UART_PROVIDER_BASE } from '@backend'
 import type { FieldRecord, LeadAnswer, LinkDefinitions, LiveGattService, SessionPeer } from '@backend'
 import type { DeviceInfo } from '../devices/devices'
 
@@ -105,27 +105,27 @@ export const providerTypeLabel = (type: number): string => {
   return m?.alias ?? m?.name ?? `Type ${type}`
 }
 
+const providerOf = (id: number, type: number, state: number): LiveProvider => ({
+  id,
+  type,
+  typeLabel: providerTypeLabel(type),
+  state,
+  system: (state & PROV_STATE.system) !== 0,
+  wired: (state & PROV_STATE.wired) !== 0,
+  up: (state & PROV_STATE.up) !== 0,
+  framed: (state & PROV_STATE.framed) !== 0,
+})
+
+/** Whether a session can be on a provider: it carries frames, and its id fits beside the session bit of a port (`sessionPort`). */
+export const takesSession = (provider: Pick<LiveProvider, 'id' | 'framed'>): boolean => provider.framed && provider.id < PORT_KIND.session
+
 /** Decodes PROVIDER LIST raw reply using the `PROVIDER.LIST` descriptor (`contract_provider.json`). */
 export const decodeProviderRows = (data: Uint8Array): LiveProvider[] => {
   const command = bundledServiceCatalog().service('PROVIDER')?.commands.get('LIST')
   if (!command || data.length < 1) return []
   const decoded = decodeAnswer({ command, side: 'read', label: 'PROVIDER LIST' }, data) as LeadAnswer | undefined
   if (!decoded || !Array.isArray(decoded.rows)) return []
-  const rows: LiveProvider[] = (decoded.rows as readonly FieldRecord[]).map((row) => {
-    const id = Number(row.provider)
-    const type = Number(row.type)
-    const state = Number(row.state)
-    return {
-      id,
-      type,
-      typeLabel: providerTypeLabel(type),
-      state,
-      system: (state & PROV_STATE.system) !== 0,
-      wired: (state & PROV_STATE.wired) !== 0,
-      up: (state & PROV_STATE.up) !== 0,
-      framed: (state & PROV_STATE.framed) !== 0,
-    }
-  })
+  const rows = (decoded.rows as readonly FieldRecord[]).map((row) => providerOf(Number(row.provider), Number(row.type), Number(row.state)))
   return rows.sort((a, b) => a.id - b.id)
 }
 
@@ -155,47 +155,17 @@ export interface RoutingSnapshot {
   readonly gatt: readonly LiveGattService[]
 }
 
-/** A realistic preview of the board's default boot setup when offline (runit.md / data_matrix_setup.c). */
-export const offlinePreviewSnapshot = (defs: LinkDefinitions): RoutingSnapshot => {
-  const m = defs.keys
-  const consoleProv: LiveProvider = { id: 1, type: PROV_TYPE.console, typeLabel: providerTypeLabel(PROV_TYPE.console), state: PROV_STATE.system | PROV_STATE.wired | PROV_STATE.up | PROV_STATE.framed, system: true, wired: true, up: true, framed: true }
-  const bleProv: LiveProvider = { id: 3, type: PROV_TYPE.ble, typeLabel: providerTypeLabel(PROV_TYPE.ble), state: PROV_STATE.system | PROV_STATE.framed, system: true, wired: false, up: false, framed: true }
-  const bleLogs: LiveProvider = { id: 4, type: PROV_TYPE.ble, typeLabel: providerTypeLabel(PROV_TYPE.ble), state: PROV_STATE.system, system: true, wired: false, up: false, framed: false }
-  const bleTelem: LiveProvider = { id: 5, type: PROV_TYPE.ble, typeLabel: providerTypeLabel(PROV_TYPE.ble), state: PROV_STATE.system, system: true, wired: false, up: false, framed: false }
-  const links: MatrixLink[] = [
-    // Console session <-> provider
-    { from: providerPort(1), to: sessionPort(1, 0) },
-    { from: sessionPort(1, 0), to: providerPort(1) },
-    { from: sessionPort(1, m.router!), to: modulePort(m.router!) },
-    { from: sessionPort(1, m.errors!), to: modulePort(m.errors!) },
-    { from: modulePort(m.errors!), to: sessionPort(1, m.errors!) },
-    { from: sessionPort(1, m.sys_event!), to: modulePort(m.sys_event!) },
-    { from: modulePort(m.sys_event!), to: sessionPort(1, m.sys_event!) },
-    { from: sessionPort(1, m.watch!), to: modulePort(m.watch!) },
-    { from: modulePort(m.watch!), to: sessionPort(1, m.watch!) },
-    { from: modulePort(m.log!), to: sessionPort(1, m.log!) },
-    { from: sessionPort(1, m.remote!), to: modulePort(m.remote!) },
-    // BLE session <-> provider
-    { from: providerPort(3), to: sessionPort(3, 0) },
-    { from: sessionPort(3, 0), to: providerPort(3) },
-    { from: sessionPort(3, m.router!), to: modulePort(m.router!) },
-    { from: sessionPort(3, m.errors!), to: modulePort(m.errors!) },
-    { from: modulePort(m.errors!), to: sessionPort(3, m.errors!) },
-    { from: sessionPort(3, m.sys_event!), to: modulePort(m.sys_event!) },
-    { from: modulePort(m.sys_event!), to: sessionPort(3, m.sys_event!) },
-    { from: sessionPort(3, m.remote!), to: modulePort(m.remote!) },
-    { from: sessionPort(3, m.watch!), to: modulePort(m.watch!) }, // another board's: an app has the raw stream
-    // Direct raw BLE streams
-    { from: modulePort(m.log!), to: providerPort(4) },
-    { from: modulePort(m.watch!), to: providerPort(5) },
-  ]
-  return {
-    providers: [consoleProv, bleProv, bleLogs, bleTelem],
-    sessions: [
-      { provider: 1, open: false, safety: false, buildId: 0, deadmanMs: 0, openSeq: 0, modules: [m.router!, m.errors!, m.sys_event!, m.watch!, m.log!, m.remote!, m.vm!] },
-      { provider: 3, open: false, safety: false, buildId: 0, deadmanMs: 0, openSeq: 0, modules: [m.router!, m.errors!, m.sys_event!, m.remote!, m.vm!] },
-    ],
-    links,
-    gatt: [],
-  }
-}
+/** The providers every board makes for itself (`runit_ids.h`), by their type. */
+const OWN_PROVIDERS: readonly (readonly [id: number, type: number])[] = [
+  [firmwareConst('RUNIT_PROVIDER_CONSOLE'), PROV_TYPE.console],
+  ...['RUNIT_PROVIDER_BLE', 'RUNIT_PROVIDER_BLE_LOGS', 'RUNIT_PROVIDER_BLE_TELEMETRY', 'RUNIT_PROVIDER_BLE_BRIDGE'].map((name) => [firmwareConst(name), PROV_TYPE.ble] as const),
+  ...Object.values(MQTT_PROVIDER_IDS).map((id) => [id, PROV_TYPE.mqtt] as const),
+]
+
+/** What the app knows of a board's routing before it is read: its own providers, not what they carry. */
+export const unreadSnapshot = (): RoutingSnapshot => ({
+  providers: OWN_PROVIDERS.map(([id, type]) => providerOf(id, type, PROV_STATE.system)).sort((a, b) => a.id - b.id),
+  sessions: [],
+  links: [],
+  gatt: [],
+})

@@ -1,11 +1,11 @@
-import { bleWayCall, bundledEnums, readBleWay, requestFrame } from '@backend'
+import { bleWayCall, bundledEnums, requestFrame } from '@backend'
 import type { LinkDefinitions, LiveGattService, ServiceCall, ServiceCatalog } from '@backend'
 import type { GattCharacteristic, GattService } from '../project/projectFile'
 import { removeProviders } from './customProviders'
 
 /*
  * What the project adds to the board's Bluetooth: its ways, each a provider of the BLE type (the backend's `protocol/gatt.ts`:
- * `bleWayCall` from `provider_ble.json`, `readBleWay`, `decodeBleTable`), grouped by the service they are in; the service is
+ * `bleWayCall` from `provider_ble.json`, `decodeBleTable`), grouped by the service they are in; the service is
  * only the UUID they share.
  *
  *   record   the frames of the settings record: one PROVIDER CREATE per way (the table is built again from it)
@@ -48,20 +48,6 @@ export const gattApply = (defs: LinkDefinitions, catalog: ServiceCatalog, have: 
   ...removeProviders(catalog, have),
   ...build(defs, catalog, services),
 ]
-
-/** The services a stored BLE record builds (its PROVIDER CREATE frames of the BLE type). */
-export const gattFromRecord = (defs: LinkDefinitions, catalog: ServiceCatalog, frames: readonly Uint8Array[]): GattService[] => {
-  const services: GattService[] = []
-  for (const frame of frames) {
-    const way = readBleWay(defs, catalog, frame)
-    if (!way) continue
-    const c: GattCharacteristic = { provider: way.provider, chr: way.chr, framed: way.framed, name: way.name }
-    const at = services.findIndex((s) => s.uuid === way.service)
-    if (at < 0) services.push({ uuid: way.service, characteristics: [c] })
-    else services[at] = { ...services[at]!, characteristics: [...services[at]!.characteristics, c] }
-  }
-  return services
-}
 
 /**
  * The board's own service as the firmware makes it (the group `ble_runit_uuid`: the service first, then its characteristics),

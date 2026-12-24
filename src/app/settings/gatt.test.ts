@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { bundledLinkDefinitions, bundledServiceCatalog, PROVIDER_COMMANDS, requestFrame } from '@backend'
 import type { GattService } from '../project/projectFile'
-import { FIRST_WAY_PROVIDER, gattApply, gattFromRecord, gattProblems, gattRecord, MAX_WAY_PROVIDER, ownGattService, sameGatt } from './gatt'
+import { gattFromRecord } from '../../test/storedFrames'
+import { FIRST_WAY_PROVIDER, gattApply, gattProblems, gattRecord, MAX_WAY_PROVIDER, ownGattService, sameGatt } from './gatt'
 
 describe('gatt', () => {
   const defs = bundledLinkDefinitions()

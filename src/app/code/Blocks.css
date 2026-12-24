@@ -43,7 +43,6 @@
 .block-entry .field-error { padding-left: 30px; }
 .block-list-placing { display: flex; align-items: center; gap: 8px; max-width: 860px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 10px; background: color-mix(in srgb, var(--accent) 10%, var(--panel)); font-size: var(--text-sm); }
 .block-list-placing > span { flex: 1; min-width: 0; }
-.block-list-empty { color: var(--muted); font-size: var(--text-sm); }
 
 /* Right: the selected block */
 .block-details { display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 24px; }

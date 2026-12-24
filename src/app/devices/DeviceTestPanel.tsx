@@ -5,14 +5,14 @@ import type { CatalogEntry, CommandDef, FieldValues, Side } from '@backend'
 import { ActionRow, Button, Card, CardStack, ChoiceField, DisclosureSection, FormGrid, FormRow, NumberField, PanelHeader, ScreenNote, Switch, TreeChildren, TreeDisclosure, TreeSlab, useErrorToast } from '@ui/components'
 import { ErrorsCard } from '../console/ErrorView'
 import type { Choice } from '@ui/components'
-import type { ProjectDevice, Step } from '../project/projectFile'
+import type { Step } from '../project/projectFile'
 import { FieldsForm } from './FieldsForm'
 import { fieldValue, isFieldEnabled, isMissing } from './fields'
 import { I2cScanResult } from './I2cScanResult'
 import { I2C_SCAN, scanAddresses, scanBitmap } from './i2cScan'
 import { PinLiveCard } from './PinLive'
 import { bundledEnums, withRanges } from '@backend'
-import { answers, boardDeviceId, changesPin, commandGroups, defaultsDeviceId, DEVICE_COMMANDS, devicePins, hasGpioModes, isDisabledIntrMode, isLiveRead, isWindowIntrMode, kindOfModeValue, numericFieldSpec, offersIntrMode, PIN_MODE_MEMBER, PIN_START_COMMANDS, pinNumber, pinLiveSteps, pinReady, pinStartOf, pinStateOf, showAnswer, sideLabel, usedBy, withPinStart } from './devices'
+import { answers, changesPin, commandGroups, defaultsDeviceId, DEVICE_COMMANDS, devicePins, hasGpioModes, isDisabledIntrMode, isLiveRead, isWindowIntrMode, kindOfModeValue, numericFieldSpec, offersIntrMode, PIN_MODE_MEMBER, PIN_START_COMMANDS, pinNumber, pinLiveSteps, pinReady, pinStartOf, pinStateOf, showAnswer, sideLabel, usedBy, withPinStart } from './devices'
 import type { DeviceInfo, PinInterrupt, PinStart } from './devices'
 import type { DevicesState } from './useDevices'
 import { useBusy } from '../useBusy'
@@ -27,7 +27,6 @@ function CommandTester({ device, entry, command, side, state, fixedPin, addTo }:
   /** On an action's page: the command only added to that action (no Send, no start commands). */
   addTo?: number
 }) {
-  const { showError } = useErrorToast()
   const [open, setOpen] = useState(false)
   // Under a pin (its panel) the command is for that pin: the pin field is set and not shown.
   const [args, setArgs] = useState<FieldValues>(fixedPin ? { [fixedPin.field]: fixedPin.value } : {})

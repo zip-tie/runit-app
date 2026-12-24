@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { bleTableCall, decodeBleTable, decodeMqttTopic, mqttProviderTopicRequest, PROVIDER_COMMANDS, serviceCall, Services } from '@backend'
+import { errorText, bleTableCall, decodeBleTable, decodeMqttTopic, mqttProviderTopicRequest, PROVIDER_COMMANDS, serviceCall, Services } from '@backend'
 import type { FieldValues, LiveGattService, RunitLink, ServiceCall } from '@backend'
-import { errorText } from '@ui/components'
-import { editTracked, redoTracked, startTracked, undoTracked } from '../project/history'
-import type { TrackedHistory } from '../project/history'
-import { stepsOf } from '../project/undoOrder'
-import type { UndoStore } from '../project/undoOrder'
 import type { GattService, MqttChannel, ProjectSettings, SettingsRow } from '../project/projectFile'
 import type { BoardProject } from '../project/useProject'
 import { customProviders } from './customProviders'
@@ -50,9 +45,6 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: B
   const services = useMemo(() => new Services(link), [link])
   const sections: readonly SettingSection[] = useMemo(() => boardSettingSections(services.catalog, power), [services, power.manager, power.usbPd])
   const [live, setLive] = useState<LiveSettings>({ values: {}, tables: {} })
-  /** Changes to the board's own settings (no record), not written yet — kept in undo history. */
-  const [editsState, setEditsState] = useState<TrackedHistory<Readonly<Record<string, FieldValues>>>>(() => startTracked({}))
-  const edits = editsState.history.present
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({})
   const [busy, setBusy] = useState<string | undefined>()
   const settings = project.project.settings
@@ -145,7 +137,6 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: B
   // every section yet (its services still start), so the sections that failed are read again a few times.
   useEffect(() => {
     setLive({ values: {}, tables: {} })
-    setEditsState(startTracked({}))
     setErrors({})
     if (!connected) return
     let alive = true
@@ -190,43 +181,25 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: B
     error: (key: string) => errors[key],
 
     /* ---- forms ---- */
-    formSource: (g: SettingGroup): SettingSource => (g.recordId !== undefined && settings.values[g.key] ? 'project' : live.values[g.key] ? 'board' : 'none'),
+    formSource: (g: SettingGroup): SettingSource => (settings.values[g.key] ? 'project' : live.values[g.key] ? 'board' : 'none'),
     /** What the form shows: the descriptor's defaults, under what the project or the board has (so a change carries every field). */
     formValues: (g: SettingGroup): FieldValues => ({
       ...groupDefaults(g),
-      ...(g.recordId !== undefined ? (settings.values[g.key] ?? live.values[g.key]) : { ...live.values[g.key], ...edits[g.key] }),
+      ...(settings.values[g.key] ?? live.values[g.key]),
     }),
     /** The form says something the board does not have. */
     formDiffers: (g: SettingGroup): boolean => {
-      const board = live.values[g.key]
-      const mine = g.recordId !== undefined ? settings.values[g.key] : edits[g.key] && { ...board, ...edits[g.key] }
+      const [mine, board] = [settings.values[g.key], live.values[g.key]]
       return board !== undefined && mine !== undefined && !sameValues(g.layout, mine, board)
     },
-    changeForm: (g: SettingGroup, values: FieldValues) => {
-      if (g.recordId !== undefined) editSettings((s) => ({ ...s, values: { ...s.values, [g.key]: values } }), `setting:${g.key}`)
-      else setEditsState((s) => editTracked(s, (e) => ({ ...e, [g.key]: values }), `setting:${g.key}`))
-    },
+    changeForm: (g: SettingGroup, values: FieldValues) => editSettings((s) => ({ ...s, values: { ...s.values, [g.key]: values } }), `setting:${g.key}`),
     /** Sends the form's values to the board now. */
     applyForm: (g: SettingGroup) => {
-      const values = g.recordId !== undefined ? settings.values[g.key] : { ...live.values[g.key], ...edits[g.key] }
-      if (!values) return
-      void send(g.key, [formCall(services, g, values)], sectionOf(g.key)).then(() => {
-        if (g.recordId === undefined) {
-          setEditsState((s) => {
-            if (!(g.key in s.history.present)) return s
-            const { [g.key]: _, ...rest } = s.history.present
-            return startTracked(rest)
-          })
-        }
-      })
+      const values = settings.values[g.key]
+      if (values) void send(g.key, [formCall(services, g, values)], sectionOf(g.key))
     },
-    /** The project keeps none (the board's stays): drops the project's values, or the unwritten changes. */
-    dropForm: (g: SettingGroup) => {
-      if (g.recordId !== undefined) editSettings(({ values: { [g.key]: _, ...values }, ...s }) => ({ ...s, values }))
-      else setEditsState((s) => editTracked(s, (e) => { if (!(g.key in e)) return e; const { [g.key]: _, ...rest } = e; return rest }))
-    },
-    /** The undo of the changes not written yet. */
-    unwritten: { ...stepsOf(editsState), undo: () => setEditsState(undoTracked), redo: () => setEditsState(redoTracked) } satisfies UndoStore,
+    /** The project keeps none: its values are dropped, the board's stay. */
+    dropForm: (g: SettingGroup) => editSettings(({ values: { [g.key]: _, ...values }, ...s }) => ({ ...s, values })),
 
     /* ---- tables ---- */
     tableSource: (t: SettingTable): SettingSource => (settings.tables[t.key] ? 'project' : live.tables[t.key] ? 'board' : 'none'),
@@ -322,7 +295,6 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: B
           const { gatt, ...rest } = s
           return { ...rest, values, tables, ...(parts.some((p) => p.gatt) ? {} : gatt ? { gatt } : {}) }
         })
-        setEditsState(startTracked({}))
       })
     },
   }

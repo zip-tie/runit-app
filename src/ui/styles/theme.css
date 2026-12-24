@@ -1,6 +1,6 @@
 /*
  * Single source of truth for typography, colors, and dark/light themes.
- * Every CSS file outside theme.css must reference these tokens (enforced by tests/ui/theme-tokens.test.ts and type-scale.test.ts).
+ * Every CSS file outside theme.css must reference these tokens (src/test/themeTokens.test.ts).
  */
 
 /* Font families and type scale: the app's only font definitions and text sizes. */
@@ -49,7 +49,6 @@
   --color-red-soft: #ef6565;
   --color-green: #50d782;
   --color-green-strong: #35b970;
-  --color-lime: #a4b83a;
   --color-teal: #2dd4bf;
   --color-purple: #bf91f3;
 
@@ -80,37 +79,6 @@
   --category-io: #ce9178;
   --category-system: #f48771;
   --category-unknown: var(--grip);
-
-  /* Scope group tints */
-  --group-tint-1: #b05fb0;
-  --group-tint-2: #2f9e8f;
-  --group-tint-3: #b8962a;
-  --group-tint-4: #2f86c9;
-  --group-tint-5: #c56a3a;
-  --group-tint-6: #5a78d6;
-  --group-tint-7: #6a9a3a;
-  --group-tint-8: #d9534f;
-
-  /* Hardware schematic physical material colors (PCB / connectors SVG) */
-  --hw-chip-fill: #2b2d31;
-  --hw-chip-stroke: #4a4d53;
-  --hw-chip-text: #d6d9de;
-  --hw-pin-base: #1d1f22;
-  --hw-pin-base-stroke: #34373b;
-  --hw-pin-gold: #e3b341;
-  --hw-pin-hole: #000000;
-  --hw-screw-fill: #3f8fd2;
-  --hw-screw-stroke: #2a6aa3;
-  --hw-screw-head: #d5d9df;
-  --hw-screw-head-stroke: #8a909a;
-  --hw-screw-slot: #6d737d;
-  --hw-xt60-fill: #ef7a00;
-  --hw-xt60-stroke: #9a4f0d;
-  --hw-xt60-pin: #f1deb0;
-  --hw-xt60-pin-stroke: #a5885a;
-  --hw-usbc-fill: #eef0f3;
-  --hw-usbc-stroke: #9aa0a8;
-  --hw-lead-stroke: #3a3d42;
 }
 
 /* Light theme overrides */
@@ -145,7 +113,6 @@
   --color-red-soft: #b62d35;
   --color-green: #187a48;
   --color-green-strong: #187a48;
-  --color-lime: #758315;
   --color-teal: #087c71;
   --color-purple: #824cb1;
 
@@ -160,12 +127,4 @@
   --category-io: #b35a2b;
   --category-system: #c23b2b;
 
-  --group-tint-1: #9b3d95;
-  --group-tint-2: #137f70;
-  --group-tint-3: #8a7a00;
-  --group-tint-4: #0a6fb0;
-  --group-tint-5: #b35a2b;
-  --group-tint-6: #435cb3;
-  --group-tint-7: #647a1d;
-  --group-tint-8: #c23b2b;
 }

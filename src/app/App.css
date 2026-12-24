@@ -21,7 +21,6 @@
 .connection-mqtt-fields { display: flex; flex-direction: column; gap: 8px; }
 .connection-mqtt-fields .form-row { margin-bottom: 0; }
 .connection-broker-actions { display: flex; flex-direction: column; gap: 6px; }
-.connection-topic { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--muted); word-break: break-all; }
 .wifi-status-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .wifi-mono { font-family: var(--font-mono); font-size: var(--text-sm); }
 /* The networks a scan found: a chip each, a click puts its SSID in the field. */
@@ -95,10 +94,8 @@
 .shell button.toolbar-pending { color: var(--status-ok); }
 
 /* A toolbar toggle that is on (the help mode): its icon takes the accent. */
-.shell button[aria-pressed='true']:not(.status-ok, .status-warn, .status-lost) { color: var(--accent); }
+.shell button[aria-pressed='true']:not(.status-ok, .status-warn, .status-lost, .is-primary) { color: var(--accent); }
 /* The board's settings (Project screen): one form per setting of a service, apart. */
-.settings-group + .settings-group { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--divider); }
-.settings-group-title { margin: 0 0 10px; font-size: var(--text-md); font-weight: 600; }
 .settings-actions { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .settings-group-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .settings-list { margin: 0; padding-left: 18px; font-size: var(--text-md); }

@@ -1,4 +1,4 @@
-import { decodeStruct, encodeStruct, structSize } from '../catalog/structCodec'
+import { decodeStruct, encodeStruct } from '../catalog/structCodec'
 import type { LinkDefinitions } from '../definitions'
 
 /*
@@ -109,9 +109,6 @@ export const frameRequest = (frame: Uint8Array): Request => {
 }
 
 /* ---- the session's control frames (sys_session.md "A session's life") ---- */
-
-/** `sizeof(sys_session_hello_t)` (`firmware.json`). */
-export const HELLO_BYTES = structSize('sys_session_hello_t')
 
 /** Who a peer is and what it has of the session: its id is the hello's `src`, a board's place in the project or a client's own pick. */
 export interface Hello {

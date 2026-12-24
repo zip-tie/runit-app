@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { Activity, Play, PlugZap, RotateCcw, Sparkles, Square, Unplug } from 'lucide-react'
 import { bundledEnums } from '@backend'
 import type { CatalogEntry, FieldValues } from '@backend'
-import { ActionRow, Badge, Button, Card, ChoiceField, DisclosureSection, EditableField, FormGrid, FormRow, NumberField, PageShell, ScreenNote, Slider, Switch, useErrorToast } from '@ui/components'
+import { ActionRow, Badge, Button, ChoiceField, DisclosureSection, EditableField, FormGrid, FormRow, NumberField, PageShell, ScreenNote, Slider, Switch, useErrorToast } from '@ui/components'
 import { JsonLayoutRenderer } from '@ui/framework'
 import type { LayoutNode } from '@ui/framework'
 import workspaceSpec from '../ui-specs/workspace.json'
@@ -39,7 +39,6 @@ function DisplayPanel({ device, devices, onBeforeRemove, tools }: {
 }) {
   const { showError } = useErrorToast()
   const type = device.type
-  const live = devices.live.get(device.id)
   const present = devices.isPresent(device.id)
   const own = devices.project.devices.find((d) => d.id === device.id)
   const { busy, run: go } = useBusy(devices.explain, devices.probe)

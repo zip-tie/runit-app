@@ -1,3 +1,4 @@
+import { errorText } from '../errorText'
 import type { LinkDefinitions } from '../definitions'
 import { ATT_VALUE_MAX, fragment, Reassembler } from './framing'
 import type { BleChannel, BleDeviceRef, BlePlatform, OpenHandlers, OpenSpec } from './types'
@@ -63,7 +64,6 @@ const shortUuid = (uuid: string): number => {
 /** How long a board known from an earlier visit is waited for to advertise before the connection is given up. */
 const ADVERTISEMENT_WAIT_MS = 10_000
 
-const text = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 const hex = (uuid: number): string => `0x${uuid.toString(16).toUpperCase()}`
 
 /*
@@ -76,7 +76,7 @@ const connectSeen = async (device: Device, gatt: GattServer): Promise<GattServer
     return await gatt.connect()
   } catch (error) {
     if (typeof device.watchAdvertisements !== 'function') {
-      throw new Error(`${text(error)}. This browser cannot listen for the board's advertisement (watchAdvertisements, "Experimental Web Platform features"): choose it in the chooser.`)
+      throw new Error(`${errorText(error)}. This browser cannot listen for the board's advertisement (watchAdvertisements, "Experimental Web Platform features"): choose it in the chooser.`)
     }
     const watch = new AbortController()
     let onAdvertisement: Listener = () => undefined

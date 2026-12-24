@@ -39,7 +39,7 @@ export const sectionsOn = (sections: readonly SettingSection[], tab: string): Se
 
 /** The section's settings say something the board does not have. */
 const differs = (section: SettingSection, state: BoardSettingsState): boolean =>
-  section.groups.some((g) => g.recordId !== undefined && state.formDiffers(g)) || section.tables.some((t) => state.tableDiffers(t))
+  section.groups.some((g) => state.formDiffers(g)) || section.tables.some((t) => state.tableDiffers(t))
   || (section.record?.editor === 'ble' && state.gattDiffers())
 
 /** How many controllers of a kind are free, of how many (the tabs show the used ones). */
