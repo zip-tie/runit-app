@@ -5,7 +5,7 @@ import { errorText, Services, Watches, bundledEnums, bundledLimit, serviceCall }
 import type { LinkState, RunitLink } from '@backend'
 import { LiveValues, liveText } from './run/live'
 import type { LiveView, RunMode } from './run/live'
-import { screenBindingCalls, screenBindingsKey } from './screens/screenBindings'
+import { hasScreens, screenBindingCalls, screenBindingsKey } from './screens/screenBindings'
 import type { BoundScreens, ScreenSource } from './screens/screenBindings'
 import { designTrails, twinPlan } from './screens/twin'
 
@@ -149,7 +149,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
   const [progress, setProgress] = useState<string | undefined>()
   const bindingsKey = useMemo(() => screenBindingsKey(screens), [screens])
   /** What this session loaded into the board and how it was started; the program of the project is `stale` when it has changed since. */
-  const [loaded, setLoaded] = useState<(LoadedProgram & { readonly mode: RunMode; readonly slow: number }) | undefined>()
+  const [loaded, setLoaded] = useState<(LoadedProgram & { readonly mode: RunMode; readonly slow: number; readonly unbound: boolean }) | undefined>()
   /** The boot of the board it was loaded in (`SessionInfo.bootId`). */
   const loadedBoot = useRef<number | undefined>(undefined)
   const [stops] = useState(() => new SafeStops())
@@ -368,7 +368,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
   const run = useCallback((mode: RunMode = 'run', slow = 1, how: Stepping = 'continuous', stepMs = STEP_MS_BOARD) => {
     if (!connected) return
     // Play on a paused program is Resume, whatever way it was started (a paused debug stays a debug); the eye and the bug ask for a way.
-    if (real && board.mode === 'VM_RUN_FROZEN' && loaded?.program === program && loaded.bindingsKey === bindingsKey && (mode === 'run' || (loaded.mode === mode && loaded.slow === slow))) return act(() => exec('resume'))
+    if (real && board.mode === 'VM_RUN_FROZEN' && loaded?.program === program && loaded.bindingsKey === bindingsKey && !loaded.unbound && (mode === 'run' || (loaded.mode === mode && loaded.slow === slow))) return act(() => exec('resume'))
     return act(async (proceed) => {
       if (program.blocks.length === 0 && program.variables.length === 0) throw new Error('The program is empty: add a block or a variable first.')
       const result = compileChecked(engine, program, validate?.())
@@ -376,6 +376,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
       stopWatching()
       setLoaded(undefined)
       setProgress('Loading the program…')
+      let unbound = false
       try {
         await send(engine.reset(), 'VM RESET')
         for (const [i, frame] of result.frames.entries()) {
@@ -383,7 +384,11 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
           await send(frame, 'VM load')
           setProgress(`Loading the program ${i + 1}/${result.frames.length}`)
         }
-        const bindingCalls = screenBindingCalls(screens, result, program, engine.catalog)
+        // A value bound to a widget the board does not have is an error at every change: the values of this board's screens
+        // are bound only once it has them.
+        const own = screenBindingCalls(screens.filter((s) => s.board === undefined), result, program, engine.catalog)
+        unbound = own.length > 0 && !hasScreens(await services.call('SCREEN', 'SHOWN').then((answer) => answer.value, () => undefined))
+        const bindingCalls = [...(unbound ? [] : own), ...screenBindingCalls(screens.filter((s) => s.board !== undefined), result, program, engine.catalog)]
         for (const [i, call] of bindingCalls.entries()) {
           proceed()
           await services.call(call.service, call.command, call.args as never, { side: 'write', label: `VM_SCREEN ${call.command}` })
@@ -404,7 +409,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
       }
       setSelected(mode === 'debug' ? how : 'continuous')
       loadedBoot.current = link.session?.bootId
-      setLoaded({ program, bindingsKey, mode, slow })
+      setLoaded({ program, bindingsKey, mode, slow, unbound })
     })
   }, [link, connected, real, board, loaded, program, screens, bindingsKey, act, exec, engine, send, services, stopWatching, subscribe, validate])
   /**
@@ -503,6 +508,8 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     progress,
     /** The board runs another program than the project's now: it was changed since this session loaded it, or since it was written. */
     stale,
+    /** The program runs without the values it sets on this board's screens: the board does not have the screens. */
+    unbound: running && loaded?.unbound === true,
     /** What the board says of the program that runs, for the screens (the `LiveContext`). */
     live,
     canRun: connected && !busy && (!running || stale),

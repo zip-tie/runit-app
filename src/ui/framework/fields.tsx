@@ -2,7 +2,8 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { ChoiceField, ColorField, HexField, NumberField, Slider, Switch, TextField, ToggleChip } from '../components'
 import type { Choice } from '../components'
-import { hexBytes } from '../hex'
+import { parseBytesText, shownBytesText } from './bytesText'
+import type { BytesDraft } from './bytesText'
 import './framework.css'
 
 /*
@@ -20,16 +21,20 @@ export function BytesField({ label, value, disabled = false, placeholder = '00 0
   placeholder?: string
   onChange: (bytes: number[]) => void
 }) {
+  const [draft, setDraft] = useState<BytesDraft | undefined>()
+  const bytes = value ?? []
   return (
     <TextField
       aria-label={`${label} (hex)`}
       className="fields-bytes"
       disabled={disabled}
       placeholder={placeholder}
-      defaultValue={hexBytes(value ?? [])}
+      value={shownBytesText(bytes, draft)}
+      onBlur={() => setDraft(undefined)}
       onChange={(event) => {
-        const parts = event.target.value.trim().split(/[\s,]+/).filter(Boolean).map((h) => parseInt(h, 16))
-        if (parts.every((b) => Number.isInteger(b) && b >= 0 && b <= 0xff)) onChange(parts)
+        const typed = parseBytesText(event.target.value)
+        setDraft({ text: event.target.value, value: typed ?? bytes })
+        if (typed) onChange(typed)
       }}
     />
   )
