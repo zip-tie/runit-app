@@ -111,7 +111,7 @@ export const projectDiagnostics = (
         diagnostics.push({
           severity: 'error',
           code: 'device-unknown',
-          message: `Device ${block.device} is not in the project. Choose a device in this project.`,
+          message: 'Its device is not in the project any more. Choose another one.',
           where: { kind: 'block', id: block.id },
         })
       } else if (!deviceFitsBlock(info, type)) {
@@ -156,7 +156,7 @@ export const projectDiagnostics = (
         diagnostics.push({
           severity: 'error',
           code: 'device-unknown',
-          message: `Device ${raw} is not in the project. Choose a device in this project.`,
+          message: 'Its device is not in the project any more. Choose another one.',
           where: { kind: 'block', id: block.id, field: field.id },
         })
       }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bundledEnums } from '@backend'
 import type { Project } from '@engine'
-import { isStale, SafeStops, statusRuns } from './useVm'
+import { canPause, isStale, SafeStops, statusRuns } from './useVm'
 
 describe('useVm helpers', () => {
   it('classifies VM run modes via statusRuns() from published enums', () => {
@@ -24,6 +24,10 @@ describe('useVm helpers', () => {
     expect(load.stopped()).toBe(true)
     expect(load.proceed).toThrow()
     expect(stops.begin().proceed).not.toThrow()
+  })
+
+  it('pauses only a program that runs on its own: a stepped one waits by itself', () => {
+    expect([canPause('continuous'), canPause('loop'), canPause('step'), canPause(undefined)]).toEqual([true, false, false, false])
   })
 
   it('tells the program on the board from the one of the project', () => {

@@ -49,6 +49,9 @@ export function useScreens(project: BoardProject, devices: DevicesState, onError
 
   /* ---- the twin ---- */
   const [twin, setTwin] = useState(false)
+  /** Why the mirror ended by itself, until it is turned on again or Live is, or the link drops. */
+  const [twinProblem, setTwinProblem] = useState<string | undefined>()
+  useEffect(() => { if (!connected) setTwinProblem(undefined) }, [connected])
   const twinOn = twin && visible && connected && display !== undefined
   /** The screen the board's display shows (`SCREEN SHOWN`: 0 none); undefined until it says. */
   const [boardShown, setBoardShown] = useState<number | undefined>()
@@ -63,14 +66,15 @@ export function useScreens(project: BoardProject, devices: DevicesState, onError
       })
       .catch((failure) => {
         if (stopped) return
-        onError(explain(failure))
+        // The board can refuse it long after the press (the link came back, the view was opened again): said in the toolbar, no toast.
+        setTwinProblem(`The board's display cannot be mirrored: ${explain(failure)}`)
         setTwin(false)
       })
     return () => {
       stopped = true
       watches.close()
     }
-  }, [twinOn, link, services.catalog, onError, explain])
+  }, [twinOn, link, services.catalog, explain])
   const twinScreen = twinOn && boardShown !== undefined && objectOf(screens, boardShown)?.kind === 'screen' ? boardShown : undefined
   const twinKey = JSON.stringify([twinSources(screens, twinScreen), [...twinTrails(screens, twinScreen)]])
   const twinRequest = useMemo<TwinRequest | undefined>(() => (twinOn ? { sources: twinSources(screens, twinScreen), trails: twinTrails(screens, twinScreen), ...(written ? { written } : {}) } : undefined),
@@ -197,10 +201,12 @@ export function useScreens(project: BoardProject, devices: DevicesState, onError
   const toggleLive = () => {
     if (live) { setLive(false); return }
     sent.current = undefined
+    setTwinProblem(undefined)
     setTwin(false)
     setLive(true)
   }
   const toggleTwin = () => {
+    setTwinProblem(undefined)
     if (twin) { setTwin(false); return }
     setLive(false)
     setTwin(true)
@@ -211,7 +217,7 @@ export function useScreens(project: BoardProject, devices: DevicesState, onError
     newScreen, newWidget, armed, arm: setArmed, remove, update, preview, setStart, setRotation, rotate,
     live, liveBusy, toggleLive, canLive: connected && display !== undefined,
     /** The twin: on (the button), following the board now (`twinOn`: connected, a display, the view open), the screen the board shows (0: none; undefined: not said yet), the request for `useVm`. */
-    twin, twinOn, boardShown, toggleTwin, twinRequest, boardAsks,
+    twin, twinOn, twinProblem, boardShown, toggleTwin, twinRequest, boardAsks,
   }
 }
 

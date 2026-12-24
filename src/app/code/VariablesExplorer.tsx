@@ -34,7 +34,7 @@ function ArrayQuestion({ fits, onMake, onCancel }: { fits: (dimensions: 2 | 3) =
   const three = dimensions === '3'
   const dims = three ? 3 : 2
   return (
-    <Dialog label="Add array">
+    <Dialog label="Add array" onCancel={onCancel}>
       <Card
         title="Add array"
         actions={(

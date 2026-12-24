@@ -137,6 +137,8 @@ export function BoardsScreen({ project, connected, remotes, linked, reach, conne
     return b.ble ? undefined : 'Its Bluetooth address is not known yet: scan for it below'
   }
 
+  const linkTitle = `Link ${boardNameOf(file, own)} with it over Bluetooth${central ? ': it takes the place of the Bluetooth link there is' : ''}`
+
   const linkRow = (b: ProjectBoard, l: BoardLink) => {
     const key = linkKey(l)
     const makes = l.from === b.id
@@ -187,7 +189,7 @@ export function BoardsScreen({ project, connected, remotes, linked, reach, conne
           <ActionRow inline>
             <Button size="sm" disabled={shown} title={shown ? 'Its view is open' : `Show ${b.name}'s view`} onClick={() => onOpenBoard(b.id)}><ArrowLeftRight aria-hidden="true" />Open</Button>
             <Button size="sm" disabled={noBle !== undefined}
-              title={noBle ?? `Link ${boardNameOf(file, own)} with it over Bluetooth${central ? ': it takes the place of the Bluetooth link there is' : ''}`}
+              title={noBle ?? linkTitle}
               onClick={() => { setScanning(false); remotes.connect(own!, { kind: 'ble', link: b.ble! }) }}>
               <Bluetooth aria-hidden="true" />Link
             </Button>
@@ -223,7 +225,7 @@ export function BoardsScreen({ project, connected, remotes, linked, reach, conne
     const no = known && noBleLink(known)
     return (
       <FormRow key={`${dev.addrType}:${dev.addr}`} label={known?.name ?? dev.name} hint={`${dev.addr} · ${dev.rssi} dBm`}>
-        <Button size="sm" variant="primary" disabled={no !== undefined} title={no} onClick={() => { setScanning(false); remotes.connect(own!, { kind: 'ble', link: { addr: dev.addr, addrType: dev.addrType, name: dev.name } }) }}>
+        <Button size="sm" variant="primary" disabled={no !== undefined} title={no ?? linkTitle} onClick={() => { setScanning(false); remotes.connect(own!, { kind: 'ble', link: { addr: dev.addr, addrType: dev.addrType, name: dev.name } }) }}>
           <Bluetooth aria-hidden="true" />Link
         </Button>
       </FormRow>
@@ -245,8 +247,8 @@ export function BoardsScreen({ project, connected, remotes, linked, reach, conne
                 whole.edit((p) => addBoard(p, id))
                 onOpenBoard(id)
               }}><Plus aria-hidden="true" />Offline</Button>
-              <Button size="sm" variant="primary" disabled={!canScan || scanning || !!central}
-                title={!canScan ? 'Connect the app to a board first' : central ? `${boardNameOf(file, own)} has one Bluetooth link: disconnect it first` : 'Look for boards nearby'}
+              <Button size="sm" variant="primary" disabled={!canScan || scanning}
+                title={!canScan ? 'Connect the app to a board first' : 'Look for boards nearby'}
                 onClick={() => void startScan()}>
                 <Radar aria-hidden="true" />{scanning ? 'Scanning…' : 'Scan'}
               </Button>
@@ -255,10 +257,10 @@ export function BoardsScreen({ project, connected, remotes, linked, reach, conne
           'add-board': () => (
             <>
               {!canScan && <ScreenNote>A scan needs the app connected to a board. A UART link is set up in Interfaces.</ScreenNote>}
-              {canScan && !central && scanned?.length === 0 && !scanning && (
+              {canScan && scanned?.length === 0 && !scanning && (
                 <ScreenNote>No runIT boards found nearby. Make sure the board is powered on and not connected to another client.</ScreenNote>
               )}
-              {canScan && !central && scanned?.map(foundRow)}
+              {canScan && scanned?.map(foundRow)}
             </>
           ),
         }}

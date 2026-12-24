@@ -98,7 +98,7 @@ const missing = (field: WireField): FieldInput => {
     return count === 1 ? null : new Array<null>(count).fill(null)
   }
   if (field.optional) return field.rawType === 'string' ? '' : field.rawType === 'bytes' ? new Uint8Array(field.size ?? 0) : 0
-  throw new PayloadError(`${field.id} is missing.`)
+  throw new PayloadError(`${field.label} is not set.`)
 }
 
 /** The payload of a layout from the values by field id. A field that is not in the layout is an error (a misspelt id). */

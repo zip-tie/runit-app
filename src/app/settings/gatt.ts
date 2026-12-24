@@ -25,11 +25,11 @@ export const gattProblems = (services: readonly GattService[]): string[] => {
   const ways = services.flatMap((s) => s.characteristics.map((c) => ({ ...c, service: s.uuid })))
   const hex = (n: number) => `0x${n.toString(16)}`
   return ways.flatMap((w, i) => {
-    const label = `Bluetooth way ${w.name || hex(w.chr)}`
+    const label = `Bluetooth characteristic ${w.name || hex(w.chr)}`
     if (!Number.isInteger(w.provider) || w.provider < FIRST_WAY_PROVIDER || w.provider > MAX_WAY_PROVIDER) {
       return [`${label}: provider ${w.provider} must be an integer between ${FIRST_WAY_PROVIDER} and ${MAX_WAY_PROVIDER}.`]
     }
-    if (ways.findIndex((o) => o.provider === w.provider) !== i) return [`${label}: provider ${w.provider} is the provider of another way.`]
+    if (ways.findIndex((o) => o.provider === w.provider) !== i) return [`${label}: provider ${w.provider} is the provider of another one.`]
     return []
   })
 }

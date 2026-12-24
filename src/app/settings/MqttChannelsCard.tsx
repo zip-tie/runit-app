@@ -7,6 +7,7 @@ import { FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER } from './gatt'
 import { mqttChannelLabel, newMqttChannel } from './mqttChannels'
 import { READ_REPLACES, SourceBar } from './SettingsScreen'
 import type { BoardSettingsState } from './useBoardSettings'
+import { NEEDS_BOARD } from '../connection/needsBoard'
 
 /*
  * Custom MQTT channels in Project -> Connections: each channel creates a `SYS_DATA_PROVIDER_TYPE_MQTT` provider
@@ -34,7 +35,7 @@ export function MqttChannelsSection({ state, registry, onAfterApply }: {
   return (
     <>
       <PanelHeader className="ui-page-section-head" title="MQTT channels">
-        <Button size="sm" disabled={!state.connected || busy} title={state.connected ? READ_REPLACES : 'Connect the board first'} onClick={() => state.readMqttChannels()}>
+        <Button size="sm" disabled={!state.connected || busy} title={state.connected ? READ_REPLACES : NEEDS_BOARD} onClick={() => state.readMqttChannels()}>
           <RefreshCw aria-hidden="true" />Read
         </Button>
       </PanelHeader>

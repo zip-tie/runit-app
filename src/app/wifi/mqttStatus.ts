@@ -12,7 +12,7 @@ export interface MqttBoardState {
 /** The badge of the board's MQTT client: off until enabled, then its way to the broker. */
 export const mqttBadge = (st: MqttBoardState | undefined): { tone: BadgeTone; text: string } => {
   if (!st) return { tone: 'neutral', text: 'unknown' }
-  if (!st.enabled) return { tone: 'neutral', text: 'disabled' }
+  if (!st.enabled) return { tone: 'neutral', text: 'off' }
   if (st.online) return { tone: 'success', text: 'board online' }
   return { tone: 'warning', text: st.clientState === 1 || st.clientState === 2 ? st.clientStateLabel : 'waiting for Wi-Fi or the broker' }
 }

@@ -6,6 +6,7 @@ import type { BoardPart, BoardView, ProjectBoard, ProjectDevice, Step } from '..
 import { freshId, moveNamed, namedIds, POLICY, policyActions } from '../project/references'
 import type { BoardDescriptor, BoardDevice } from './boardDescriptor'
 import { boardLinkKind } from '../remote/remote'
+import { isMissing } from './fields'
 import { BATCH_READS } from './livePins'
 import type { LiveKind } from './livePins'
 
@@ -805,6 +806,8 @@ export const deviceProblems = (part: BoardPart, catalog: ServiceCatalog, board: 
     if (!d.type) problems.push(`${d.name}: no descriptor describes its type.`)
     // A controller turned on without its pins (a UART's TX and RX) is refused by the board at its CREATE.
     if (d.type?.controller && d.board === undefined && d.uses.length === 0) problems.push(`${d.name}: no pins set: set them on its Interfaces tab, or turn it off.`)
+    // The board's own devices are its firmware's: their config here need not say all of it.
+    else if (!d.system && d.board === undefined) for (const field of d.type?.config?.fields ?? []) if (isMissing(field, d.config)) problems.push(`${d.name}: ${field.label} is not set.`)
     for (const use of d.uses) {
       const at = devices.findIndex((o) => o.id === use.pin.device)
       if (at < 0) problems.push(`${d.name}: ${use.use} is on a device the board does not have.`)
@@ -842,7 +845,7 @@ const stepProblem = (catalog: ServiceCatalog, devices: readonly DeviceInfo[], ac
   const device = devices.find((d) => d.id === step.device)
   const entry = catalog.contracts.get(step.contract) ?? catalog.devices.get(step.contract) ?? (step.contract === POLICY.service ? catalog.service(POLICY.service) : undefined)
   const command = `${entry?.label ?? step.contract}: ${entry?.commands.get(step.command)?.label ?? step.command}`
-  if (!device) return `${command}: the board has no device ${step.device}.`
+  if (!device) return `${command}: its device is removed.`
   const own = policyResponses()
   if (policyActions(step)?.some((id) => id !== 0 && !own.has(id) && !actions.some((a) => a.id === id))) return `${command}: it runs an action the project does not have: choose another one.`
   const lifecycle = catalog.lifecycle?.id

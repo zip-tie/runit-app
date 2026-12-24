@@ -19,6 +19,7 @@ import './PowerLive.css'
 import { FieldsForm } from '../devices/FieldsForm'
 import { useBusy } from '../useBusy'
 import type { BoardDescriptor } from '../devices/boardDescriptor'
+import { NEEDS_BOARD } from '../connection/needsBoard'
 
 /*
  * The Project view's Power tab: the power manager on/off card + its settings (first) and the Live power display
@@ -123,7 +124,7 @@ export function PowerDisplayScreen({ project, services, board, devices, connecte
                 <Button
                   size="sm"
                   disabled={!connected || pmBusy || settingsBusy}
-                  title={connected ? READ_REPLACES : 'Connect the board first'}
+                  title={connected ? READ_REPLACES : NEEDS_BOARD}
                   onClick={onReadSettings}
                 >
                   <RefreshCw aria-hidden="true" />Read

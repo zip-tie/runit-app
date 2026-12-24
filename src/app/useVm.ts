@@ -55,6 +55,9 @@ export interface SafeState {
   readonly forMs: number
 }
 
+/** Whether Pause does anything: a stepped program waits for the next request by itself, and is still the started one after it. */
+export const canPause = (stepping: Stepping | undefined): boolean => stepping === 'continuous'
+
 /** What the display's twin asks of the program on the board, while the Screens view follows it (`useScreens`' `twinRequest`). */
 export interface TwinRequest {
   /** The values bound on the screen the board shows. */
@@ -507,7 +510,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     canRun: connected && !busy && (!running || stale),
     /** The eye and the bug start a watched run: any time the link is up, but not again for the same live view of an unchanged program. */
     canWatch: connected && !busy,
-    canStop: !busy && running,
+    canStop: !busy && running && canPause(stepping),
     /** At any time: whatever is under way ends with it. */
     canSafeStop: connected,
     /** A command is under way. */

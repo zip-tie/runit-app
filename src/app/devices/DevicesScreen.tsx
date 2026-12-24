@@ -24,6 +24,7 @@ import { ActionCommandAdder } from './DeviceTestPanel'
 import './Devices.css'
 import { useBusy } from '../useBusy'
 import { PresetField } from './PresetField'
+import { NEEDS_BOARD } from '../connection/needsBoard'
 
 
 /*
@@ -288,7 +289,7 @@ function LinksCard({ device, state }: { device: DeviceInfo; state: DevicesState 
           {device.uses.length === 0 && <span className="devices-hint">No pins of other devices.</span>}
           {device.uses.map((u) => {
             const target = state.devices.find((d) => d.id === u.pin.device)
-            return <RefPill key={u.use} name={target?.name ?? `Device ${u.pin.device}`} broken={!target} detail={`${state.pinName(u.pin.device, u.pin.pin)} · ${u.use}`} icon={deviceIcon(target?.type?.tags)}
+            return <RefPill key={u.use} name={target?.name ?? 'A removed device'} broken={!target} detail={`${state.pinName(u.pin.device, u.pin.pin)} · ${u.use}`} icon={deviceIcon(target?.type?.tags)}
               refKey={`device:${u.pin.device}/pin:${u.pin.pin}`} title={u.description} onJump={target ? () => state.select({ kind: 'device', id: target.id }) : undefined} />
           })}
         </div>
@@ -385,7 +386,7 @@ function ActionScreen({ action, state }: { action: ProjectAction; state: Devices
     <>
       <PanelHeader
         title={<EditableField className="devices-title" value={action.name} maxLength={48} aria-label="Action name" onChange={(name) => state.updateAction(action.id, (a) => ({ ...a, name }), `action-name:${action.id}`)} />}>
-        <Button size="sm" variant="primary" disabled={!state.connected || busy || action.steps.length === 0} title={state.connected ? 'Send these commands to the board now, in order' : 'Connect the board first'} onClick={() => void runNow()}>
+        <Button size="sm" variant="primary" disabled={!state.connected || busy || action.steps.length === 0} title={state.connected ? 'Send these commands to the board now, in order' : NEEDS_BOARD} onClick={() => void runNow()}>
           <Play aria-hidden="true" />Run now
         </Button>
       </PanelHeader>
@@ -423,14 +424,15 @@ function AddScreen({ state }: { state: DevicesState }) {
     <>
       <PanelHeader icon={<DeviceTile icon={Plus} />} title="Add device" />
       <PaletteSearch value={query} onChange={setQuery} placeholder="Filter device types…" label="Filter device types"
-        onEnter={() => { const hit = bestMatch(all, (t) => [t.label, ...(t.category ? [categoryLabel(t.category)] : [])], q); if (hit) state.addDevice(hit) }} />
+        onEnter={() => { if (state.locked) return; const hit = bestMatch(all, (t) => [t.label, ...(t.category ? [categoryLabel(t.category)] : [])], q); if (hit) state.addDevice(hit) }} />
       <CardStack>
+        {state.locked && <ScreenNote>The profile is locked: unlock it on its page to add a device.</ScreenNote>}
         {groups.size === 0 && <ScreenNote>No matching device types.</ScreenNote>}
         {[...groups].sort(([a], [b]) => categoryLabel(a).localeCompare(categoryLabel(b))).map(([group, types]) => (
           <Card key={group} title={categoryLabel(group)}>
             <div className="devices-types">
               {types.map((t) => (
-                <Button key={t.id} className="devices-type" title={t.description} data-key={`type:${t.id}`} onClick={() => state.addDevice(t)}>
+                <Button key={t.id} className="devices-type" title={t.description} data-key={`type:${t.id}`} disabled={state.locked} onClick={() => state.addDevice(t)}>
                   <DeviceTile tags={t.tags} />
                   <span className="devices-type-label">{t.label}</span>
                   {t.description && <span className="devices-type-note">{t.description}</span>}

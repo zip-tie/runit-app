@@ -1,17 +1,18 @@
 import { useState } from 'react'
-import { Boxes, Cpu, Folder } from 'lucide-react'
+import { Boxes, Cpu } from 'lucide-react'
 import { doneKey, outputKey, variableKey } from '@engine'
 import type { Catalog, Project, Variable } from '@engine'
 import { Badge, PaletteSearch, TreeChildren, TreeDisclosure, TreeSlab, TypeBadge, TypeLead, leadOf, matchesSearch } from '@ui/components'
 import { blockName, blockPinName, pinsOf } from '../code/blocks'
 import type { CodeState } from '../code/useCode'
-import { VariableLead } from '../code/VariableRow'
 import { useLive } from '../run/live'
 import { sameSource, screenSourceLabel, setDragSource } from './screenBindings'
 import type { OtherProgram, ScreenSource } from './screenBindings'
 import './Screens.css'
 
 const MAX_ARRAY_SHOWN = 32
+
+const NO_MATCH = <p className="screens-hint">Nothing matches the search.</p>
 
 /**
  * The Variables tab of the Screens view's left panel: the project's VM variable tree (folders, scalars, strings,
@@ -48,6 +49,8 @@ export function ScreenDataExplorer({ code, program, others = [], catalog, picked
   const varHoldsMatch = (v: Variable): boolean =>
     v.kind === 'folder' && v.children.some((c) => varMatches(c) || varHoldsMatch(c))
 
+  const foundIn = (list: readonly Variable[]): boolean => list.some((v) => v.kind !== 'reference' && (varMatches(v) || varHoldsMatch(v)))
+
   const renderVariables = (list: readonly Variable[], board?: number): React.ReactNode => list.map((v) => {
     const own = board === undefined
     const mark = own ? {} : { board }
@@ -64,7 +67,7 @@ export function ScreenDataExplorer({ code, program, others = [], catalog, picked
     return (
       <div key={key}>
         <TreeSlab
-          icon={own ? <VariableLead variable={v} code={code} /> : v.kind === 'value' ? <TypeLead kind={leadOf(v.type)} /> : <Folder aria-hidden="true" />}
+          icon={<TypeLead kind={v.kind === 'value' ? leadOf(v.type) : v.kind} />}
           label={v.name}
           title={source ? `${label} — click to pick, or drag onto a widget property` : v.name}
           selected={sameSource(picked, source)}
@@ -215,7 +218,7 @@ export function ScreenDataExplorer({ code, program, others = [], catalog, picked
         </div>
         <div className="screens-tree">
           {renderVariables(code.tree)}
-          {!hasVariables && <p className="screens-hint">No VM variables yet — add them in Code.</p>}
+          {!hasVariables ? <p className="screens-hint">No VM variables yet — add them in Code.</p> : searching && !foundIn(code.tree) && NO_MATCH}
         </div>
       </div>
       <div className="screens-data-section">
@@ -225,7 +228,7 @@ export function ScreenDataExplorer({ code, program, others = [], catalog, picked
         </div>
         <div className="screens-tree">
           {renderBlocks(blockRows)}
-          {blockRows.length === 0 && <p className="screens-hint">No blocks yet — add them in Code.</p>}
+          {program.blocks.length === 0 ? <p className="screens-hint">No blocks yet — add them in Code.</p> : blockRows.length === 0 && NO_MATCH}
         </div>
       </div>
       {others.map((other) => (
@@ -237,7 +240,9 @@ export function ScreenDataExplorer({ code, program, others = [], catalog, picked
           <div className="screens-tree">
             {renderVariables(other.program.variables, other.board)}
             {renderBlocks(blockRowsOf(other.program, other.board))}
-            {other.program.variables.length === 0 && other.program.blocks.length === 0 && <p className="screens-hint">Its program is empty.</p>}
+            {other.program.variables.length === 0 && other.program.blocks.length === 0
+              ? <p className="screens-hint">Its program is empty.</p>
+              : searching && !foundIn(other.program.variables) && blockRowsOf(other.program, other.board).length === 0 && NO_MATCH}
           </div>
         </div>
       ))}

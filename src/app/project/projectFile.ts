@@ -451,6 +451,9 @@ const readWifi = (raw: unknown): ProjectWifi | 'bad' | undefined => {
   return isObject(raw) && typeof raw.ssid === 'string' && typeof raw.password === 'string' ? { ssid: raw.ssid, password: raw.password } : 'bad'
 }
 
+/** Whether the project's file holds passwords, which it does as plain text: a board's Wi-Fi, the broker's login. */
+export const holdsPasswords = (file: ProjectFile): boolean => !!file.mqtt?.password || file.boards.some((b) => !!b.part.wifi?.password)
+
 /** A broker's fields not given fall back to the defaults; one given with the wrong type is not readable. */
 const readMqtt = (raw: unknown): ProjectMqtt | 'bad' | undefined => {
   if (raw === undefined) return undefined

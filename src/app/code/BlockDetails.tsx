@@ -6,7 +6,7 @@ import { MQTT_TOPIC_WIRE_SIZE, onboardActions } from '@backend'
 import { Badge, Button, Card, CardStack, ChoiceField, FieldError, FormRow, LinkPicker, NumberField, PanelHeader, SegmentedSwitch, Switch, TextField, TypeLead } from '@ui/components'
 import type { Choice, LinkChoice } from '@ui/components'
 import { ErrorsCard } from '../console/ErrorView'
-import { devicePins, pinChoiceLabel, pinHint } from '../devices/devices'
+import { devicePins, pinChoiceLabel, pinHint, pinNumber } from '../devices/devices'
 import { liveTreeSummary, useLive } from '../run/live'
 import type { LiveTreeNode } from '../run/live'
 import { findMqttChannelsByTopic, mqttChannelLabel, mqttTopicError } from '../settings/mqttChannels'
@@ -38,7 +38,7 @@ const selectedPath = (code: CodeState): ObjectPath | undefined => {
 function FieldInput({ field, block, blocks, onChange }: { field: Field; block: BlockInstance; blocks: BlocksState; onChange: (value: FieldValue | undefined) => void }) {
   const value = block.values?.[field.id]
   const any = field.any !== undefined ? ANY : undefined
-  const choose = (choices: Choice<string>[], empty?: string, unavailable: (v: string) => string = (v) => `${v} (not on the board)`) => (
+  const choose = (choices: Choice<string>[], empty?: string, unavailable: (v: string) => string = () => 'No longer available') => (
     <ChoiceField<string> aria-label={field.alias} value={keyOf(value) ?? (field.default !== undefined ? keyOf(field.default === field.any ? ANY : field.default) : undefined)} choices={choices}
       emptyLabel={empty} placeholder={`Choose ${field.alias.toLowerCase()}`} unavailableLabel={unavailable}
       onChange={(next) => onChange(next === undefined ? undefined : next === ANY ? ANY : Number.isNaN(Number(next)) ? next : Number(next))} />
@@ -61,7 +61,7 @@ function FieldInput({ field, block, blocks, onChange }: { field: Field; block: B
     case 'boolean':
       return <Switch checked={value === true || (value === undefined && field.default === true)} label={field.alias} onChange={(on) => onChange(on)} />
     case 'device':
-      return choose([...anyChoice, ...devices.devices.map((d) => ({ value: String(d.id), label: d.name, description: d.type?.label }))])
+      return choose([...anyChoice, ...devices.devices.map((d) => ({ value: String(d.id), label: d.name, description: d.type?.label }))], undefined, () => 'A removed device')
     case 'pin': {
       const device = deviceOf()
       const info = device === undefined ? undefined : devices.devices.find((d) => d.id === device)
@@ -73,7 +73,7 @@ function FieldInput({ field, block, blocks, onChange }: { field: Field; block: B
       return choose([...anyChoice, ...offered.map((pin) => {
         const hint = pinHint(info, pin)
         return { value: String(pin), label: pinChoiceLabel(devices.devices, info.id, pin), ...(hint ? { description: hint } : {}) }
-      })])
+      })], undefined, (pin) => `${pinNumber(Number(pin))} (not available)`)
     }
     case 'event': {
       // Only what can happen there: an IO event where a pin's interrupt raises it (that pin's, when one is chosen).
@@ -133,7 +133,7 @@ function MqttChannelField({ field, block, blocks, onChange }: {
 
   const finish = (id: number | undefined) => {
     if (id === undefined) {
-      setCreateErr('No free provider IDs left for a new MQTT channel.')
+      setCreateErr('The board takes no more MQTT channels: remove one in Project, Connections first.')
       return
     }
     setTopic('')
@@ -427,7 +427,7 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
                   <ChoiceField<number> aria-label="Device" value={block.device ?? undefined} placeholder="Choose the device" choices={devices.map((d) => ({ value: d.id, label: d.name, description: d.type?.label }))}
                     unavailableLabel={(id) => {
                       const found = blocks.devices.devices.find((d) => d.id === id)
-                      return found ? `${found.name} (incompatible)` : `Device ${id} (not in project)`
+                      return found ? `${found.name} (incompatible)` : 'A removed device'
                     }} onChange={(id) => change((b) => ({ ...b, device: id ?? null }))} />
                   <FieldError>{diagnostics.filter((d) => d.code.startsWith('device')).map((d) => d.message).join(' ')}</FieldError>
                 </FormRow>
