@@ -1,4 +1,6 @@
-/* What a pin reads: the path typed or put together (PathEditor.tsx). */
+/* What a pin reads: the path typed or put together (PathEditor.tsx), or a field of a message (MessageField.tsx). */
+.message-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.message-field .message-field-text { font-family: var(--font-mono); }
 .path-editor { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; padding: 10px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--divider)); border-radius: 8px; background: var(--panel); }
 .path-editor-head { display: flex; align-items: center; gap: 8px; font-size: var(--text-sm); }
 .path-editor-head strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

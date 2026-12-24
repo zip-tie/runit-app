@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WatchPlan } from '@engine'
-import { liveText, liveTreeSummary, LiveValues } from './live'
+import { liveFields, liveText, liveTreeSummary, LiveValues } from './live'
 
 describe('live values', () => {
   it('formats scalar, string, array values and tree summaries', () => {
@@ -57,6 +57,7 @@ describe('live values', () => {
     expect(tree?.name).toBe('msg')
     expect(tree?.children?.[0]).toMatchObject({ name: 'temp', valueText: '25', changed: true })
     expect(live.tree('root', 2600)?.changed).toBe(false)
+    expect(liveFields(tree!)).toEqual([[{ kind: 'name', name: 'temp' }]])
   })
 
   it('pads sparse partial array updates instead of shifting elements and tracks expiry for pointer-only updates', () => {

@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest'
+import { createEngine } from '../../create'
+import type { PathStep } from '../paths/paths'
+import type { Variable } from '../variables/variables'
+import type { BlockInstance, Source } from './program'
+import { newBlock } from './program'
+
+describe('an object made at run time (a message)', () => {
+  const engine = createEngine()
+  const name = (n: string): PathStep => ({ kind: 'name', name: n })
+  const message = (...steps: PathStep[]): Source => ({ kind: 'output', block: 'rx', pin: 0, ...(steps.length ? { steps } : {}) })
+  const compile = (source: Source, options: { variables?: readonly Variable[]; rx?: Partial<BlockInstance>; loop?: BlockInstance } = {}) => {
+    const result = engine.compile({
+      variables: options.variables ?? [],
+      blocks: [newBlock('rx', 'mqtt_recv', { values: { channel: 16 }, ...options.rx }), ...(options.loop ? [options.loop] : []), newBlock('calc', 'expr', { groups: { inputs: 1 }, inputs: [source], enables: options.loop ? [{ kind: 'eno', block: options.loop.id }] : [], editor: { text: 'in0' } })],
+    })
+    return { errors: result.diagnostics.filter((d) => d.severity === 'error').map((d) => d.code), steps: result.ir?.accessors.map((a) => a.steps) }
+  }
+
+  it('is read by the names and positions of its fields, through the output pointer', () => {
+    expect(compile(message(name('motor'), name('speed')))).toEqual({ errors: [], steps: [[{ kind: 'literal', value: 0 }, name('motor'), name('speed')]] })
+    expect(compile(message(name('list'), { kind: 'index', index: 2 })).steps).toEqual([[{ kind: 'literal', value: 0 }, name('list'), { kind: 'literal', value: 2 }]])
+    expect(compile(message({ kind: 'index', index: 1 })).steps).toEqual([[{ kind: 'literal', value: 0 }, { kind: 'literal', value: 1 }]])
+  })
+
+  it('is read whole without a field: the message may be a plain number', () => {
+    expect(compile(message())).toEqual({ errors: [], steps: [[{ kind: 'literal', value: 0 }]] })
+  })
+
+  it('keeps its fields when it is written to a reference, and has none when it is written to a number', () => {
+    const outputs = [{ path: { root: 'v', steps: [] } }]
+    expect(compile(message(name('temp')), { variables: [{ id: 'v', kind: 'reference', name: 'last', target: null }], rx: { outputs } }).errors).toEqual([])
+    expect(compile(message(name('temp')), { variables: [{ id: 'v', kind: 'value', name: 'last', type: 'f32', count: 1 }], rx: { outputs } }).errors).toEqual(['output-not-a-pointer'])
+  })
+
+  it('gives its fields to the elements of a list in it', () => {
+    const loop = newBlock('loop', 'iterate', { inputs: [message(name('items'))] })
+    const { errors, steps } = compile({ kind: 'output', block: 'loop', pin: 1, steps: [name('x')] }, { loop })
+    expect(errors).toEqual([])
+    expect(steps).toContainEqual([{ kind: 'literal', value: 0 }, name('x')])
+  })
+})

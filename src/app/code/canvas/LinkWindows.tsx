@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { ArrowLeftRight } from 'lucide-react'
 import type { ValueKind } from '@engine'
 import { MenuOption, OptionMenu, TypeLead } from '@ui/components'
@@ -120,7 +121,7 @@ const arrowPath = (from: Box, to: Box, rowY?: number): { d: string; head: string
  * the chosen source to the target shows which way it goes; ⇄ links the other way round, Select just selects the tapped block.
  * The rows hold names only: what each one is, or holds now, is on hover.
  */
-export function LinkWindows({ fromName, fromAt, fromShape, toName, toAt, toShape, sources, chosen, rows, viewport, bounds, onChoose, onPick, onSwap, onSelect, onCancel }: {
+export function LinkWindows({ fromName, fromAt, fromShape, toName, toAt, toShape, sources, chosen, field, rows, viewport, bounds, onChoose, onPick, onSwap, onSelect, onCancel }: {
   fromName: string
   fromAt: Point
   fromShape: BlockShape
@@ -129,6 +130,8 @@ export function LinkWindows({ fromName, fromAt, fromShape, toName, toAt, toShape
   toShape: BlockShape
   sources: readonly SourceChoice[]
   chosen: number
+  /** What to send of the chosen source, under its row: the field of a message. */
+  field?: ReactNode
   rows: readonly PickerRow[]
   viewport: Viewport
   /** The canvas's size on the screen. */
@@ -139,7 +142,7 @@ export function LinkWindows({ fromName, fromAt, fromShape, toName, toAt, toShape
   onSelect: () => void
   onCancel: () => void
 }) {
-  const source = windowSpot(fromAt, fromShape, viewport, bounds, sources.length)
+  const source = windowSpot(fromAt, fromShape, viewport, bounds, sources.length + (field ? 2 : 0))
   const target = windowSpot(toAt, toShape, viewport, bounds, Math.max(1, rows.length))
   const sourceRef = useRef<HTMLDivElement>(null)
   const targetRef = useRef<HTMLDivElement>(null)
@@ -172,7 +175,10 @@ export function LinkWindows({ fromName, fromAt, fromShape, toName, toAt, toShape
       <OptionMenu ref={sourceRef} className="wire-picker is-source" aria-label={`Send from ${fromName}`} style={{ left: source.at.x, top: source.at.y, width: source.width }} onCancel={onCancel}>
         <div className="wire-picker-head"><span>{fromName}</span>{swap}</div>
         {sources.map((entry, index) => (
-          <PinRow key={entry.key} value={entry.value} label={entry.label} selected={index === chosen} title={entry.detail} className={`is-source-row ${index === chosen ? 'is-chosen' : ''}`} onChoose={() => onChoose(index)} />
+          <Fragment key={entry.key}>
+            <PinRow value={entry.value} label={entry.label} selected={index === chosen} title={entry.detail} className={`is-source-row ${index === chosen ? 'is-chosen' : ''}`} onChoose={() => onChoose(index)} />
+            {index === chosen && field}
+          </Fragment>
         ))}
       </OptionMenu>
       <OptionMenu ref={targetRef} className="wire-picker is-target" aria-label={`Connect to ${toName}`} style={{ left: target.at.x, top: target.at.y, width: target.width }} onCancel={onCancel}>

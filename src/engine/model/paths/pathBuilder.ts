@@ -1,5 +1,7 @@
 import { childrenOf, formatPath, resolvePath, scanName } from './paths'
 import type { ObjectPath, PathStep, Resolution } from './paths'
+import { utf8Length } from '../../wire/format/bytes'
+import { NAME_MAX } from '../../wire/format/types'
 import { flattenVariables, locate } from '../variables/variables'
 import type { Variable } from '../variables/variables'
 
@@ -109,6 +111,22 @@ export const parseDraft = (tree: readonly Variable[], text: string): { readonly 
   const draft = readPath()
   if (draft && pos < text.length && !problem) note(`Unexpected '${text[pos]}'.`)
   return problem ? { draft: draft ?? EMPTY_DRAFT, problem } : { draft: draft ?? EMPTY_DRAFT }
+}
+
+/**
+ * A path into an object as the user types it: `temp`, `motor.speed`, `list[0].x`, `["front left"]`; a leading dot is optional and
+ * empty text is the object itself. Names and fixed positions only.
+ */
+export const parseSteps = (text: string): { readonly steps: readonly PathStep[] } | { readonly problem: string } => {
+  const typed = text.trim()
+  if (!typed) return { steps: [] }
+  const root: Variable = { id: 'root', kind: 'folder', name: 'root', children: [] }
+  const { draft, problem } = parseDraft([root], `root${/^[.[]/.test(typed) ? '' : '.'}${typed}`)
+  const steps = draft.steps.filter((s): s is PathStep => s.kind !== 'dynamic')
+  if (steps.length < draft.steps.length) return { problem: 'Between [ ] goes a position (list[0]) or a name in quotes (["front left"]).' }
+  if (problem) return { problem: problem.message }
+  const long = steps.find((s) => s.kind === 'name' && utf8Length(s.name) > NAME_MAX)
+  return long?.kind === 'name' ? { problem: `'${long.name}' is longer than the ${NAME_MAX} bytes a name can have.` } : { steps }
 }
 
 /** The draft as text with the variables' names; an empty slot is `[]`. */

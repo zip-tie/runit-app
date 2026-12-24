@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Link2, Minus, Plus, Search, X } from 'lucide-react'
-import { draftForVariable, flattenVariables, outputKey, toPath, variantOf } from '@engine'
+import { draftForVariable, flattenVariables, formatSteps, outputKey, toPath, variantOf } from '@engine'
 import type { BlockInstance, BlockType, Field, FieldValue, ObjectPath, PathStep, Source } from '@engine'
 import { MQTT_TOPIC_WIRE_SIZE, onboardActions } from '@backend'
 import { Badge, Button, Card, CardStack, ChoiceField, FieldError, FormRow, LinkPicker, NumberField, PanelHeader, SegmentedSwitch, Switch, TextField, TypeLead } from '@ui/components'
 import type { Choice, LinkChoice } from '@ui/components'
 import { ErrorsCard } from '../console/ErrorView'
 import { devicePins, pinChoiceLabel, pinHint, pinNumber } from '../devices/devices'
-import { liveTreeSummary, useLive } from '../run/live'
+import { childStep, liveTreeSummary, useLive } from '../run/live'
 import type { LiveTreeNode } from '../run/live'
 import { findMqttChannelsByTopic, mqttChannelLabel, mqttTopicError } from '../settings/mqttChannels'
-import { blockDiagnostics, connect, disconnect, groupCount, isBlockTarget, pinsOf, pointerOptions, sourceLabel, withGroupCount } from './blocks'
+import { blockDiagnostics, connect, disconnect, groupCount, isBlockTarget, messageSource, pinsOf, pointerOptions, sourceLabel, withField, withGroupCount } from './blocks'
 import type { PinTarget } from './blocks'
+import { MessageField } from './MessageField'
 import { ExpressionEditor } from './ExpressionEditor'
 import type { FormulaVariable } from './ExpressionEditor'
 import { pathOf } from './variables'
@@ -293,8 +294,7 @@ function LiveObjectTree({ node, pathPrefix, depth = 0 }: { node: LiveTreeNode; p
       {kids.length === 0
         ? <p className="block-muted" style={{ paddingLeft: `${6 + indent}px` }}>{'{}'} (empty)</p>
         : kids.map((child, i) => {
-            const seg = child.name && !child.name.startsWith('[') ? `.${child.name}` : `[${i}]`
-            const childPath = pathPrefix ? `${pathPrefix}${seg}` : undefined
+            const childPath = pathPrefix ? `${pathPrefix}${formatSteps([], [childStep(child)])}` : undefined
             return <LiveObjectTree key={`${child.id}:${i}`} node={child} pathPrefix={childPath} depth={depth + 1} />
           })}
     </div>
@@ -504,6 +504,7 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
                 const target: PinTarget = { block: block.id, side: 'in', index: p.index }
                 const open = active?.side === 'in' && active.index === p.index
                 // A pin reading a pointer output (iterate's Item) chooses where inside the element it reads.
+                const message = messageSource(ctx, source)
                 const inside = source ? pointerOptions(ctx, source) : undefined
                 const setting = standsFor(p.pin) === undefined ? undefined : fields.find((f) => f.id === standsFor(p.pin))
                 const dropVariable = dropOn(target)
@@ -543,7 +544,12 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
                     </span>
                     {source && <button type="button" className="block-pin-clear" aria-label={`Unwire ${p.pin.alias}`} title="Unwire" onClick={() => { setPin(target, null); if (open) setActive(undefined) }}><X aria-hidden="true" /></button>}
                     <FieldError>{pinProblem('in', p.index)}</FieldError>
-                    {open && (inside ? (
+                    {open && (message ? (
+                      <FormRow label="Field" note="Which field of the message the pin reads, by its name in the JSON: temp, motor.speed, list[0]. Empty: the whole message.">
+                        <MessageField key={`${message.block}:${message.pin}`} source={message} label={`Field ${p.pin.alias} reads`} autoFocus
+                          onChange={(steps) => steps && setPin(target, withField(message, steps))} />
+                      </FormRow>
+                    ) : inside ? (
                       <FormRow label="Inside" note="What the pin reads in the element the output points at: the element itself, or a value in it.">
                         <ChoiceField<string> aria-label={`What ${p.pin.alias} reads inside`} value={JSON.stringify(source?.kind === 'output' ? source.steps ?? [] : [])}
                           choices={inside.map((o) => ({ value: JSON.stringify(o.steps), label: o.label }))}
@@ -583,7 +589,7 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
             const objPin = pins.outputs.find((p) => p.pin.value === 'object')!
             const dynTree = live.tree(outputKey(block.id, objPin.index))
             const written = block.outputs[objPin.index]
-            const refPrefix = written ? `${sourceLabel(ctx, { kind: 'variable', path: written.path })}[0]` : undefined
+            const refPrefix = written ? `${sourceLabel(ctx, { kind: 'variable', path: written.path })}[0]` : objPin.pin.alias
             return (
               <Card
                 title={`Live ${objPin.pin.alias.toLowerCase()}`}

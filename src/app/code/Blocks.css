@@ -62,7 +62,7 @@
 .block-group { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: var(--text-sm); }
 .block-pins { display: flex; flex-direction: column; gap: 6px; }
 .block-pin { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; align-items: center; gap: 4px 8px; }
-.block-pin > .field-error, .block-pin > .path-editor { grid-column: 1 / -1; }
+.block-pin > .field-error, .block-pin > .path-editor, .block-pin > .form-row { grid-column: 1 / -1; }
 .block-pin.is-editing { padding: 4px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .block-pin-name { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; color: var(--active); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
 .block-pin-name .object-type-icon { width: 26px; height: 18px; }

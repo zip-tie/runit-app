@@ -1,7 +1,7 @@
 import type { VariableLayout } from '../model/variables/layout'
 import { findVariable } from '../model/variables/variables'
 import type { Variable } from '../model/variables/variables'
-import { childrenOf, resolvePath } from '../model/paths/paths'
+import { childrenOf, isOpen, resolvePath } from '../model/paths/paths'
 import type { ObjectPath, PathStep, Target } from '../model/paths/paths'
 import type { AccessorDef } from '../wire/format/program'
 import type { IndexStep } from '../wire/format/types'
@@ -146,22 +146,23 @@ export const cellContainer = (tree: readonly Variable[], path: ObjectPath): stri
 }
 
 /**
- * The index steps of a path into the element a pointer output points at (iterate's Item), after the step into its cell:
+ * The index steps of a path into what a pointer output points at (iterate's Item, a message), after the step into its cell:
  * `candidates` are what the element can be. A name is found by its tag on the board (`VM_IDX_NAME`), so entries of any
- * candidate are found; a position into folders is the board's position of that entry, which every candidate must share.
+ * candidate are found; a position into folders is the board's position of that entry, which every candidate must share. In
+ * what is known only at run time a position is the board's own.
  */
 export const pointerSteps = (ctx: Pick<PathContext, 'tree' | 'layout'>, candidates: readonly Variable[], steps: readonly PathStep[]):
   { readonly ok: true; readonly steps: readonly IndexStep[] } | { readonly ok: false; readonly code: string; readonly message: string } => {
   const out: IndexStep[] = []
   let at = candidates
   for (const step of steps) {
-    if (step.kind === 'dynamic') return { ok: false, code: 'pointer-dynamic-step', message: 'A path into the element takes fixed positions and names only.' }
+    if (step.kind === 'dynamic') return { ok: false, code: 'pointer-dynamic-step', message: 'A path into it takes fixed positions and names only.' }
     if (step.kind === 'name') {
       out.push({ kind: 'name', name: step.name })
       at = at.flatMap((c) => childrenOf(ctx.tree, c).filter((e) => e.name === step.name))
       continue
     }
-    if (at.every((c) => c.kind === 'value')) {
+    if (at.every((c) => c.kind === 'value' || (isOpen(c) && !childrenOf(ctx.tree, c)[step.index]))) {
       out.push({ kind: 'literal', value: step.index })
       at = []
       continue

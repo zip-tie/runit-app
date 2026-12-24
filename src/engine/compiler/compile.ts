@@ -9,8 +9,7 @@ import { flattenVariables } from '../model/variables/variables'
 import type { ObjectPath, Target } from '../model/paths/paths'
 import { resolvePath } from '../model/paths/paths'
 import { concretePins } from '../model/program/pins'
-import { pointerInput, pointerTarget } from '../model/program/pointers'
-import { resolveInside } from '../model/paths/paths'
+import { pointerInput, pointerTarget, resolvePointer } from '../model/program/pointers'
 import type { ConcretePins } from '../model/program/pins'
 import type { BlockInstance, Project, Source } from '../model/program/program'
 import { checkVariables } from '../model/variables/variables'
@@ -270,11 +269,13 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
     }
     const pointed = pointerTarget(pointers, source)
     if (pointed === undefined) {
-      if (source.steps?.length) here('error', 'output-not-a-pointer', 'Only an output that points at an element (Item) can be read into.', at)
-      // A block output whose object is a 1-slot pointer cell (e.g. MQTT receive's parsed JSON pointer) points at its object in slot [0].
-      return objects[object]?.type === 'ptr' ? table.intern(object, [{ kind: 'literal', value: 0 }]) : table.whole(object)
+      if (source.steps?.length) {
+        here('error', 'output-not-a-pointer', 'Only an output that points at an object (Item, Message) can be read into.', at)
+        return undefined
+      }
+      return table.whole(object)
     }
-    // A pointer output (iterate's Item): the element itself, never a copy.
+    // A pointer output (iterate's Item, a message): the object itself, never a copy.
     if ('ok' in pointed) {
       here('error', pointed.code, pointed.message, at)
       return undefined
@@ -298,9 +299,8 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
       const def = table.defs[array]!
       return table.intern(def.root, [...def.steps, { kind: 'ref', accessor: table.whole(position) }])
     }
-    const candidates = pointed.candidates
-    const found = resolveInside(tree, candidates, source.steps ?? [])
-    const steps = pointerSteps(pathCtx, candidates, source.steps ?? [])
+    const found = resolvePointer(pointers, source)!
+    const steps = pointerSteps(pathCtx, pointed.kind === 'open' ? [pointed.root] : pointed.candidates, source.steps ?? [])
     if (!found.ok || !steps.ok) {
       const bad = !found.ok ? found : (steps as Extract<typeof steps, { ok: false }>)
       here('error', bad.code, bad.message, at)

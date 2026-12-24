@@ -141,6 +141,7 @@
 .wire-picker-row .object-type-icon svg { width: 12px; height: 12px; }
 .wire-picker-label { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .wire-picker-detail { margin-left: auto; color: var(--muted); font-size: var(--text-xs); white-space: nowrap; }
+.wire-picker .message-field { padding: 6px 8px; border-top: 1px solid var(--divider); }
 .wire-picker-empty { padding: 10px; color: var(--muted); font-size: var(--text-sm); font-style: italic; text-align: center; }
 .wire-picker.is-source { border-color: var(--color-orange); }
 .shell .wire-picker-row.is-source-row.is-chosen { background: color-mix(in srgb, var(--color-orange) 16%, var(--panel)); box-shadow: inset 3px 0 0 var(--color-orange); }

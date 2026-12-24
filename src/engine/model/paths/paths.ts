@@ -94,7 +94,8 @@ export const resolveInside = (tree: readonly Variable[], candidates: readonly Va
   return walk(tree, candidates, steps, true)
 }
 
-const isOpen = (v: Variable): boolean => (v.kind === 'folder' || v.kind === 'reference') && v.dynamic === true
+/** Whether what a variable holds is known only at run time (`dynamic`). */
+export const isOpen = (v: Variable): boolean => (v.kind === 'folder' || v.kind === 'reference') && v.dynamic === true
 
 /** The walk of `steps` from `start` (one variable, or the candidates of a run-time position when `dynamic`). */
 const walk = (tree: readonly Variable[], start: readonly Variable[], steps: readonly PathStep[], dynamicStart: boolean): Resolution => {
