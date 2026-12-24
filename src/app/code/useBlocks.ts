@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { concretePins, newBlock, variantOf } from '@engine'
 import type { BlockInstance, BlockType, Catalog, Diagnostic, Engine, ObjectPath } from '@engine'
 import { onboardActionIds, onboardActions } from '@backend'
-import { boardDeviceId, changesPin, devicePins, pinList, isReserved, pinIoEvents, pinReady, pinStateOf, usedBy } from '../devices/devices'
+import { changesPin, devicePins, mayOffer, pinList, pinIoEvents, pinReady, pinStateOf, pinUsers } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 import type { LiveDevice } from '../devices/liveDevices'
 import type { DevicesState } from '../devices/useDevices'
@@ -41,9 +41,9 @@ export const blockPinChoices = (state: Pick<DevicesState, 'catalog' | 'board' | 
   const side = operation && state.catalog.sideOfDir(operation.dir)
   const wants = side && command?.[side]?.args?.fields.find((f) => f.id === field)?.pinState
   const ownerBoard = device.remoteBoard ?? state.board
-  const users = device.remoteDevices ? usedBy(device.remoteDevices, boardDeviceId(device)) : usedBy(state.devices, device.id)
+  const users = pinUsers(state.devices, device)
   return pinList(devicePins(device))
-    .filter((pin) => (device.board !== undefined && !device.remoteBoard) || !isReserved(ownerBoard, boardDeviceId(device), pin))
+    .filter((pin) => mayOffer(state.board, device, pin))
     .filter((pin) => !command || !side || !changesPin(side) || !users.some((u) => u.use.pin.pin === pin))
     .filter((pin) => pinReady(pinStateOf(device, ownerBoard, pin, !device.type?.pins?.fixedModes), wants))
 }

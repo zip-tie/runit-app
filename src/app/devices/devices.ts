@@ -581,8 +581,19 @@ export const changesPin = (side: Side): boolean => side === 'write'
 export const usedBy = (devices: readonly DeviceInfo[], device: number): { readonly by: DeviceInfo; readonly use: PinUse }[] =>
   devices.flatMap((by) => by.uses.filter((use) => use.pin.device === device).map((use) => ({ by, use })))
 
+/** The devices that use a pin of `device` on the board it is on: this board's (`devices`), or the other board's. */
+export const pinUsers = (devices: readonly DeviceInfo[], device: DeviceInfo): ReturnType<typeof usedBy> =>
+  device.remoteDevices ? usedBy(device.remoteDevices, boardDeviceId(device)) : usedBy(devices, device.id)
+
 /** A pin the board keeps for itself (board.json `reserved_pins`: the I2C buses, the strapping pins, the expander's lines): no command or reference takes it. */
-export const isReserved = (board: BoardDescriptor, device: number, pin: number): boolean => board.reservedPins.some((p) => p.device === device && p.pin === pin)
+const isReserved = (board: BoardDescriptor, device: number, pin: number): boolean => board.reservedPins.some((p) => p.device === device && p.pin === pin)
+
+/**
+ * Whether a list may offer a pin of `device`: its board does not keep it for itself. `board` is this board; a device of another one goes by
+ * that board's profile, and all its pins are offered while the profile is not known.
+ */
+export const mayOffer = (board: BoardDescriptor, device: Pick<DeviceInfo, 'id' | 'remoteId' | 'board' | 'remoteBoard'>, pin: number): boolean =>
+  (device.board !== undefined && !device.remoteBoard) || !isReserved(device.remoteBoard ?? board, boardDeviceId(device), pin)
 
 /** The pins of a device its card lists: none the board keeps for itself, but for one a device of the view uses. */
 export const shownPins = (board: BoardDescriptor, devices: readonly DeviceInfo[], device: DeviceInfo): number[] => {

@@ -4,7 +4,7 @@ import type { Choice } from '@ui/components'
 import { BitmaskField, BytesField } from '@ui/framework'
 import { bundledServiceCatalog, PIN_REF_SIZE } from '@backend'
 import type { FieldInput, FieldValues, Layout, PinRef, WireField } from '@backend'
-import { boardDeviceId, deviceChannels, devicePins, pinList, isReserved, noPinReady, offersMember, pinChoiceLabel, pinHint, pinNamer, pinNumber, pinNotes, pinReady, usedBy } from './devices'
+import { boardDeviceId, deviceChannels, devicePins, mayOffer, pinList, noPinReady, offersMember, pinChoiceLabel, pinHint, pinNamer, pinNumber, pinNotes, pinReady, pinUsers } from './devices'
 import type { DeviceInfo } from './devices'
 import { choiceInput, fieldValue, isFieldEnabled, isMissing } from './fields'
 import type { FieldChoice } from './fields'
@@ -42,12 +42,11 @@ const WIDTH: Partial<Record<string, number>> = { u8: 1, i8: 1, u16: 2, i16: 2, u
 const freePins = (context: PinContext, d: DeviceInfo, current: PinRef | null): Choice<number>[] => {
   const pins = devicePins(d)
   if (!pins) return []
-  const ownerBoard = d.remoteBoard ?? context.board
-  const notes = pinNotes(ownerBoard, boardDeviceId(d))
+  const notes = pinNotes(d.remoteBoard ?? context.board, boardDeviceId(d))
   // Every pin something uses, the device's own other fields too (its TX is not its RX); the field's own pin stays (`current`).
-  const users = d.remoteDevices ? usedBy(d.remoteDevices, boardDeviceId(d)) : usedBy(context.devices, d.id)
+  const users = pinUsers(context.devices, d)
   return pinList(pins)
-    .filter((pin) => (current?.device === d.id && current.pin === pin) || (!users.some((u) => u.use.pin.pin === pin) && ((d.board !== undefined && !d.remoteBoard) || !isReserved(ownerBoard, boardDeviceId(d), pin))))
+    .filter((pin) => (current?.device === d.id && current.pin === pin) || (!users.some((u) => u.use.pin.pin === pin) && mayOffer(context.board, d, pin)))
     .map((pin): Choice<number> => {
       const note = notes.get(pin)
       return { value: pin, label: current?.device === d.id && current.pin === pin ? pinNamer(context.devices)(d.id, pin) : pinChoiceLabel(context.devices, d.id, pin), ...(note ? { description: note } : {}) }
@@ -106,11 +105,10 @@ function FieldControl({ field, value, onChange, context, missing, disabled, layo
   if (field.type === 'pin' && context.own && ownPins) {
     const pins = ownPins
     const own = context.own
-    const ownerBoard = own.remoteBoard ?? context.board
-    const users = own.remoteDevices ? usedBy(own.remoteDevices, boardDeviceId(own)) : usedBy(context.devices, own.id)
+    const users = pinUsers(context.devices, own)
     // The pins the board keeps for itself are not offered; a command that changes the pin is offered only the pins nobody else manages.
     const choices = pinList(pins)
-      .filter((pin) => ((own.board !== undefined && !own.remoteBoard) || !isReserved(ownerBoard, boardDeviceId(own), pin)) && (!context.changesPin || !users.some((u) => u.use.pin.pin === pin)))
+      .filter((pin) => mayOffer(context.board, own, pin) && (!context.changesPin || !users.some((u) => u.use.pin.pin === pin)))
       // Only the pins in a state the command wants: it would be refused on any other (a LEVEL write on a pin with no mode).
       .filter((pin) => !context.pinStates || pinReady(context.pinStates(pin), field.pinState))
       .map((pin): Choice<number> => {
@@ -145,7 +143,7 @@ function FieldControl({ field, value, onChange, context, missing, disabled, layo
     const choices = none
       ? [{ value: PIN_NONE.pin, label: 'None' }]
       : target && devicePins(target)
-      ? pinList(devicePins(target)).filter((pin) => pin === value || (target.board !== undefined && !target.remoteBoard) || !isReserved(target.remoteBoard ?? context.board, boardDeviceId(target), pin)).map((pin): Choice<number> => {
+      ? pinList(devicePins(target)).filter((pin) => pin === value || mayOffer(context.board, target, pin)).map((pin): Choice<number> => {
           const hint = pinHint(target, pin)
           // A pin the board does not name takes the type's name for it (a motor driver's channel: Bridge A (OUT1+OUT2)).
           const typeName = target.pinAliases.has(pin) ? undefined : devicePins(target)!.labels?.[pin]

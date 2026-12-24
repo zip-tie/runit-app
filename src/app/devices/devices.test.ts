@@ -14,10 +14,12 @@ import {
   liveSettingsArgs,
   liveSettingsChange,
   liveSettingsOf,
+  mayOffer,
   nextActionId,
   nextDeviceId,
   pinLiveSteps,
   pinStartOf,
+  pinUsers,
   renumberDevice,
   showPinMask,
   shownPins,
@@ -213,5 +215,28 @@ describe('devices', () => {
     // The expander's interrupt line.
     expect(pins).toContain(9)
     expect(pins).not.toContain(26)
+  })
+
+  it('offers a pin by the profile of the board its device is on', () => {
+    const here: BoardDescriptor = { ...stubBoard, reservedPins: [{ device: 0, pin: 26, label: 'PSRAM CS' }] }
+    const there: BoardDescriptor = { ...stubBoard, reservedPins: [{ device: 0, pin: 9, label: 'Bus' }] }
+
+    expect(mayOffer(here, { id: 0 }, 26)).toBe(false)
+    expect(mayOffer(here, { id: 0 }, 9)).toBe(true)
+    // Device 40 here is device 0 of board 2.
+    expect(mayOffer(here, { id: 40, remoteId: 0, board: 2, remoteBoard: there }, 9)).toBe(false)
+    expect(mayOffer(here, { id: 40, remoteId: 0, board: 2, remoteBoard: there }, 26)).toBe(true)
+    // The other board's profile is not known: nothing says a pin is taken.
+    expect(mayOffer(here, { id: 0, board: 2 }, 26)).toBe(true)
+  })
+
+  it('finds the users of a pin on the board its device is on', () => {
+    const user = (id: number, device: number, pin: number) => ({ id, uses: [{ use: 'Pin', pin: { device, pin } }] }) as unknown as DeviceInfo
+    const here = [user(5, 0, 4)]
+    const chip = { id: 0, uses: [] } as unknown as DeviceInfo
+    const alias = { id: 40, remoteId: 0, board: 2, uses: [], remoteDevices: [user(7, 0, 12)] } as unknown as DeviceInfo
+
+    expect(pinUsers(here, chip).map((u) => [u.by.id, u.use.pin.pin])).toEqual([[5, 4]])
+    expect(pinUsers(here, alias).map((u) => [u.by.id, u.use.pin.pin])).toEqual([[7, 12]])
   })
 })
