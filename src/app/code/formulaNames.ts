@@ -1,9 +1,11 @@
-import type { ExpressionLanguage } from '@engine'
+import { parseSteps } from '@engine'
+import type { ExpressionLanguage, PathStep, Source } from '@engine'
 
 /*
  * The formula as the user reads and types it. A block keeps its formula with the inputs as `in0`, `in1` …; the field never shows
  * those: a wired input is written as what it reads (`speed`, `MQTT receive.Message.temp`), one with no wire as `?`, the same as
  * on the canvas. `shownName` and `inputNames` give the names, `readShown` turns the typed text back.
+ * `findNames` finds what is typed and is no input yet: a variable, another block's output, a field of a message.
  */
 
 /** An input with no wire. After a value a `?` is the operator (`a ? b : c`); where a value is expected it is an input. */
@@ -64,7 +66,7 @@ export const readShown = (language: Language, names: ReadonlyMap<number, string>
   let value = false
   for (let at = 0; at < text.length;) {
     const rest = text.slice(at)
-    const inWord = /[\p{L}\p{N}_.]$/u.test(text.slice(0, at))
+    const inWord = /[\p{L}\p{N}_."]$/u.test(text.slice(0, at))
     const input = inWord ? undefined : known.find(([, name]) => rest.startsWith(name) && !/^([\p{L}\p{N}_[#]|\.[\p{L}_])/u.test(rest.slice(name.length)))
     if (input) {
       out += `in${input[0]}`
@@ -98,4 +100,77 @@ export const readShown = (language: Language, names: ReadonlyMap<number, string>
     if (!/\s/.test(char)) value = char === ')' || char === SLOT
   }
   return out
+}
+
+/** What a formula can read by a typed name: a variable or another block's output. */
+export interface FormulaSource {
+  /** Its own name: enough when only one has it. */
+  readonly name: string
+  /** What the formula writes for it: a variable's path, `MQTT receive.Message`. */
+  readonly label: string
+  readonly source: Source
+  /** What a path typed behind the name reads (`.temp`, `[2]`); undefined where the path leads nowhere. */
+  readonly at?: (steps: readonly PathStep[]) => { readonly source: Source; readonly label: string } | undefined
+}
+
+/** A name found in a formula, and what it reads. */
+export interface FoundName {
+  readonly from: number
+  readonly to: number
+  readonly label: string
+  readonly source: Source
+  /** The label of the whole thing it reads or reads in (`MQTT receive.Message` of `MQTT receive.Message.temp`). */
+  readonly of: string
+}
+
+const PATH = /^(\.[\p{L}_][\p{L}\p{N}_]*|\["(?:[^"\\]|\\.)*"\]|\[\d+\])+/u
+const GOES_ON = /^([\p{L}\p{N}_[#]|\.[\p{L}_])/u
+
+/** The names in a formula that stand for a source: whole labels first (they may have spaces), then a word only one source is called. */
+export const findNames = (language: Language, sources: readonly FormulaSource[], text: string): FoundName[] => {
+  const byLength = sources.map((s) => ({ s, typed: shownName(language, s.label).toLowerCase() })).sort((a, b) => b.typed.length - a.typed.length)
+  const found: FoundName[] = []
+  for (let at = 0; at < text.length;) {
+    const rest = text.slice(at)
+    const lower = rest.toLowerCase()
+    const match = (s: FormulaSource, length: number): FoundName | undefined => {
+      const tail = rest.slice(length)
+      if (!GOES_ON.test(tail)) return { from: at, to: at + length, label: s.label, source: s.source, of: s.label }
+      const path = s.at && PATH.exec(tail)?.[0]
+      const steps = path ? parseSteps(path) : undefined
+      const read = steps && 'steps' in steps && !GOES_ON.test(tail.slice(path!.length)) ? s.at!(steps.steps) : undefined
+      return read && { from: at, to: at + length + path!.length, ...read, of: s.label }
+    }
+    let hit: FoundName | undefined
+    for (const { s, typed } of byLength) if (!hit && lower.startsWith(typed)) hit = match(s, typed.length)
+    const word = WORD.exec(rest)?.[0]
+    if (!hit && word && !(INPUT.test(word) || word.toLowerCase() in language.constants || language.tokenize(word).tokens[0]?.kind === 'op' || language.functions.some((f) => f.name.toLowerCase() === word.toLowerCase()))) {
+      const named = sources.filter((s) => s.name.toLowerCase() === withoutMarks(word).toLowerCase())
+      if (named.length === 1) hit = match(named[0]!, word.length)
+    }
+    if (hit) found.push(hit)
+    // Past the name, or past the word, number or character that is none: a name never starts inside a word.
+    at = hit?.to ?? at + (word ?? NUMBER.exec(rest)?.[0] ?? rest[0]!).length
+    if (!hit) at += PATH.exec(text.slice(at))?.[0].length ?? 0
+  }
+  return found
+}
+
+/** The text with each found name as one plain word of the same length, so it splits into tokens at the same places. */
+export const maskNames = (text: string, found: readonly FoundName[]): string =>
+  found.reduce((out, f) => out.slice(0, f.from) + '_'.repeat(f.to - f.from) + out.slice(f.to), text)
+
+/** What is being typed before the caret, to search the sources by: the start of a label, spaces included, else the last word. */
+export const typedStart = (before: string, sources: readonly FormulaSource[]): string => {
+  const lower = before.toLowerCase()
+  let best = /[\p{L}_][\p{L}\p{N}_]*$/u.exec(before)?.[0] ?? ''
+  if (best && before[before.length - best.length - 1] === '.') best = ''
+  for (const { label } of sources) {
+    for (let length = Math.min(label.length, before.length); length > best.length; length--) {
+      if (!lower.endsWith(label.slice(0, length).toLowerCase()) || /[\p{L}\p{N}_."]$/u.test(before.slice(0, -length))) continue
+      best = before.slice(-length)
+      break
+    }
+  }
+  return best
 }

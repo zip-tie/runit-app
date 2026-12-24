@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { createEngine } from '@engine'
-import { inputNames, readShown, shownName, SLOT, withoutMarks } from './formulaNames'
+import { createEngine, newBlock } from '@engine'
+import { formulaSources } from './blocks'
+import { findNames, inputNames, maskNames, readShown, shownName, SLOT, typedStart, withoutMarks } from './formulaNames'
 
 describe('the formula as it is typed', () => {
   const language = createEngine().expression('expr')!
@@ -27,6 +28,41 @@ describe('the formula as it is typed', () => {
     expect(read(['speed'], '(speed) ? 1 : 2')).toBe('(in0) ? 1 : 2')
     expect(read([undefined, undefined], '? + ?', 'in1 + in0')).toBe('in1 + in0')
     expect(read([undefined, undefined], `? + ${SLOT} ? 1 : ?`, 'in0 + s ? 1 : in1')).toBe(`in0 + ${SLOT} ? 1 : in1`)
+  })
+
+  const engine = createEngine()
+  const project = {
+    variables: [
+      { id: 'v1', kind: 'value' as const, name: 'speed', type: 'f32' as const, count: 1 },
+      { id: 'v2', kind: 'value' as const, name: 'gains', type: 'f32' as const, count: 3 },
+    ],
+    blocks: [newBlock('rx', 'mqtt_recv', { name: 'MQTT receive' }), newBlock('calc', 'expr', { name: 'Calc' }), newBlock('if', 'if')],
+  }
+  const sources = formulaSources({ catalog: engine.catalog, project }, 'if')
+  const message = sources.find((s) => s.source.kind === 'output' && s.source.block === 'rx')!.label
+  const found = (text: string) => findNames(language, sources, text).map((f) => [text.slice(f.from, f.to), f.source] as const)
+
+  it('finds the field of a message typed by its name, with what it reads', () => {
+    const field = (...names: string[]) => ({ kind: 'output', block: 'rx', pin: 0, steps: names.map((name) => ({ kind: 'name', name })) })
+    expect(found(`${message}.start > 5`)).toEqual([[`${message}.start`, field('start')]])
+    expect(found(`max(${message}.motor.speed, speed)`).map(([text]) => text)).toEqual([`${message}.motor.speed`, 'speed'])
+    expect(found(`${message}["front left"] - 1`)).toEqual([[`${message}["front left"]`, field('front left')]])
+    expect(found(message)).toEqual([[message, { kind: 'output', block: 'rx', pin: 0 }]])
+  })
+
+  it('finds variables, an element of a list and values of other blocks, and nothing a path does not lead to', () => {
+    expect(found('gains[2] * Calc.Result').map(([text]) => text)).toEqual(['gains[2]', 'Calc.Result'])
+    expect(found('gains[7] + speed.x + nothing.speed + in0 + If.Yes')).toEqual([])
+    const text = `${message}.start > 5`
+    const masked = maskNames(text, findNames(language, sources, text))
+    expect(masked).toHaveLength(text.length)
+    expect(language.tokenize(masked)).toMatchObject({ tokens: [{ kind: 'name' }, { kind: 'op' }, { kind: 'number' }] })
+  })
+
+  it('searches by the start of a name, its spaces included, and not by a field', () => {
+    expect(typedStart('2 * MQTT rec', sources)).toBe('MQTT rec')
+    expect(typedStart('2 * sp', sources)).toBe('sp')
+    expect(typedStart(`${message}.sp`, sources)).toBe('')
   })
 
   it('takes a typed in1 for a name, never for the input of that number', () => {
