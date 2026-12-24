@@ -103,7 +103,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   const [link, setLink] = useState<{ from: string; to: string; source: number }>()
   const [marquee, setMarquee] = useState<{ from: Point; to: Point }>()
   const [groupDrag, setGroupDrag] = useState<{ from: string; by: Point }>()
-  const tapAction = useRef<{ id: string; kind: 'toggle' | 'only' | 'link' | 'variable'; from?: string } | undefined>(undefined)
+  const tapAction = useRef<{ id: string; kind: 'only' | 'link' | 'variable'; from?: string } | undefined>(undefined)
   // A tap that links two blocks opens the windows once a double-click can no longer follow: the windows stand over the tapped
   // block, and the second click of a double-click (show its details) must still land on the block.
   const linkTimer = useRef<number | undefined>(undefined)
@@ -638,7 +638,6 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
                 window.clearTimeout(linkTimer.current)
                 linkTimer.current = window.setTimeout(() => setPicker({ source, block: block.id, label: label(source), sent: sentBy(ctx, source), fromTree: true }), DOUBLE_CLICK_MS)
               }
-              else if (action.kind === 'toggle') blocks.toggle(block.id)
               else blocks.select(block.id)
             }}
             onMove={(to) => {

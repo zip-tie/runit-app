@@ -68,4 +68,26 @@ describe('theme tokens and CSS integrity', () => {
 
     expect(undefinedUses).toEqual([])
   })
+
+  it('has no theme variable that nothing uses', () => {
+    const texts = new Map(sourceFiles.map((f) => [f, readFileSync(f, 'utf8')]))
+    const theme = readFileSync(join(SRC_ROOT, THEME_FILE), 'utf8')
+    const defined = new Set([...theme.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((m) => m[1]!))
+    const used = new Set([...texts.values()].flatMap((t) => [...t.matchAll(/(--[a-z0-9-]+)(?!\s*:|[a-z0-9-])/g)].map((m) => m[1]!)))
+    expect([...defined].filter((name) => !used.has(name))).toEqual([])
+  })
+
+  it('has no CSS class that no code names', () => {
+    // A name in full anywhere in the code or the screen specs, or the start of a name built from a value (`is-${tone}`).
+    const code = allFiles.filter((f) => /\.(tsx?|json)$/.test(f) && !/\.test\.tsx?$/.test(f)).map((f) => readFileSync(f, 'utf8')).join('\n')
+    const names = new Set(code.match(/[A-Za-z0-9_-]+/g))
+    const starts = [...code.matchAll(/([a-z][A-Za-z0-9_-]*-)\$\{/g)].map((m) => m[1]!)
+    const unnamed = cssFiles.flatMap((file) => {
+      const selectors = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{[^{}]*\}/g, '{}')
+      return [...new Set([...selectors.matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]!))]
+        .filter((name) => !names.has(name) && !starts.some((start) => name.startsWith(start)))
+        .map((name) => `${relative(SRC_ROOT, file).replaceAll('\\', '/')}: .${name}`)
+    })
+    expect(unnamed).toEqual([])
+  })
 })

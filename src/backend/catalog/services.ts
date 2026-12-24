@@ -1,17 +1,13 @@
 import type { EnumTables } from '@engine/generated/wire'
 import { PIN_REF_SIZE, RAW_TYPES, parseRanges, rawWidth } from './codec'
-import type { Choice, EnabledWhen, FieldRanges, FieldValues, Layout, PinRef, RawType, WireField } from './codec'
+import type { Choice, EnabledWhen, Layout, PinRef, RawType, WireField } from './codec'
 import { SIDES } from './serviceTypes'
 import type {
   CatalogEntry,
-  CatalogUiMeta,
   CommandDef,
   CommandSide,
-  ControllerKindId,
   DescriptorFile,
-  DeviceChannels,
   DeviceControllerSpec,
-  DevicePins,
   DevicePreset,
   EntryKind,
   EventDef,

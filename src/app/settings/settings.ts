@@ -15,8 +15,8 @@ import type { CatalogEntry, CommandDef, Decoded, FieldInput, FieldValues, Layout
  *   record  a service whose settings are one record (`record` on the service: the Bluetooth providers). Its
  *           editor is the app's (gatt.ts, streams.ts); the commands and their fields still come from the descriptor.
  *
- * A form or table with `record` is the project's (written as that settings record, applied at every start); one without is
- * the board's own (it keeps it itself): written at once, never stored in the project.
+ * A form or table is the project's: written as its settings record, applied at every start. A setting the board keeps itself
+ * (no `record`: its session ID, set on the Boards page) is none.
  */
 
 /** A setting: its command (read and written), and the record the project keeps it in. */
@@ -27,7 +27,7 @@ export interface SettingGroup {
   readonly command: CommandDef
   /** The write's arguments: the form. */
   readonly layout: Layout
-  readonly recordId?: number
+  readonly recordId: number
 }
 
 /** A settings table: rows of a target and one value per column. */
@@ -39,7 +39,7 @@ export interface SettingTable {
   readonly target: WireField
   /** The array field of the row: one element per column. */
   readonly cells: WireField
-  readonly recordId?: number
+  readonly recordId: number
 }
 
 /** The editor of a service kept as one record, by what the service does. */
@@ -68,8 +68,8 @@ const answerFields = (command: CommandDef, array: boolean): readonly WireField[]
 const sameFields = (a: readonly WireField[], b: readonly WireField[]): boolean => a.length === b.length && a.every((f, i) => f.id === b[i]!.id && f.offset === b[i]!.offset && f.size === b[i]!.size)
 
 /**
- * Every setting of the catalog's services, by service in the catalog's order: each mirror whose read takes no key. One whose
- * read does not answer what its write takes is left out and named in `problems`.
+ * Every setting of the catalog's services, by service in the catalog's order: each mirror with a record whose read takes no
+ * key. One whose read does not answer what its write takes is left out and named in `problems`.
  */
 export const settingSections = (catalog: ServiceCatalog, problems: string[] = []): SettingSection[] =>
   [...catalog.services.values()].flatMap((service) => {
@@ -81,13 +81,13 @@ export const settingSections = (catalog: ServiceCatalog, problems: string[] = []
       const key = `${service.id}.${command.id}`
       // A service kept as one record (`record` on the service) gives its settings that record; a command's own mark wins.
       const recordId = command.recordId ?? (RECORD_EDITORS[service.id] === undefined ? service.recordId : undefined)
-      const record = recordId !== undefined ? { recordId } : {}
+      if (recordId === undefined) continue
       const struct = answerFields(command, false)
       const rows = answerFields(command, true)
       if (struct && write.args && !write.args.array && !write.args.variable && write.args.fields.every((f) => struct.some((a) => a.id === f.id))) {
-        groups.push({ key, service: service.id, command, layout: write.args, ...record })
+        groups.push({ key, service: service.id, command, layout: write.args, recordId })
       } else if (rows && rows.length === 2 && rows[1]!.indexEnum && write.args?.array && sameFields(write.args.fields, rows)) {
-        tables.push({ key, service: service.id, command, target: rows[0]!, cells: rows[1]!, ...record })
+        tables.push({ key, service: service.id, command, target: rows[0]!, cells: rows[1]!, recordId })
       } else {
         problems.push(`${key}: its read does not answer what its write takes.`)
       }

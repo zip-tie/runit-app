@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Services } from '@backend'
+import { errorText, Services } from '@backend'
 import type { RunitLink } from '@backend'
-import { Button, ChoiceField, NumberField, SegmentedSwitch, Switch, TextField, errorText, useErrorToast } from '@ui/components'
+import { Button, ChoiceField, NumberField, SegmentedSwitch, Switch, TextField, useErrorToast } from '@ui/components'
 import { encodeInput, LINE_ENDINGS, showBytes } from './serial'
 import type { LineEnding, SerialFormat } from './serial'
 

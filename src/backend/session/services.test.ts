@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bundledLinkDefinitions, bundledServiceCatalog } from '../definitions'
-import { readDeviceFrame } from '../protocol/calls'
+import { readDeviceFrame } from '../../test/storedFrames'
 import { requestFrame } from '../protocol/frame'
 import type { Request } from '../protocol/frame'
 import type { RunitLink } from './link'

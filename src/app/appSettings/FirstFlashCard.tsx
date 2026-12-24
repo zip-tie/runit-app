@@ -1,3 +1,4 @@
+import { errorText } from '@backend'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Cpu, RefreshCw, Trash2, Upload, Usb, X } from 'lucide-react'
 import { ActionRow, Badge, Button, Card, ChoiceField, Dialog, FieldError, FormGrid, FormRow, ScreenNote, Switch } from '@ui/components'
@@ -101,7 +102,7 @@ export function FirstFlashCard() {
         onProgress: (p) => setProgress(p),
       })
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
+      const msg = errorText(err)
       // Cancelling the port chooser is not an error to alarm about.
       if (!/No port selected|cancelled|canceled|AbortError/i.test(msg)) {
         setError(msg)

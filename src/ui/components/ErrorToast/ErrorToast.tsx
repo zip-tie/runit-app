@@ -7,9 +7,6 @@ import './ErrorToast.css'
 /** How long a user-triggered error popup stays visible before auto-dismissing. */
 const TOAST_MS = 7000
 
-/** Formats any caught failure into a clean single-line message. */
-export const errorText = (failure: unknown): string => (failure instanceof Error ? failure.message : String(failure))
-
 export interface ErrorToastApi {
   /** Shows a top error popup for a failed user action. Does not shift layout. */
   readonly showError: (message: string) => void

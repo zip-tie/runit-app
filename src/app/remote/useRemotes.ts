@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
-import { BoardLinks, isBoardPeer, ProxyPlatform, REMOTE_BOARD, RunitLink, Sessions, UART_PROVIDER_BASE } from '@backend'
+import { errorText, BoardLinks, isBoardPeer, ProxyPlatform, REMOTE_BOARD, RunitLink, Sessions, UART_PROVIDER_BASE } from '@backend'
 import type { LinkState, LinkStatus, LinkTarget, RemoteTarget, SessionPeer } from '@backend'
 import { linksOf } from '../project/projectFile'
 import type { BoardLink, ProjectFile } from '../project/projectFile'
@@ -138,7 +138,7 @@ export function useRemotes(
     } catch (e) {
       held.failed = true
       held.failedAt = Date.now()
-      held.error = e instanceof Error ? e.message : String(e)
+      held.error = errorText(e)
     } finally {
       busy.current--
       rerender()

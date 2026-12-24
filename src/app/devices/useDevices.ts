@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createEngine } from '@engine'
 import type { Project } from '@engine'
-import { bundledServiceCatalog, combineResolvers, CommandError, deviceRefs, ErrorInterpreter, lifecycleOf, programRefs, Services } from '@backend'
+import { errorText, bundledServiceCatalog, combineResolvers, CommandError, deviceRefs, ErrorInterpreter, lifecycleOf, programRefs, Services } from '@backend'
 import type { CatalogEntry, LinkState, RunitLink } from '@backend'
 import type { BoardProfileState, PartState } from './useBoardProfile'
 import { serializeProfile } from '../project/projectFile'
@@ -159,7 +159,7 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
       const text = where && !report.message.includes(where) ? `${report.message} (${report.where[report.where.length - 1]})` : report.message
       return report.cause?.hint ? `${text}. ${report.cause.hint}` : text
     }
-    return failure instanceof Error ? failure.message : String(failure)
+    return errorText(failure)
   }, [interpreter])
 
   // The IDs as one string: a rename does not ask the board again.

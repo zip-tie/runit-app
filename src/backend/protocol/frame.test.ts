@@ -8,9 +8,9 @@ import {
   encodeHello,
   encodeRequest,
   frameRequest,
-  HELLO_BYTES,
   requestFrame,
 } from './frame'
+import { structSize } from '../catalog/structCodec'
 
 describe('protocol frame and transport framing', () => {
   const defs = bundledLinkDefinitions()
@@ -68,7 +68,7 @@ describe('protocol frame and transport framing', () => {
 
     const hello = { id: 3, bootId: 0xdeadbeef, buildId: 0x12345678, peerBootId: 0x89abcdef, open: true }
     const helloBytes = encodeHello(defs, hello)
-    expect(helloBytes.length).toBe(defs.frameHead + 1 + HELLO_BYTES)
+    expect(helloBytes.length).toBe(defs.frameHead + 1 + structSize('sys_session_hello_t'))
     const helloFrame = decodeFrame(defs, helloBytes)!
     expect(decodeHello(defs, helloFrame)).toEqual(hello)
     const first = encodeHello(defs, { id: 0xf0, bootId: 1, peerBootId: 0, open: false })

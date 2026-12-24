@@ -145,7 +145,7 @@ const projectRecords = (defs: LinkDefinitions, catalog: ServiceCatalog, board: B
   // The screens after the devices: their record starts the render adapter on the display.
   const display = view.screens && screensOf(view.screens).length > 0 ? screenDisplay(deviceList(view, catalog, board)) : undefined
   const screens = view.screens && display ? [screensSection(catalog, view.screens, display.id)] : []
-  const sections = [...settings, ...deviceSections(defs, catalog, view, board), ...screens]
+  const sections = [...settings, ...deviceSections(catalog, view, board), ...screens]
   const program = programBootSections(defs, catalog, board, view)
   const made = linksOfBoard(view)
   const links: Section | undefined = made.length > 0 ? { id: linksRecordId(), frames: linkFrames(defs, catalog, made) } : undefined
@@ -268,7 +268,7 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
   const { settings, screens, sections, program, links, boot } = projectRecords(defs, catalog, board, view)
   const actions: Section[] = view.actions
     .filter((a) => a.steps.length > 0)
-    .map((a) => ({ id: actionRecordOf(a.id), frames: a.steps.map((s) => stepFrame(defs, catalog, s)) }))
+    .map((a) => ({ id: actionRecordOf(a.id), frames: a.steps.map((s) => stepFrame(catalog, s)) }))
   const tagRecord: Section = { id: PROJECT_TAG_RECORD_ID, frames: projectTagFrames(tag) }
   const records = [...sections, ...program.sections, ...(links ? [links] : []), ...actions]
   const tooBig = recordSizeProblems([...records, ...(boot ? [boot] : []), tagRecord])

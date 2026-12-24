@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeftRight, ListChecks, Lock, Play, Plus, RotateCcw } from 'lucide-react'
-import { bundledEnums, deviceCall, frameRequest, onboardActions, PIN_REF_SIZE } from '@backend'
+import { bundledEnums, frameRequest, onboardActions, PIN_REF_SIZE } from '@backend'
 import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, DeviceTile, EditableField, FormGrid, FormRow, PageShell, PaletteSearch, PanelHeader, RefPill, ScreenNote, TreeSlab, bestMatch, deviceIcon, matchesSearch, useErrorToast } from '@ui/components'
 import { JsonLayoutRenderer } from '@ui/framework'
 import type { LayoutNode } from '@ui/framework'
@@ -15,7 +15,7 @@ import { LiveBadge } from './DevicesExplorer'
 import { StepList } from './StepList'
 import { boardNameOf } from '../boards/boards'
 import { PinLiveCell } from './PinLive'
-import { admittedSeverities, defaultsDeviceId, pinModeLabel, pinStartOf, baseConfig, DEVICE_COMMANDS, devicePins, pinList, extraSettingCommands, isBuiltinType, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsChange, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, startSettings, stepCall, usedBy } from './devices'
+import { admittedSeverities, defaultsDeviceId, pinModeLabel, pinStartOf, baseConfig, devicePins, pinList, extraSettingCommands, isBuiltinType, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsChange, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, startSettings, stepCall, usedBy } from './devices'
 import { POLICY } from '../project/references'
 import { isInterfaceType } from '../interfaces/interfaces'
 import type { DeviceInfo } from './devices'
@@ -160,11 +160,11 @@ function OwnSettingCard({ device, command, state }: { device: DeviceInfo; comman
 /** The error policy a device starts with: its POLICY write in the start commands (`sys_device` starts at LOW, no actions). */
 interface Policy { readonly importance: number; readonly actions: readonly number[] }
 
-const isPolicyStep = (step: Step, state: DevicesState): boolean =>
+const isPolicyStep = (step: Step): boolean =>
   step.kind === 'device' && step.contract === POLICY.service && step.command === POLICY.command
 
-function policyOf(device: DeviceInfo, state: DevicesState): Policy {
-  const step = device.defaults.find((s) => isPolicyStep(s, state))
+function policyOf(device: DeviceInfo): Policy {
+  const step = device.defaults.find((s) => isPolicyStep(s))
   const args = step?.kind === 'device' ? (step.args ?? {}) : {}
   const actions = Array.isArray(args.actions) ? (args.actions as readonly number[]) : []
   return { importance: typeof args.importance === 'number' ? args.importance : 1, actions: Array.from({ length: 4 }, (_, i) => actions[i] ?? 0) }
@@ -173,12 +173,12 @@ function policyOf(device: DeviceInfo, state: DevicesState): Policy {
 /** The policy as the device's start command: the one policy step, replaced by a change. */
 const setPolicy = (device: DeviceInfo, state: DevicesState, policy: Policy) =>
   state.setDefaults(device, (steps) => [
-    ...steps.filter((s) => !isPolicyStep(s, state)),
+    ...steps.filter((s) => !isPolicyStep(s)),
     { kind: 'device', device: device.id, contract: POLICY.service, command: POLICY.command, args: { importance: policy.importance, actions: [...policy.actions] } },
   ])
 
 function PolicyCard({ device, state }: { device: DeviceInfo; state: DevicesState }) {
-  const policy = policyOf(device, state)
+  const policy = policyOf(device)
   const enums = bundledEnums()
   const importance = (enums.sys_device_importance_e?.members ?? []).map((m): Choice<number> => ({ value: m.value, label: m.alias ?? m.name, ...(m.description ? { description: m.description } : {}) }))
   // The four levels a policy answers: LOW to CRITICAL (NONE marks a context node, not a failure).
@@ -213,7 +213,7 @@ function PolicyCard({ device, state }: { device: DeviceInfo; state: DevicesState
 function StartCard({ device, state }: { device: DeviceInfo; state: DevicesState }) {
   // A pin's mode and interrupt are set in the pin's panel: the list names the pin, a click opens it.
   const pinSteps = device.defaults.filter((s) => isPinStart(s, device.id))
-  const kept = (s: Step) => !isPolicyStep(s, state) && !isPinStart(s, device.id)
+  const kept = (s: Step) => !isPolicyStep(s) && !isPinStart(s, device.id)
   return (
     <Card title="Run at start" subhead={state.scope === 'board' ? 'What the board runs on its own every time it loads, whatever the project: after this device is created.' : undefined}>
       {pinSteps.map((s, i) => {
@@ -232,12 +232,12 @@ function StartCard({ device, state }: { device: DeviceInfo; state: DevicesState 
 }
 
 function PinsCard({ device, state }: { device: DeviceInfo; state: DevicesState }) {
+  const errors = useErrors()
   const pins = devicePins(device)
   if (!pins) return null
   // The board profile mode shows a pin's name in its own field: only what is reserved is noted there.
   const notes = pinNotes(state.scope === 'board' ? { ...state.board, pinSetup: [] } : state.board, device.id)
   const users = usedBy(state.devices, device.id)
-  const errors = useErrors()
   return (
     <Card title="Pins">
       <div className="devices-pins">
@@ -373,7 +373,7 @@ function DeviceScreen({ device, state }: { device: DeviceInfo; state: DevicesSta
 /** Sends a step (a write) live: a device's to where the device is, its policy and a raw frame to this board. */
 const sendStep = async ({ services, catalog }: DevicesState, step: Step, label: string): Promise<void> => {
   if (step.kind === 'frame') await services.link.request(frameRequest(Uint8Array.from(step.bytes)), { label })
-  else if (step.contract === POLICY.service) await services.send(stepCall(services.link.defs, catalog, step), { label })
+  else if (step.contract === POLICY.service) await services.send(stepCall(catalog, step), { label })
   else await services.device(step.device, step.contract, step.command, step.args, { side: 'write', label })
 }
 

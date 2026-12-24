@@ -67,11 +67,8 @@ const readable = (command: CommandDef): boolean => command.read?.returns !== und
 const POWER = 'power'
 
 /**
- * Every command a reading can use, all about power: the power services' that read (`category` power: the power manager), and on
- * each device that has a power contract, its power contracts' and its own commands that read.
- */
-/**
- * Every reading a display can take: the power services' reads, then each device's power contracts and own reads. With a device's OPS
+ * Every reading a display can take: the power services' reads (`category` power: the power manager), then the reads of each
+ * device that has a power contract, its power contracts' and its own. With a device's OPS
  * answer (`opsOf`, read while connected) only what it answers (the DRV8962 reads a current, and only with its IPROPI pins wired).
  */
 export const readCommands = (catalog: ServiceCatalog, devices: readonly DeviceInfo[], opsOf?: (device: number) => DeviceOps | undefined): { readonly read: PowerRead; readonly label: string; readonly group: string }[] => [

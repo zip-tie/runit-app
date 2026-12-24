@@ -21,7 +21,6 @@ export const stepByte = (text: string, delta: number, max = 0xff): string => {
   return `0x${hexByte(next)}`
 }
 
-/** What a read shows of its bytes: hex always; one byte also decimal and binary; two also as a 16-bit number, both byte orders. */
 /**
  * Why a raw transfer to an address is not offered: a device of the project is on it (`owner`, its name), and the board refuses RAW
  * on an address a driver owns (sys_i2c_contract.md, ERR_I2C_ADDR_TAKEN); undefined for a free address.
@@ -29,6 +28,7 @@ export const stepByte = (text: string, delta: number, max = 0xff): string => {
 export const rawRefusal = (owner: string | undefined): string | undefined =>
   owner === undefined ? undefined : `${owner} owns this address: the board refuses raw transfers to it. Use its own commands in Devices.`
 
+/** What a read shows of its bytes: hex always; one byte also decimal and binary; two also as a 16-bit number, both byte orders. */
 export const describeBytes = (data: ArrayLike<number>): string[] => {
   const bytes = Array.from(data)
   const out = [hexBytes(bytes)]

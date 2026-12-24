@@ -140,8 +140,6 @@ export const updateVariable = (
   patch: Partial<Omit<ValueVariable, 'kind' | 'id'>> | Partial<Omit<ReferenceVariable, 'kind' | 'id'>> | Partial<Pick<FolderVariable, 'name' | 'description' | 'subscribed' | 'dynamic'>>,
 ): Variable[] => mapTree(tree, (v) => (v.id === id ? ({ ...v, ...patch } as Variable) : v))
 
-export const renameVariable = (tree: readonly Variable[], id: string, name: string): Variable[] => updateVariable(tree, id, { name })
-
 /** Moves a variable into another folder (or the top) at `index`. A folder cannot move into itself or into what it holds. */
 export const moveVariable = (tree: readonly Variable[], id: string, parentId: string | null, index?: number): Variable[] => {
   const location = locate(tree, id)

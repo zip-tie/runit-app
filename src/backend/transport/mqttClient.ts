@@ -1,3 +1,4 @@
+import { errorText } from '../errorText'
 import {
   connackErrorText,
   encodeConnect,
@@ -87,7 +88,7 @@ export class MqttClient {
       stream = await openStream()
     } catch (error) {
       if (gen !== this.connectGen) throw new Error('MQTT client disconnected')
-      const msg = error instanceof Error ? error.message : String(error)
+      const msg = errorText(error)
       this.setStatus({ state: 'disconnected', ...(label ? { label } : {}), error: msg })
       throw error
     }
@@ -115,7 +116,7 @@ export class MqttClient {
       })
     } catch (error) {
       this.teardownStream(false)
-      const msg = error instanceof Error ? error.message : String(error)
+      const msg = errorText(error)
       this.setStatus({ state: 'disconnected', ...(label ? { label } : {}), error: msg })
       throw error
     }
@@ -224,7 +225,7 @@ export class MqttClient {
     try {
       packets = this.decoder.push(chunk)
     } catch (error) {
-      this.handleDrop(error instanceof Error ? error.message : String(error))
+      this.handleDrop(errorText(error))
       return
     }
     for (const pkt of packets) this.dispatch(pkt)

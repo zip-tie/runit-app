@@ -32,16 +32,16 @@ const DEFAULT_GATT_CHR_UUID = parseInt(workspaceSpec.gatt.defaultCharUuid, 16)
 export const READ_REPLACES = "Read the board's values: they take the place of the project's own (Undo brings those back)"
 
 /** Source badge plus fixed-position Apply and Revert buttons (never shifting when values change). */
-export function SourceBar({ source, differs, kept, connected, busy, onApply, onDrop }: {
-  source: SettingSource; differs: boolean; kept: boolean; connected: boolean; busy: boolean; onApply: () => void; onDrop: () => void
+export function SourceBar({ source, differs, connected, busy, onApply, onDrop }: {
+  source: SettingSource; differs: boolean; connected: boolean; busy: boolean; onApply: () => void; onDrop: () => void
 }) {
-  const canApply = connected && (differs || (!kept && source === 'project'))
+  const canApply = connected && differs
   const canRevert = source === 'project'
   return (
     <span className="settings-actions">
       {source === 'project' && (differs
         ? <Badge tone="warning" title="Project values differ from what is currently on the board">not on board</Badge>
-        : <Badge tone="success" title={kept ? 'Saved in project and applied at boot after Write' : 'Matches board'}>{kept ? 'in project' : 'on board'}</Badge>)}
+        : <Badge tone="success" title="Saved in project and applied at boot after Write">in project</Badge>)}
       {source === 'board' && <Badge tone="info" title="Showing values read from the board">from board</Badge>}
       <Button
         size="sm"
@@ -55,7 +55,7 @@ export function SourceBar({ source, differs, kept, connected, busy, onApply, onD
       <Button
         size="sm"
         disabled={busy || !canRevert}
-        title={canRevert ? (kept ? 'Drop project override and use board values' : 'Revert unsaved changes') : 'No project override to revert'}
+        title={canRevert ? 'Drop project override and use board values' : 'No project override to revert'}
         onClick={onDrop}
       >
         <Download aria-hidden="true" />Revert
@@ -65,13 +65,11 @@ export function SourceBar({ source, differs, kept, connected, busy, onApply, onD
 }
 
 function FormCard({ group, state, context }: { group: SettingGroup; state: BoardSettingsState; context: PinContext }) {
-  const kept = group.recordId !== undefined
-  const source = kept ? state.formSource(group) : state.formDiffers(group) ? 'project' : state.formSource(group)
   return (
     <Card title={settingTitle(group.command)} help={group.command.write?.description ?? group.command.description}
-      actions={<SourceBar source={source} differs={state.formDiffers(group)} kept={kept} connected={state.connected} busy={state.busy !== undefined}
+      actions={<SourceBar source={state.formSource(group)} differs={state.formDiffers(group)} connected={state.connected} busy={state.busy !== undefined}
         onApply={() => state.applyForm(group)} onDrop={() => state.dropForm(group)} />}>
-      <FieldsForm layout={group.layout} values={state.formValues(group)} context={context} disabled={!kept && !state.connected}
+      <FieldsForm layout={group.layout} values={state.formValues(group)} context={context}
         onChange={(values: FieldValues) => state.changeForm(group, values)} />
     </Card>
   )
@@ -92,7 +90,7 @@ function TableCard({ table, state, nameOf }: { table: SettingTable; state: Board
     state.changeTable(table, rows.map((r, i) => (i === row ? { ...r, cells: r.cells.map((c, j) => (j === index ? value : c)) } : r)))
   return (
     <Card title={settingTitle(table.command)} help={table.command.write?.description ?? table.command.description}
-      actions={<SourceBar source={state.tableSource(table)} differs={state.tableDiffers(table)} kept connected={state.connected} busy={state.busy !== undefined}
+      actions={<SourceBar source={state.tableSource(table)} differs={state.tableDiffers(table)} connected={state.connected} busy={state.busy !== undefined}
         onApply={() => state.applyTable(table)} onDrop={() => state.dropTable(table)} />}>
       {rows.length === 0
         ? <ScreenNote>{state.connected ? 'Reading board rails…' : 'Connect the board to view power rail responses.'}</ScreenNote>
@@ -138,7 +136,7 @@ function GattEditor({ section, state, registry }: { section: SettingSection; sta
       <Card
         title="Bluetooth services"
         help="Custom BLE characteristics for exchanging data with the board. Apply rebuilds them immediately (briefly interrupting the connection); toolbar Write saves them across restarts."
-        actions={<SourceBar source={state.gattSource()} differs={state.gattDiffers()} kept connected={state.connected} busy={state.busy !== undefined}
+        actions={<SourceBar source={state.gattSource()} differs={state.gattDiffers()} connected={state.connected} busy={state.busy !== undefined}
           onApply={() => state.applyGatt(section)} onDrop={() => state.dropGatt()} />}
       >
         <ActionRow inline>

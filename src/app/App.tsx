@@ -1,9 +1,7 @@
-import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CheckCheck, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, FlaskConical, Pencil, Play, Redo2, RotateCw, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Wifi, WifiOff, Workflow, Folder, RefreshCw, MonitorSmartphone, Cast, MonitorPlay } from 'lucide-react'
+import { ArrowLeftRight, CircleHelp, PanelLeft, PanelRight, Redo2, SlidersHorizontal, Trash2, Undo2, Workflow, RefreshCw } from 'lucide-react'
 import { bundledServiceCatalog, mqttMac, RunitLink } from '@backend'
 import type { LinkState } from '@backend'
-import { ErrorToastProvider, HelpOverlay, MenuOption, OptionMenu, PanelHeader, ScreenNote, SegmentedSwitch, ToggleChip, useErrorToast } from '@ui/components'
-import { resolveIcon } from '@ui/framework'
-import workspaceSpec from './ui-specs/workspace.json'
+import { ErrorToastProvider, HelpOverlay, ScreenNote, SegmentedSwitch, useErrorToast } from '@ui/components'
 import { usePersistedChoice, usePersistedFlag } from '@ui/hooks/useStorage'
 import { DetailsPanel, ExplorerPanel, MainScreen, PanelToggle, ResizeHandle, WorkspaceShell } from '@ui/layout/WorkspaceLayout'
 import { usePanels } from '@ui/layout/usePanels'
@@ -11,7 +9,7 @@ import { ConnectionPanel } from './connection/ConnectionPanel'
 import type { LinkedRow } from './connection/ConnectionPanel'
 import { useLink } from './connection/useLink'
 import type { MqttSettings } from './connection/useLink'
-import { canPause, useVm } from './useVm'
+import { useVm } from './useVm'
 import { DebugPanel } from './run/DebugPanel'
 import { useRunSettings } from './run/useRunSettings'
 import { LiveContext } from './run/live'
@@ -41,7 +39,7 @@ import { useAppPrefs } from './appSettings/AppPrefs'
 import { READ_REPLACES, SettingsScreen, SettingsSection } from './settings/SettingsScreen'
 import { FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER } from './settings/gatt'
 import { MqttChannelsSection } from './settings/MqttChannelsCard'
-import { APP_TAB, BOARDS_TAB, CONNECTIONS_TAB, DISPLAY_TAB, I2C_TAB, interfaceTab, POWER_TAB, SPI_TAB, UART_TAB, WIFI_MQTT_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn, sectionTab } from './project/ProjectTabs'
+import { APP_TAB, BOARDS_TAB, CONNECTIONS_TAB, DISPLAY_TAB, I2C_TAB, interfaceTab, POWER_TAB, SPI_TAB, UART_TAB, WIFI_MQTT_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn } from './project/ProjectTabs'
 import { WifiMqttScreen } from './wifi/WifiMqttScreen'
 import { DisplayScreen } from './display/DisplayScreen'
 import { useRemotes } from './remote/useRemotes'
@@ -68,10 +66,9 @@ import type { WorkspaceKeys } from './boards/workspaceKeys'
 import { clearConsole, CONSOLE_SHOWS, CONSOLE_TABS, consoleShown, ConsoleExplorer, ConsoleScreen } from './console/ConsoleScreen'
 import type { ConsoleShow } from './console/ConsoleScreen'
 import { ConsoleContext, useConsole } from './console/useConsole'
-import type { ConsoleJumps } from './console/useConsole'
-import { draftForVariable, findVariable, toPath } from '@engine'
+import { consoleJumps } from './console/jumps'
+import { draftForVariable, toPath } from '@engine'
 import { useCode } from './code/useCode'
-import { pathOf } from './code/variables'
 import { VariableDetails, VariablesEditor } from './code/VariableScreen'
 import { VariablesExplorer } from './code/VariablesExplorer'
 import { projectDiagnostics, useBlocks } from './code/useBlocks'
@@ -88,7 +85,6 @@ import { defaultReadings, readablePower } from './power/powerDisplay'
 import type { CodeState } from './code/useCode'
 import { useScreens } from './screens/useScreens'
 import { SimulatedHardware } from './sim/SimulatedHardware'
-import { rotationLabel, screensOf } from './screens/screens'
 import { ScreensExplorer } from './screens/ScreensExplorer'
 import { WidgetPalette } from './screens/WidgetPalette'
 import { ScreenCanvas } from './screens/ScreenCanvas'
@@ -99,14 +95,15 @@ import type { OtherProgram, ScreenSource } from './screens/screenBindings'
 import { BoardTwins, withBoards } from './screens/boardTwins'
 import type { TwinRequest } from './useVm'
 import { NEEDS_BOARD } from './connection/needsBoard'
-
-/** The screens, as tabs along the top of the left panel (the Console's on the right), loaded from `ui-specs/workspace.json`. */
-type ViewName = 'Project' | 'Devices' | 'Code' | 'Screens' | 'Console'
-const VIEWS = workspaceSpec.views.map((v) => ({
-  name: v.name as ViewName,
-  icon: resolveIcon(v.icon),
-  title: v.title,
-}))
+import { BoardSwitch } from './shell/BoardSwitch'
+import type { BoardChoice } from './shell/BoardSwitch'
+import { linkView } from './shell/linkView'
+import { RunButtons } from './shell/RunButtons'
+import { SummaryCard } from './shell/SummaryCard'
+import { ToolbarButton } from './shell/ToolbarButton'
+import { leftViews, ViewButton, ViewTabs } from './shell/ViewTabs'
+import type { ViewName } from './shell/ViewTabs'
+import { CodeTools, ConsoleTools, ScreensTools } from './shell/ViewTools'
 
 /**
  * Code has two screens, switched by the first button of the action bar: the details (lists and forms) and the canvas (a drawing
@@ -121,76 +118,6 @@ type CodePalette = (typeof CODE_PALETTES)[number][0]
 const SCREEN_PALETTES = [['widgets', 'Widgets'], ['screens', 'Screens'], ['vm', 'Variables']] as const
 type ScreenPalette = (typeof SCREEN_PALETTES)[number][0]
 
-/** The left panel's tabs. The Console is not among them: its tab is on the right of the frame (`ViewButton`), with its red dot. */
-const LEFT_VIEWS = VIEWS.filter((v) => v.name !== 'Console')
-
-/** One screen's tab. `unread`: the console's unread errors, a red dot that blinks in the icon's corner. */
-function ViewButton({ name, selected, unread = 0, onSelect }: { name: ViewName; selected: boolean; unread?: number; onSelect: () => void }) {
-  const { icon: Icon, title } = VIEWS.find((v) => v.name === name)!
-  return (
-    <button className={`view-tab ${selected ? 'selected' : ''}`.trim()} role="tab" aria-selected={selected} title={unread ? `${title}: ${unread} errors not read` : title} aria-label={title} onClick={onSelect}>
-      <Icon aria-hidden="true" />
-      {unread ? <span className="view-mark" aria-hidden="true" /> : null}
-    </button>
-  )
-}
-
-/** The left panel's tabs; in the board profile mode there is no program and no screens, so no Code and no Screens. */
-/** The views the left panel's tabs offer: the board profile mode has no program, so no Code or Screens. */
-const leftViews = (profile: boolean) => LEFT_VIEWS.filter(({ name }) => !profile || (name !== 'Code' && name !== 'Screens'))
-
-function ViewTabs({ view, onView, profile }: { view: ViewName; onView: (view: ViewName) => void; profile: boolean }) {
-  return (
-    <div className="view-menu" role="tablist" aria-label="Current view">
-      {leftViews(profile).map(({ name }) => <ViewButton key={name} name={name} selected={view === name} onSelect={() => onView(name)} />)}
-    </div>
-  )
-}
-
-/**
- * One of the two sub-cards of the card at the top of the Project view's left panel: the project itself
- * (a click opens its page, the list of projects) and its board profile (a click enters the board profile mode, on the profile's
- * page: the profile as a file). `selected`: its page is the one shown. `board`: in the view of another board of the project, its
- * name, a second line under the project's.
- */
-function SummaryCard({ kind, name, board, selected, onOpen }: { kind: 'project' | 'profile'; name: string; board?: string; selected: boolean; onOpen: () => void }) {
-  const profile = kind === 'profile'
-  const Icon = profile ? Cpu : Folder
-  return (
-    <div className={`project-summary is-${kind} ${selected ? 'is-selected' : ''}`.trim()} role="button" tabIndex={0} aria-pressed={selected}
-      aria-label={`${profile ? 'Board profile' : 'Project'}: ${name}${board ? `, ${board}` : ''}`} title={`${name}${board ? ` – ${board}` : ''}
-${profile ? 'The board profile: what the board is (its devices, interfaces, display, power and connections)' : 'The project and the list of projects'}`}
-      onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen() } }}>
-      <PanelHeader icon={<Icon aria-hidden="true" />} title={board ? <span className="project-summary-two"><span>{name}</span><small>{board}</small></span> : name} />
-    </div>
-  )
-}
-
-/** How the connection button looks in each state of the link (colours: styles/status.css). */
-const LINK_VIEW: Record<LinkState, { tone: string; Icon: typeof Bluetooth; title: string }> = {
-  connected: { tone: 'status-ok', Icon: BluetoothConnected, title: 'Bluetooth: connected' },
-  reconnecting: { tone: 'status-lost', Icon: BluetoothOff, title: 'Bluetooth: connection lost, reconnecting…' },
-  connecting: { tone: 'status-warn', Icon: Bluetooth, title: 'Bluetooth: connecting…' },
-  idle: { tone: 'status-warn', Icon: Bluetooth, title: 'Bluetooth: not connected' },
-  closed: { tone: 'status-warn', Icon: BluetoothOff, title: 'Bluetooth: closed' },
-}
-
-const SIM_LINK_VIEW: Record<LinkState, { tone: string; Icon: typeof FlaskConical; title: string }> = {
-  connected: { tone: 'status-ok', Icon: FlaskConical, title: 'Simulated board: connected' },
-  reconnecting: { tone: 'status-lost', Icon: FlaskConical, title: 'Simulated board: connection lost, reconnecting…' },
-  connecting: { tone: 'status-warn', Icon: FlaskConical, title: 'Simulated board: starting…' },
-  idle: { tone: 'status-warn', Icon: FlaskConical, title: 'Simulated board: off' },
-  closed: { tone: 'status-warn', Icon: FlaskConical, title: 'Simulated board: closed' },
-}
-
-const MQTT_LINK_VIEW: Record<LinkState, { tone: string; Icon: typeof Wifi; title: string }> = {
-  connected: { tone: 'status-ok', Icon: Wifi, title: 'MQTT: session connected' },
-  reconnecting: { tone: 'status-lost', Icon: WifiOff, title: 'MQTT: connection lost, reconnecting…' },
-  connecting: { tone: 'status-warn', Icon: Wifi, title: 'MQTT: connecting…' },
-  idle: { tone: 'status-warn', Icon: WifiOff, title: 'MQTT: not connected' },
-  closed: { tone: 'status-warn', Icon: WifiOff, title: 'MQTT: closed' },
-}
-
 /**
  * The app: its connection to one board, the boards linked with that one (remote/), and a persistent workspace for each
  * board of the project. Every board's view is the same thing; which of them the app is connected to is told by the
@@ -203,13 +130,6 @@ export function App() {
       <AppContent />
     </ErrorToastProvider>
   )
-}
-
-/** A board the app can show: its id, its name, whether its link is up. */
-interface BoardChoice {
-  readonly id: number
-  readonly name: string
-  readonly ready: boolean
 }
 
 /** The link a board's view works over, and its state. */
@@ -226,7 +146,7 @@ function AppContent() {
   // One project holds every board: a board's view edits its part of it (useProject.ts `useBoardView`).
   const project = useProject(showError)
   const { edit, editReported, current } = project
-  const { boards, links, mqtt } = project.project
+  const { boards, mqtt } = project.project
   const [picked, setPicked] = useState<number | undefined>()
   const shownBoard = boards.find((b) => b.id === picked) ?? boards[0]!
   const shown = shownBoard.id
@@ -359,7 +279,6 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const behind = connected.board !== undefined && !direct
   /** It runs a power manager: read from the connected board; a linked one is taken to. */
   const powerRuns = !direct || connected.read?.power === true
-  const { reason, board: myBoard, searching, bluetoothOff, available, scan, choose, cancelScan, connect, disconnect } = main
   const { theme } = useAppPrefs()
   const panels = usePanels()
   const runSettings = useRunSettings()
@@ -507,7 +426,6 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // (Display, Interfaces); no Code, no program, no project settings (Connections, Power). Read and Write act on the profile.
   const [profileMode, setProfileMode] = useState(false)
   const interfaceFree = { uart: freeCount(devices.catalog, devices.devices, project.project, 'uart', devices.board.platform), i2c: freeCount(devices.catalog, devices.devices, project.project, 'i2c', devices.board.platform), spi: freeCount(devices.catalog, devices.devices, project.project, 'spi', devices.board.platform) }
-  const profileEdit = profileMode
   const ed = profileMode ? boardEditor : devices
   /** The selected device is an alias that would come back by itself. */
   const knownElsewhere = !profileMode && devices.selectedDevice !== undefined && isKnownRemoteDevice(project.project, devices.selectedDevice)
@@ -520,11 +438,11 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     setProjectTab(PROJECT_TAB)
   }
   // One Undo / Redo, in the order the steps were made, over what the screens show: this board's part, the whole project
-  // (its boards, links, names), the board profile and the unwritten board settings. The board profile mode shows the
-  // profile, and of the project only which profile it is.
+  // (its boards, links, names) and the board profile. The board profile mode shows the profile, and of the project only which
+  // profile it is.
   const undoStores = profileMode
     ? [boardProfile, onlySteps(project, whole.histories.parts.get(id), (before, after) => before.profile !== after.profile)]
-    : [project, whole, boardProfile, boardSettings.unwritten]
+    : [project, whole, boardProfile]
   const toUndo = nextUndo(undoStores)
   const toRedo = nextRedo(undoStores)
   const runUndo = () => toUndo?.undo()
@@ -575,64 +493,14 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const board = useConsole(link, state, devices.interpreter, `runit.errors.seen.${id}`)
   const [consoleShow, setConsoleShow] = usePersistedChoice<ConsoleShow>('runit.console.show', CONSOLE_SHOWS, 'all')
   const [consoleSubject, setConsoleSubject] = useState<string | undefined>()
-  const jumps: ConsoleJumps = {
-    target: (ref) => {
-      // An object of the program on the board that is a variable of the project: the Code view, with it selected.
-      const found = board.interpreter.target(ref) as { kind?: string; variable?: string } | undefined
-      if (found?.kind === 'variable' && found.variable !== undefined && findVariable(code.tree, found.variable)) {
-        const id = found.variable
-        return { kind: 'other', name: pathOf(code.tree, id) ?? id, open: () => { setProfileMode(false); showCentre('Code'); pickVariable.select(id) } }
-      }
-      // A block of the program: the Code view, with it selected.
-      const block = found as { kind?: string; block?: string } | undefined
-      if (block?.kind === 'block' && block.block !== undefined && blocks.program.blocks.some((b) => b.id === block.block)) {
-        const id = block.block
-        return { kind: 'other', name: blocks.nameOf(id), open: () => { setProfileMode(false); showCentre('Code'); blocks.select(id) } }
-      }
-      const remoteTarget = (boardId: number, devId: number) => {
-        const boardLabel = boardNameOf(project.project, boardId) ?? `Board ${boardId}`
-        const found = remoteDeviceOf(boardId, devId, remoteContext, boardsOf, devices.devices)
-        const remoteDev = remoteContext.find((c) => c.boardId === boardId)?.devices.find((d) => d.id === devId)
-        const alias = found?.alias
-        const devLabel = found?.name ?? `Device ${devId}`
-        const name = devLabel.startsWith(boardLabel) ? devLabel : `${boardLabel}: ${devLabel}`
-        const open = () => {
-          if (openRemoteDevice(boardId, devId)) return
-          if (alias) { openDevice({ kind: 'device', id: alias.id }) }
-        }
-        return { name, remoteDev, alias, open }
-      }
-      const device = (id: number) => devices.devices.find((d) => d.id === id)
-      if (ref.kind === 'device') {
-        if (ref.scope?.kind === 'board') {
-          const { name, open } = remoteTarget(ref.scope.id, ref.id)
-          return { kind: 'device', name, open }
-        }
-        const d = device(ref.id)
-        return d && { kind: 'device', name: d.name, open: () => { openDevice({ kind: 'device', id: d.id }) } }
-      }
-      if ((ref.kind === 'pin' || ref.kind === 'channel') && ref.scope?.kind === 'device') {
-        if (ref.scope.scope?.kind === 'board') {
-          const { name, remoteDev, alias, open } = remoteTarget(ref.scope.scope.id, ref.scope.id)
-          const pinAlias = remoteDev?.pinAliases.get(ref.id) ?? alias?.pinAliases.get(ref.id)
-          return ref.kind === 'pin'
-            ? { kind: 'device', name, detail: pinAlias ? `#${ref.id} ${pinAlias}` : `#${ref.id}`, open }
-            : { kind: 'device', name, detail: `Channel ${ref.id}`, open }
-        }
-        const d = device(ref.scope.id)
-        if (!d) return undefined
-        return ref.kind === 'pin'
-          ? { kind: 'device', name: d.name, detail: devices.pinName(d.id, ref.id), open: () => { showCentre('Devices'); devices.selectPin(d.id, ref.id) } }
-          : { kind: 'device', name: d.name, detail: `Channel ${ref.id}`, open: () => { openDevice({ kind: 'device', id: d.id }) } }
-      }
-      if (ref.kind === 'router_key') {
-        if (ref.id === link.defs.keys.project) return { kind: 'settings', name: 'Project', open: () => { openTab(PROJECT_TAB) } }
-        const s = settingTabs.find((t) => t.service.key === ref.id)
-        return s && { kind: 'settings', name: s.title, open: () => { openTab(sectionTab(s)) } }
-      }
-      return undefined
-    },
-  }
+  const jumps = consoleJumps({
+    found: (ref) => board.interpreter.target(ref), tree: code.tree, blocks: blocks.program.blocks, blockName: blocks.nameOf, devices: devices.devices, pinName: devices.pinName,
+    boardName: (board) => boardNameOf(project.project, board), remoteDevice: (board, device) => remoteDeviceOf(board, device, remoteContext, boardsOf, devices.devices),
+    remoteDevices: (board) => remoteContext.find((c) => c.boardId === board)?.devices, projectKey: link.defs.keys.project, sections: settingTabs,
+    openVariable: (id) => { setProfileMode(false); showCentre('Code'); pickVariable.select(id) },
+    openBlock: (id) => { setProfileMode(false); showCentre('Code'); blocks.select(id) },
+    openDevice, openRemoteDevice, openPin: (device, pin) => { showCentre('Devices'); devices.selectPin(device, pin) }, openTab,
+  })
   const pinContext = { devices: devices.devices, board: devices.board }
   const nameOf = (id: number) => devices.devices.find((d) => d.id === id)?.name ?? 'Board'
   const settingsCards = tabSettings.map((s) => <SettingsSection key={s.service.id} title={projectTab !== POWER_TAB} section={s} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />)
@@ -659,6 +527,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     setConnectionOpen(false); setDebugOpen(false)
     panels.setRightOpen(!showing)
   }
+  const details = { any: detailsKey !== undefined, shown: panels.rightOpen && !covered && detailsKey !== undefined, toggle: () => toggleDetails() }
   // A double-click on a screen's object opens its details: the press before it has selected it already, so a toggle would hide them.
   const openDetails = () => {
     setConnectionOpen(false); setDebugOpen(false)
@@ -684,13 +553,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     panels.setRightOpen(true)
   }
 
-  // The connection button is the app's, whichever board is shown: Bluetooth, MQTT or the simulated board.
-  const { tone, Icon: LinkIcon, title: linkTitle } = main.transport === 'mqtt'
-    ? MQTT_LINK_VIEW[main.state]
-    : main.transport === 'sim' ? SIM_LINK_VIEW[main.state]
-    : !available ? { tone: 'status-warn', Icon: BluetoothOff, title: 'This browser has no Web Bluetooth' }
-    : bluetoothOff ? { tone: 'status-lost', Icon: BluetoothOff, title: "Bluetooth is off on this computer: turn it on (the board is looked for until then)" }
-    : LINK_VIEW[main.state]
+  // The connection button is the app's, whichever board is shown.
+  const { tone, Icon: LinkIcon, title: linkTitle } = linkView(main)
   // The details panel is open only while it has something to show (so far the connection panel); closing that collapses it.
   const closeDetails = () => {
     setConnectionOpen(false); setDebugOpen(false)
@@ -724,93 +588,14 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     panels.setRightOpen(true)
     frame.widenRight()
   }
-  // Which board the app shows: with two boards the button switches between them, with more it lists them. Its colour:
-  // the shown board's link (on the connected board, its links with every other one). The list opens under the button,
-  // fixed to the window: the collapsed column clips what leaves it.
-  const [boardMenu, setBoardMenu] = useState<{ readonly top: number; readonly right: number } | undefined>()
-  const otherBoards = choices.filter((c) => c.id !== id)
-  const ready = direct ? otherBoards.every((c) => c.ready) : state === 'connected'
-  const remoteTone = ready ? 'status-ok' : state === 'reconnecting' ? 'status-lost' : 'status-warn'
   const shownName = project.project.name
   const connectedName = boardNameOf(whole.project, connected.board)
-  useEffect(() => {
-    if (!boardMenu) return
-    const close = () => setBoardMenu(undefined)
-    document.addEventListener('click', close)
-    return () => document.removeEventListener('click', close)
-  }, [boardMenu])
-  const boardsButton = choices.length > 0 && (
-    <span className="board-switch">
-      <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
-        className={`${remoteTone} ${behind ? 'selected' : ''}`.trim()} aria-label="Boards" aria-haspopup={choices.length > 2 ? 'listbox' : undefined} aria-expanded={choices.length > 2 ? !!boardMenu : undefined}
-        data-help="Switches the app between the project's boards: each has its own view of its part of the project."
-        title={choices.length > 2 ? `Showing ${shownName}: choose a board` : `Showing ${shownName}: show ${otherBoards[0]!.name}${otherBoards[0]!.ready ? ' (its link is up)' : ''}`}
-        onClick={(event) => {
-          if (choices.length > 2) {
-            event.stopPropagation()
-            const at = event.currentTarget.getBoundingClientRect()
-            setBoardMenu(boardMenu ? undefined : { top: at.bottom + 4, right: window.innerWidth - at.right })
-            return
-          }
-          onShow(otherBoards[0]!.id)
-        }}>
-        <ArrowLeftRight aria-hidden="true" />
-      </button>
-      {boardMenu && (
-        <OptionMenu className="board-switch-menu" style={{ top: boardMenu.top, right: boardMenu.right }} aria-label="Board to show" onCancel={() => setBoardMenu(undefined)}>
-          {choices.map((c) => (
-            <MenuOption key={c.id} selected={c.id === id} title={c.id === connected.board ? 'The connected board' : c.ready ? undefined : 'Its link is not up'} onChoose={() => { setBoardMenu(undefined); onShow(c.id) }}>
-              {c.name}
-            </MenuOption>
-          ))}
-        </OptionMenu>
-      )}
-    </span>
-  )
-  const [mode, setMode] = [codeMode, setCodeMode]
+  const boardsButton = choices.length > 0 && <BoardSwitch choices={choices} shown={id} name={shownName} {...(connected.board !== undefined ? { connected: connected.board } : {})} state={state} onShow={onShow} />
 
-  // The right toolbar. Open header: the safe stop, Run (Pause while the program runs), the eye, the bug, Write, the console and the
-  // connection; outside the Code view of the program's buttons only Run / Pause, always in its place. Collapsed: the corner of the header is always
-  // the connection; the column under it is Run / Pause, the eye, the bug, Write and the console, and the safe stop at its foot. The safe
-  // stop is always there: a device moves without a program too, driven from its panel. Write sends the project to the board from every view; Read (into the project) stands before it in Devices and Project.
-  const runButtons = (
-    <>
-      {profileMode ? null : vm.running ? (
-        <button className="status-lost" aria-label="Pause" data-help="Pauses the program on the board; Run goes on from where it paused." disabled={!vm.canStop}
-          title={!canPause(vm.stepping) ? 'The program is stepped: it waits for each step by itself (Debug, Continuous runs it on)' : vm.stale ? 'Pause the program: it changed, Run then loads the new one' : vm.real ? 'Pause the program on the board' : 'Pause (a simulation)'} onClick={() => void vm.stop()}>
-          <Pause aria-hidden="true" />
-        </button>
-      ) : (
-        <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
-          className={vm.canRun ? 'status-ok' : ''} aria-label="Run" data-help="Loads the program into the board and runs it; while it runs, this is Pause." disabled={!vm.canRun}
-          title={state !== 'connected' ? NEEDS_BOARD : vm.busy ? 'Wait for the last command to end' : 'Load the program into the board and run it'} onClick={() => void vm.run('run')}>
-          <Play aria-hidden="true" />
-        </button>
-      )}
-      {view === 'Code' && !profileMode && (<>
-      <button className={vm.live.mode === 'live' ? 'selected' : ''} aria-label="Live view" aria-pressed={vm.live.mode === 'live'} data-help="Shows which blocks act and what the variables and the outputs hold, as it happens. On a running program it only starts watching it." disabled={!vm.canWatch}
-        title={vm.live.mode === 'live' ? 'Watching the program live (press to stop watching; it keeps running)' : state !== 'connected' ? NEEDS_BOARD : vm.busy ? 'Wait for the last command to end' : vm.running && !vm.stale ? 'Watch the running program live' : 'Run the program and watch it live'} onClick={() => void vm.watchLive()}>
-        <Eye aria-hidden="true" />
-      </button>
-      <button className={vm.live.mode === 'debug' || (debugOpen && panels.rightOpen) ? 'selected' : ''} aria-label="Debug" aria-pressed={debugOpen && panels.rightOpen} data-help="Debug: step by step or loop by loop, in slow motion, with every block's output."
-        title="Debug: stepping, slow motion and every block's output" onClick={openDebug}>
-        <Bug aria-hidden="true" />
-      </button>
-      </>)}
-      {profileMode && (view === 'Devices' || view === 'Project') && (
-        <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
-        aria-label="Read the board profile" data-help="Reads the profile the board holds into the board profile mode, chosen in the profile list." title={state !== 'connected' ? NEEDS_BOARD : 'Read the profile the board holds (chosen in the profile list)'}
-          className="profile-io" disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.read}>
-          <span className="profile-io-icon" aria-hidden="true"><Cpu /><ArrowDown /></span>
-        </button>
-      )}
-      <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
-        aria-label={profileMode ? 'Write the board profile' : 'Write to the board'} data-help="Writes the project to the board: the settings it keeps, its devices, their start commands, the program and the actions. In the board profile mode: the board's profile, and the board restarts." title={state !== 'connected' ? NEEDS_BOARD : profileMode ? 'Write the board profile to the board (it restarts to create its devices)' : ed.problems.length > 0 ? `Write is refused until ${ed.problems.length === 1 ? 'a mistake' : `${ed.problems.length} mistakes`} of the project ${ed.problems.length === 1 ? 'is' : 'are'} fixed: the Project page lists ${ed.problems.length === 1 ? 'it' : 'them'}` : ed.pending ? 'Write to the board: there are changes to write (the devices, their start commands, the program and the actions)' : 'Write to the board: the devices, their start commands, the program and the actions (the stored project)'}
-        className={profileMode ? 'profile-io' : ed.pending ? 'toolbar-pending' : undefined} disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.write}>
-        {profileMode ? <span className="profile-io-icon" aria-hidden="true"><Cpu /><ArrowUp /></span> : <HardDriveUpload aria-hidden="true" />}
-      </button>
-    </>
-  )
+  // The right toolbar. Open header: the safe stop, the program's buttons and Write (RunButtons), the console and the connection.
+  // Collapsed: the corner of the header is always the connection; the column under it is the rest, and the safe stop at its foot.
+  // The safe stop is always there: a device moves without a program too, driven from its panel.
+  const runButtons = <RunButtons vm={vm} ed={ed} view={view} profileMode={profileMode} connected={state === 'connected'} debugShown={debugOpen && panels.rightOpen} onDebug={openDebug} />
   // The right header's buttons in a row: the collapse toggle, the safe stop, runButtons, the console, the boards, the link.
   const shownRunButtons = profileMode ? (view === 'Devices' || view === 'Project' ? 2 : 1) : view === 'Code' ? 4 : 2
   const frame = panels.fit({
@@ -824,16 +609,14 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     panels.setLeftOpen(true)
   }
   const safeStopButton = (
-    <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
-      className="status-lost safe-stop" aria-label="Safe stop" title={vm.canSafeStop ? 'Safe stop: the board stops the program and switches off everything' : NEEDS_BOARD} disabled={!vm.canSafeStop} onClick={() => void vm.safeStop()}>
+    <ToolbarButton className="status-lost safe-stop" label="Safe stop" title={vm.canSafeStop ? 'Safe stop: the board stops the program and switches off everything' : NEEDS_BOARD} disabled={!vm.canSafeStop} onClick={() => void vm.safeStop()}>
       <span className="safe-stop-label" aria-hidden="true">STOP</span>
-    </button>
+    </ToolbarButton>
   )
   const linkButton = (
-    <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
-      className={`link-toggle ${tone} ${connectionOpen && panels.rightOpen ? 'selected' : ''}`} aria-label="Connection" data-help="The connection to the board: connect, scan for one, or switch to another." title={linkTitle} aria-pressed={connectionOpen && panels.rightOpen} onClick={openConnection}>
+    <ToolbarButton className={`link-toggle ${tone}`} selected={connectionOpen && panels.rightOpen} label="Connection" help="The connection to the board: connect, scan for one, or switch to another." title={linkTitle} pressed={connectionOpen && panels.rightOpen} onClick={openConnection}>
       <LinkIcon aria-hidden="true" />
-    </button>
+    </ToolbarButton>
   )
   // The board holds another profile than the project's: what differs, and Write or take the board's (the Project landing page and
   // the board profile page).
@@ -917,114 +700,36 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
             <>
               {view === 'Code' && (
                 // One button, a full touch target: it shows the screen it switches to.
-                <button className="bar-mode-toggle" aria-label={mode === 'canvas' ? 'Show the details' : 'Show the canvas'} data-help="Switches between the lists and settings of this screen and its drawing." title={mode === 'canvas' ? 'Details: lists and settings' : 'Canvas: the drawing'} onClick={() => setMode(mode === 'canvas' ? 'details' : 'canvas')}>
-                  {mode === 'canvas' ? <SlidersHorizontal aria-hidden="true" /> : <Workflow aria-hidden="true" />}
-                </button>
+                <ToolbarButton className="bar-mode-toggle" label={codeMode === 'canvas' ? 'Show the details' : 'Show the canvas'} help="Switches between the lists and settings of this screen and its drawing." title={codeMode === 'canvas' ? 'Details: lists and settings' : 'Canvas: the drawing'} onClick={() => setCodeMode(codeMode === 'canvas' ? 'details' : 'canvas')}>
+                  {codeMode === 'canvas' ? <SlidersHorizontal aria-hidden="true" /> : <Workflow aria-hidden="true" />}
+                </ToolbarButton>
               )}
-              <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
-                aria-label="Undo" data-help="Undoes the last change (Ctrl+Z)." title="Undo (Ctrl+Z)" disabled={!toUndo} onClick={runUndo}><Undo2 aria-hidden="true" /></button>
-              <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
-                aria-label="Redo" data-help="Redoes the change that was undone (Ctrl+Y)." title="Redo (Ctrl+Y)" disabled={!toRedo} onClick={runRedo}><Redo2 aria-hidden="true" /></button>
+              <ToolbarButton label="Undo" help="Undoes the last change (Ctrl+Z)." title="Undo (Ctrl+Z)" disabled={!toUndo} onClick={runUndo}><Undo2 aria-hidden="true" /></ToolbarButton>
+              <ToolbarButton label="Redo" help="Redoes the change that was undone (Ctrl+Y)." title="Redo (Ctrl+Y)" disabled={!toRedo} onClick={runRedo}><Redo2 aria-hidden="true" /></ToolbarButton>
               {pageRead && (
-                <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
-                  aria-label="Read this page" data-help="Reads what this page shows from the board again." title={pageRead.disabled && state !== 'connected' ? NEEDS_BOARD : pageSection ? READ_REPLACES : 'Read this page from the board'} disabled={pageRead.disabled} onClick={pageRead.run}>
+                <ToolbarButton label="Read this page" help="Reads what this page shows from the board again." title={pageRead.disabled && state !== 'connected' ? NEEDS_BOARD : pageSection ? READ_REPLACES : 'Read this page from the board'} disabled={pageRead.disabled} onClick={pageRead.run}>
                   <RefreshCw aria-hidden="true" />
-                </button>
+                </ToolbarButton>
               )}
               {(view === 'Devices' || view === 'Project') && (
                 <>
                   {view === 'Devices' && (
-                    <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
-                      className="toolbar-danger" aria-label="Remove the device from the project" data-help="Removes the selected device from the project. It leaves the board at the next write." title={ed.locked ? 'The profile is locked: unlock it to remove a device' : knownElsewhere ? 'This device is on another board: remove it there or forget that board' : profileMode ? 'Remove the selected device from the board profile (it leaves the board at the next write)' : 'Remove the selected device from the project (it leaves the board at the next write)'}
+                    <ToolbarButton className="toolbar-danger" label="Remove the device from the project" help="Removes the selected device from the project. It leaves the board at the next write." title={ed.locked ? 'The profile is locked: unlock it to remove a device' : knownElsewhere ? 'This device is on another board: remove it there or forget that board' : profileMode ? 'Remove the selected device from the board profile (it leaves the board at the next write)' : 'Remove the selected device from the project (it leaves the board at the next write)'}
                       disabled={!ed.selectedDevice || ed.selectedDevice.system || isBuiltinType(ed.selectedDevice.type) || knownElsewhere || ed.locked} onClick={() => ed.selectedDevice && ed.removeDevice(ed.selectedDevice.id)}>
                       <Trash2 aria-hidden="true" />
-                    </button>
+                    </ToolbarButton>
                   )}
                   {view === 'Devices' && <DeviceLifecycleButtons device={ed.selectedDevice} state={ed} />}
                 </>
               )}
-              {view === 'Code' && mode === 'canvas' && (
-                <button aria-label="Select" data-help="The select tool: a drag on the canvas draws a box round blocks, as with Shift, instead of moving the canvas. Click again to move the canvas." title={blocks.selecting ? 'Select: drag a box round blocks (click to move the canvas again)' : 'Select: drag a box round blocks (or hold Shift)'}
-                  className={blocks.selecting ? 'selected' : undefined} aria-pressed={blocks.selecting} onClick={() => blocks.setSelecting(!blocks.selecting)}>
-                  <SquareDashedMousePointer aria-hidden="true" />
-                </button>
-              )}
-              {view === 'Code' && (
-                <button aria-label="Copy the selected blocks" data-help="Copies the selected blocks (Ctrl+C on the canvas does the same)." title="Copy the selected blocks (Ctrl+C)"
-                  disabled={blocks.selectedIds.length === 0} onClick={blocks.copy}>
-                  <Copy aria-hidden="true" />
-                </button>
-              )}
-              {view === 'Code' && (
-                <button aria-label="Paste the copied blocks" data-help="Pastes the copied blocks, a little further down and right each time (Ctrl+V on the canvas does the same)." title="Paste the copied blocks (Ctrl+V)"
-                  disabled={!blocks.canPaste} onClick={blocks.paste}>
-                  <ClipboardPaste aria-hidden="true" />
-                </button>
-              )}
-              {view === 'Code' && (
-                <button aria-label="Edit the selected block" data-help="Opens the details of the selected block (or variable) in the right panel, or hides them; a double-click on a block does the same." title="Edit: show or hide the details of the selection (double-click a block)"
-                  className={panels.rightOpen && !covered && detailsKey !== undefined ? 'selected' : undefined} aria-pressed={panels.rightOpen && !covered && detailsKey !== undefined} disabled={detailsKey === undefined} onClick={() => toggleDetails()}>
-                  <Pencil aria-hidden="true" />
-                </button>
-              )}
-              {view === 'Code' && (
-                <button className="toolbar-danger" aria-label="Remove the selected blocks" data-help="Removes the selected blocks from the program (Delete on the canvas does the same)." title="Remove the selected blocks (Delete)"
-                  disabled={blocks.selectedIds.length === 0} onClick={() => blocks.remove(blocks.selectedIds)}>
-                  <Trash2 aria-hidden="true" />
-                </button>
-              )}
-              {view === 'Console' && (() => {
-                const shown = consoleShown(board, jumps, consoleShow, consoleSubject)
-                return (
-                  <>
-                  <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
-                    aria-label="Mark all as read" data-help="Marks every error the console shows as read, so nothing blinks for them; they stay in the list." title="Mark the errors shown as read"
-                    disabled={!shown.entries.some((e) => !e.read)} onClick={() => board.markRead({ ids: shown.entries.map((e) => e.id) })}>
-                    <CheckCheck aria-hidden="true" />
-                  </button>
-                  <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
-                    className="toolbar-danger" aria-label="Clear the console" data-help="Removes what the console shows: its errors and log lines." title="Clear: remove what is shown"
-                    disabled={shown.entries.length === 0 && shown.lines.length === 0} onClick={() => clearConsole(board, jumps, consoleShow, consoleSubject)}>
-                    <Trash2 aria-hidden="true" />
-                  </button>
-                  </>
-                )
-              })()}
-              {view === 'Screens' && (
-                <>
-                  <button aria-label="Rotate display" data-help="Rotates the display by 90° clockwise for this project (0°, 90°, 180°, 270°). Saved with the project and applied on Write and Live."
-                    title={!screens.display ? 'Turn the screen on in Project, Display first' : `Rotate display 90° (now ${rotationLabel(screens.rotation)})`} disabled={!screens.display} onClick={screens.rotate}>
-                    <RotateCw aria-hidden="true" />
-                  </button>
-                  <button className={screens.live ? 'selected' : undefined} aria-label="Live on the board" aria-pressed={screens.live} data-help="Shows the design on the board's display as it is edited: the screen started afresh once, then only what changes. Write stores it to show at start."
-                    title={!screens.canLive ? (state !== 'connected' ? NEEDS_BOARD : 'Turn the screen on in Project, Display first') : screens.live ? 'Live on the board (press to stop sending)' : 'Show the design on the board live'} disabled={!screens.canLive && !screens.live} onClick={screens.toggleLive}>
-                    <Cast aria-hidden="true" />
-                  </button>
-                  <button className={screens.twin ? 'selected' : undefined} aria-label="Mirror the board's display" aria-pressed={screens.twin} data-help="Shows what the board's display shows, read only: the screen the board has on it and the program's values in its widgets (asked for only while this view is open). Live, which sends the design to the board, turns it off."
-                    title={!screens.canLive && !screens.twin ? (state !== 'connected' ? NEEDS_BOARD : 'Turn the screen on in Project, Display first') : screens.twin ? "Mirroring the board's display (press to edit the design again)" : "Mirror the board's display: its screen and the program's values"} disabled={!screens.canLive && !screens.twin} onClick={screens.toggleTwin}>
-                    <MonitorPlay aria-hidden="true" />
-                  </button>
-                  <button aria-label="Edit the selected object" data-help="Opens the details of the selected screen or widget in the right panel, or hides them; a double-click on it does the same." title="Edit: show or hide the details of the selection (double-click it)"
-                    className={panels.rightOpen && !covered && detailsKey !== undefined ? 'selected' : undefined} aria-pressed={panels.rightOpen && !covered && detailsKey !== undefined} disabled={detailsKey === undefined} onClick={() => toggleDetails()}>
-                    <Pencil aria-hidden="true" />
-                  </button>
-                  <button className="toolbar-danger" aria-label="Remove the selected object" data-help="Removes the selected screen or widget with everything inside it (Delete on the canvas does the same)." title="Remove the selection (Delete)"
-                    disabled={screens.selected === undefined} onClick={() => screens.selected && screens.remove(screens.selected.id)}>
-                    <Trash2 aria-hidden="true" />
-                  </button>
-                  <span className="screens-tabs" role="tablist" aria-label="Screens" data-help="The project's screens: a click shows one on the canvas.">
-                    {screensOf(screens.screens).map((s) => (
-                      <ToggleChip key={s.id} role="tab" aria-selected={screens.shown?.id === s.id} selected={screens.shown?.id === s.id} disabled={screens.twinOn} title={screens.twinOn ? 'The board picks the screen while its display is mirrored' : `Show ${s.name}`} onClick={() => screens.select(s.id)}>{s.name}</ToggleChip>
-                    ))}
-                  </span>
-                </>
-              )}
+              {view === 'Code' && <CodeTools blocks={blocks} canvas={codeMode === 'canvas'} details={details} />}
+              {view === 'Console' && <ConsoleTools state={board} shown={consoleShown(board, jumps, consoleShow, consoleSubject)} onClear={() => clearConsole(board, jumps, consoleShow, consoleSubject)} />}
+              {view === 'Screens' && <ScreensTools screens={screens} connected={state === 'connected'} details={details} />}
               {behind && (
-                <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
-                  className="remote-mark" aria-label={`Showing board ${shownName}: go to ${connectedName}, the connected board`} data-help="This view is not of the board the app is connected to: everything here is this board's, reached through the connected one while the two are linked. A click goes to the connected board."
+                <ToolbarButton className="remote-mark" label={`Showing board ${shownName}: go to ${connectedName}, the connected board`} help="This view is not of the board the app is connected to: everything here is this board's, reached through the connected one while the two are linked. A click goes to the connected board."
                   title={`Everything here is ${shownName}. The app is connected to ${connectedName}: click to show it`} onClick={() => onShow(connected.board!)}>
                   <ArrowLeftRight aria-hidden="true" /><span>Board</span><b>{shownName}</b>
-                </button>
+                </ToolbarButton>
               )}
               {profileMode && <span className="profile-mark" title="What the board is, apart from the project: Write writes the profile">Board profile</span>}
               <span className="toolbar-spacer" />
@@ -1034,10 +739,9 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               {vm.progress && <span className="bar-note" role="status">{vm.progress}</span>}
               {view === 'Screens' && screens.twinProblem && <span className="bar-note is-error" role="status" title={screens.twinProblem}>{screens.twinProblem}</span>}
               {view === 'Screens' && screens.liveBusy && <span className="bar-note" role="status">Sending to the board…</span>}
-              {view === 'Project' && projectTab === CONNECTIONS_TAB && !routing.connected && <span className="bar-note" title="Connect the board to see and change live routing.">Offline: connect to see live routing</span>}
-              <button className={`help-toggle ${help ? 'selected' : ''}`.trim()} aria-label="Help" aria-pressed={help} title={help ? 'Hide the help' : 'Help: outlines on the fields and buttons of this screen, a click shows what each does'} onClick={() => setHelp(!help)}>
+              <ToolbarButton className="help-toggle" selected={help} label="Help" pressed={help} title={help ? 'Hide the help' : 'Help: outlines on the fields and buttons of this screen, a click shows what each does'} onClick={() => setHelp(!help)}>
                 <CircleHelp aria-hidden="true" />
-              </button>
+              </ToolbarButton>
             </>
           }
         >
@@ -1047,7 +751,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
             ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={boardEditor} /></div>
             : view === 'Devices'
             ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenBoards={() => { openTab(BOARDS_TAB) }} /></div>
-            : view === 'Code' && mode === 'details'
+            : view === 'Code' && codeMode === 'details'
             ? (codePalette === 'blocks' ? <BlocksList blocks={blocks} /> : <VariablesEditor code={pickVariable} />)
             : view === 'Screens'
             ? <ScreenCanvas state={screens} program={project.project.program} others={others} catalog={code.engine.catalog} onOpenDisplay={() => openTab(DISPLAY_TAB)} onOpenDetails={openDetails} />

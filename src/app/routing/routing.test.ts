@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { bundledLinkDefinitions } from '@backend'
 import { chipLinks, sessionChipState } from './connections'
 import {
   decodeMatrixLinks,
   decodeProviderRows,
   modulePort,
-  offlinePreviewSnapshot,
   parsePort,
   PROV_STATE,
   PROV_TYPE,
   providerPort,
   sessionPort,
+  takesSession,
+  unreadSnapshot,
   withProviderNames,
 } from './routing'
 
@@ -47,15 +47,22 @@ describe('routing', () => {
     expect(decodeProviderRows(new Uint8Array(0))).toEqual([])
   })
 
-  it('applies trimmed provider names and produces a valid offline preview snapshot', () => {
-    const snapshot = offlinePreviewSnapshot(bundledLinkDefinitions())
-    expect(snapshot.providers.length).toBeGreaterThan(0)
-    expect(snapshot.links.length).toBeGreaterThan(0)
-    for (const link of snapshot.links) {
-      expect(parsePort(link.from).kind).not.toBe('unknown')
-      expect(parsePort(link.to).kind).not.toBe('unknown')
-    }
+  it('names the providers of a board not read yet, and says nothing of what they carry', () => {
+    const { providers, sessions, links, gatt } = unreadSnapshot()
+    expect(new Set(providers.map((p) => p.type))).toEqual(new Set([PROV_TYPE.console, PROV_TYPE.ble, PROV_TYPE.mqtt]))
+    expect(new Set(providers.map((p) => p.id)).size).toBe(providers.length)
+    expect([sessions, links, gatt]).toEqual([[], [], []])
+  })
 
+  it('puts a session only on a provider that carries frames and whose id a session port can hold', () => {
+    const last = parsePort(sessionPort(0xff)) as { readonly providerId: number }
+    expect(takesSession({ id: last.providerId, framed: true })).toBe(true)
+    expect(takesSession({ id: last.providerId + 1, framed: true })).toBe(false)
+    expect(takesSession({ id: 1, framed: false })).toBe(false)
+  })
+
+  it('applies trimmed provider names', () => {
+    const snapshot = unreadSnapshot()
     const named = withProviderNames(snapshot, { '1': '  USB Console  ', '3': '   ' })
     expect(named.providers.find((p) => p.id === 1)?.name).toBe('USB Console')
     expect(named.providers.find((p) => p.id === 3)?.name).toBeUndefined()

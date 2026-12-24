@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Download, RefreshCw, Upload } from 'lucide-react'
-import { getRuntimeBundle, initRuntimeBundle, packRuntimeBundle, setRuntimeBundle, unpackRuntimeBundle } from '@backend'
+import { errorText, getRuntimeBundle, initRuntimeBundle, packRuntimeBundle, setRuntimeBundle, unpackRuntimeBundle } from '@backend'
 import { ActionRow, Badge, Button, FormGrid, FormRow, PageShell, ScreenNote, SegmentedSwitch, Slider } from '@ui/components'
 import { JsonLayoutRenderer } from '@ui/framework'
 import type { LayoutNode } from '@ui/framework'
@@ -63,7 +63,7 @@ export function AppSettingsScreen() {
         setBundle(getRuntimeBundle())
         setStatus(`Loaded ${file.name} (${(bytes.byteLength / 1024).toFixed(1)} KB) into runtime catalog.`)
       } catch (err) {
-        setStatus(`Failed to load bundle: ${err instanceof Error ? err.message : String(err)}`)
+        setStatus(`Failed to load bundle: ${errorText(err)}`)
       }
     }
     input.click()

@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { bleTableCall, decodeBleTable, decodePeers, PROVIDER_COMMANDS, Services, SESSION_COMMANDS } from '@backend'
+import { errorText, bleTableCall, decodeBleTable, decodePeers, PROVIDER_COMMANDS, Services, SESSION_COMMANDS } from '@backend'
 import type { RunitLink } from '@backend'
 import { subPortLinks } from './connections'
-import { decodeMatrixLinks, decodeProviderRows, offlinePreviewSnapshot, parsePort, SESSION_SAFETY_FLAG, withProviderNames } from './routing'
+import { decodeMatrixLinks, decodeProviderRows, parsePort, SESSION_SAFETY_FLAG, unreadSnapshot, withProviderNames } from './routing'
 import type { RoutingSnapshot } from './routing'
-import { errorText } from '@ui/components'
 
 export interface RoutingState {
   readonly connected: boolean
   readonly snapshot: RoutingSnapshot
+  /** The snapshot was read from the board; else it only names the providers every board has. */
+  readonly known: boolean
   readonly busy?: string
   readonly link: RunitLink
   refresh: () => Promise<void>
@@ -18,13 +19,12 @@ export interface RoutingState {
   detachSession: (provider: number) => Promise<boolean>
   /** The session on a provider made again with another dead-man, safety flag or module list; the links of its sub-ports are made again (the session ends for a moment: not for the app's own). */
   restartSession: (provider: number, deadmanMs: number, safety: boolean, modules: readonly number[]) => Promise<boolean>
-  connectPorts: (from: number, to: number, bothWays?: boolean) => Promise<boolean>
+  connectPorts: (from: number, to: number) => Promise<boolean>
   disconnectPorts: (from: number, to: number) => Promise<boolean>
 }
 
 export function useRouting(link: RunitLink, connected: boolean, names?: Readonly<Record<string, string>>, onError?: (text: string) => void): RoutingState {
   const services = useMemo(() => new Services(link), [link])
-  const preview = useMemo(() => offlinePreviewSnapshot(link.defs), [link.defs])
   const [liveSnapshot, setLiveSnapshot] = useState<RoutingSnapshot | undefined>()
   const [busy, setBusy] = useState<string | undefined>()
 
@@ -118,12 +118,9 @@ export function useRouting(link: RunitLink, connected: boolean, names?: Readonly
     }),
   [runAction, services, liveSnapshot])
 
-  const connectPorts = useCallback(async (from: number, to: number, bothWays = false): Promise<boolean> =>
+  const connectPorts = useCallback(async (from: number, to: number): Promise<boolean> =>
     runAction('Connecting ports', async () => {
       await services.call('DATA_MATRIX', 'CONNECT', { from, to }, { side: 'write' })
-      if (bothWays) {
-        await services.call('DATA_MATRIX', 'CONNECT', { from: to, to: from }, { side: 'write' })
-      }
     }),
   [runAction, services])
 
@@ -133,11 +130,12 @@ export function useRouting(link: RunitLink, connected: boolean, names?: Readonly
     }),
   [runAction, services])
 
-  const shown = useMemo(() => withProviderNames(liveSnapshot ?? preview, names), [liveSnapshot, preview, names])
+  const shown = useMemo(() => withProviderNames(liveSnapshot ?? unreadSnapshot(), names), [liveSnapshot, names])
 
   return {
     connected,
     snapshot: shown,
+    known: liveSnapshot !== undefined,
     ...(busy ? { busy } : {}),
     link,
     refresh,

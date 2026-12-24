@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createEngine, ID_NONE } from '@engine'
-import type { CompileResult, Diagnostic, ExecCommand, LoadFrame, Project, TelemetryReader, WatchPlan } from '@engine'
-import { Services, Watches, bundledEnums, bundledLimit, serviceCall } from '@backend'
+import type { CompileResult, Diagnostic, Engine, ExecCommand, LoadFrame, Project, TelemetryReader, WatchPlan } from '@engine'
+import { errorText, Services, Watches, bundledEnums, bundledLimit, serviceCall } from '@backend'
 import type { LinkState, RunitLink } from '@backend'
-import { errorText } from '@ui/components'
 import { LiveValues, liveText } from './run/live'
 import type { LiveView, RunMode } from './run/live'
 import { screenBindingCalls, screenBindingsKey } from './screens/screenBindings'
@@ -111,6 +110,17 @@ interface LoadedProgram {
  */
 export const isStale = (now: LoadedProgram, loaded: LoadedProgram | undefined, stored: Project | undefined): boolean =>
   loaded ? loaded.program !== now.program || loaded.bindingsKey !== now.bindingsKey : stored !== undefined && stored !== now.program
+
+/**
+ * The program compiled as every way of starting it compiles it, so what one loads another can watch. Throws one line for the
+ * user when it does not compile or the project's own checks (`extra`) find a mistake.
+ */
+export const compileChecked = (engine: Pick<Engine, 'compile'>, program: Project, extra: readonly Diagnostic[] = []): CompileResult => {
+  const base = engine.compile(program, { allEnableOuts: true })
+  const errors = [...base.diagnostics, ...extra].filter((d) => d.severity === 'error')
+  if (base.ok && errors.length === 0) return base
+  throw new Error(`The program has ${errors.length} ${errors.length === 1 ? 'mistake' : 'mistakes'}, fix ${errors.length === 1 ? 'it' : 'them'} first: ${errors[0]?.message ?? 'it does not compile'}`)
+}
 
 /**
  * Run, Stop and the safe stop, and what the board says of its program.
@@ -348,12 +358,6 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
 
   const exec = useCallback((command: ExecCommand) => send(engine.exec(command), `VM EXEC ${command}`), [engine, send])
 
-  /** What is wrong with a program that will not compile, as one line for the bar. */
-  const refusal = (result: CompileResult): string => {
-    const errors = result.diagnostics.filter((d) => d.severity === 'error')
-    return `The program has ${errors.length} ${errors.length === 1 ? 'mistake' : 'mistakes'}, fix ${errors.length === 1 ? 'it' : 'them'} first: ${errors[0]?.message ?? 'it does not compile'}`
-  }
-
   /**
    * Run, in one of three modes. The program of the project is compiled and loaded into the board (RESET, then each frame
    * answered: a frame the board refuses discards the program there), the telemetry asked for (live and debug: the blocks' When
@@ -367,10 +371,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     if (real && board.mode === 'VM_RUN_FROZEN' && loaded?.program === program && loaded.bindingsKey === bindingsKey && (mode === 'run' || (loaded.mode === mode && loaded.slow === slow))) return act(() => exec('resume'))
     return act(async (proceed) => {
       if (program.blocks.length === 0 && program.variables.length === 0) throw new Error('The program is empty: add a block or a variable first.')
-      const base = engine.compile(program, { allEnableOuts: true })
-      const extra = validate?.() ?? []
-      const result = extra.length === 0 ? base : { ...base, ok: base.ok && !extra.some((d) => d.severity === 'error'), diagnostics: [...base.diagnostics, ...extra] }
-      if (!result.ok) throw new Error(refusal(result))
+      const result = compileChecked(engine, program, validate?.())
       // Nothing from an earlier program may be read as this one's.
       stopWatching()
       setLoaded(undefined)
@@ -421,10 +422,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     }
     if (!(running && loaded !== undefined && loaded.program === program && loaded.bindingsKey === bindingsKey && real)) return run('live')
     return act(async () => {
-      const base = engine.compile(program, { allEnableOuts: true })
-      const extra = validate?.() ?? []
-      const result = extra.length === 0 ? base : { ...base, ok: base.ok && !extra.some((d) => d.severity === 'error'), diagnostics: [...base.diagnostics, ...extra] }
-      if (!result.ok) throw new Error(refusal(result))
+      const result = compileChecked(engine, program, validate?.())
       values.current.clear()
       if (result.ir) values.current.seed(result.ir.objects)
       if (stream.current?.program !== program) {

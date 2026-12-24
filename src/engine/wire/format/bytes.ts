@@ -65,5 +65,3 @@ export class ByteWriter {
     return this.buffer.slice(0, this.length)
   }
 }
-
-export const toHex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
