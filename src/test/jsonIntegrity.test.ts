@@ -117,6 +117,17 @@ describe('JSON integrity', () => {
       expect(inProfile).toEqual(expect.arrayContaining(memoryPins))
       expect(inBoard).toEqual(expect.arrayContaining(memoryPins))
     })
+
+    it('runIT PCB r1 leaves the pins of its SPI header free, and SPI2 has them as a preset', () => {
+      const parsed = parseProfile(readFileSync(join(PROFILES_DIR, 'runit-board-r1.runit-board.json'), 'utf8'))
+      if (!parsed.ok) throw new Error(parsed.error)
+
+      const buses = [...parsed.profile.devices.map((d) => d.type), ...bundledBoard('pcb').devices.map((d) => d.descriptor)].filter((type) => type.endsWith('_spi'))
+      const preset = catalog.device('esp32s3_spi').presets?.find((p) => p.values.host === 2)
+
+      expect(buses).toEqual([])
+      expect(preset?.values).toMatchObject({ sclk: { device: 0, pin: 12 }, mosi: { device: 0, pin: 11 }, miso: { device: 0, pin: 13 } })
+    })
   })
 
   describe('src/app/ui-specs/widgets.json', () => {
