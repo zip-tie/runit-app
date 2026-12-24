@@ -35,26 +35,27 @@ export const redo = <T>(history: History<T>): History<T> =>
   history.future.length === 0 ? history : { past: [...history.past, history.present], present: history.future[0]!, future: history.future.slice(1) }
 
 /**
- * History paired with key-based edit coalescing and monotonic sequence counters (`recordSeq`, `resetSeq`) so a workspace-wide
- * undo timeline can track new undo steps and resets purely inside React state without side effects in state updaters.
+ * A history whose steps know when they were made, so one Undo can go over several histories in that order (undoOrder.ts).
+ * Edits of one field in quick succession (the same key) are one step, made when the first of them was.
  */
 export interface TrackedHistory<T> {
   readonly history: History<T>
+  /** When each step of `past` and of `future` was made, in their order. */
+  readonly pastAt: readonly number[]
+  readonly futureAt: readonly number[]
   readonly lastKey: string | undefined
   readonly lastAt: number
-  readonly recordSeq: number
-  readonly resetSeq: number
 }
 
 export const startTracked = <T>(present: T): TrackedHistory<T> => ({
   history: startHistory(present),
+  pastAt: [],
+  futureAt: [],
   lastKey: undefined,
   lastAt: 0,
-  recordSeq: 0,
-  resetSeq: 0,
 })
 
-/** Applies `change` with optional coalescing by `key`; a no-op leaves history, coalescing state and counters untouched. */
+/** Applies `change` with optional coalescing by `key`; a no-op leaves history and coalescing state untouched. */
 export const editTracked = <T>(
   state: TrackedHistory<T>,
   change: (present: T) => T,
@@ -66,24 +67,25 @@ export const editTracked = <T>(
   const next = change(state.history.present)
   if (next === state.history.present) return state
   const together = key !== undefined && state.lastKey === key && now - state.lastAt < coalesceMs && state.history.past.length > 0
-  const history = together ? amend(state.history, next, limit) : record(state.history, next, limit)
   return {
-    history,
+    history: together ? amend(state.history, next, limit) : record(state.history, next, limit),
+    pastAt: together ? state.pastAt : [...state.pastAt, now].slice(-limit),
+    futureAt: [],
     lastKey: key,
     lastAt: key === undefined ? 0 : now,
-    recordSeq: together ? state.recordSeq : state.recordSeq + 1,
-    resetSeq: state.resetSeq,
   }
 }
 
 export const undoTracked = <T>(state: TrackedHistory<T>): TrackedHistory<T> => {
   const history = undo(state.history)
-  return history === state.history ? state : { ...state, history, lastKey: undefined, lastAt: 0 }
+  if (history === state.history) return state
+  return { history, pastAt: state.pastAt.slice(0, -1), futureAt: [...state.pastAt.slice(-1), ...state.futureAt], lastKey: undefined, lastAt: 0 }
 }
 
 export const redoTracked = <T>(state: TrackedHistory<T>): TrackedHistory<T> => {
   const history = redo(state.history)
-  return history === state.history ? state : { ...state, history, lastKey: undefined, lastAt: 0 }
+  if (history === state.history) return state
+  return { history, pastAt: [...state.pastAt, ...state.futureAt.slice(0, 1)], futureAt: state.futureAt.slice(1), lastKey: undefined, lastAt: 0 }
 }
 
 /** `change` made in every state, past and undone ones too: a fact no Undo or Redo takes back (what a board reports of itself). */
@@ -96,12 +98,3 @@ export const editEverywhere = <T>(state: TrackedHistory<T>, change: (state: T) =
   const history = { past: all(past), present: change(present), future: all(future) }
   return history.past === past && history.present === present && history.future === future ? state : { ...state, history }
 }
-
-/** Starts a fresh history at `present` and bumps `resetSeq` so timelines drop stale entries for this store. */
-export const resetTracked = <T>(state: TrackedHistory<T>, present: T): TrackedHistory<T> => ({
-  history: startHistory(present),
-  lastKey: undefined,
-  lastAt: 0,
-  recordSeq: state.recordSeq,
-  resetSeq: state.resetSeq + 1,
-})

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { editTracked, redoTracked, resetTracked, startTracked, undoTracked } from './history'
+import { editTracked, redoTracked, startTracked, undoTracked } from './history'
 import type { TrackedHistory } from './history'
+import { stepsOf } from './undoOrder'
 
 /**
  * An undo history of its own over a value kept elsewhere (a board's part of the project, a profile of the library): every move
@@ -13,7 +14,7 @@ export function useTrackedHistory<T>(value: T, store: (present: T) => void, owne
   const storeRef = useRef(store)
   storeRef.current = store
   useEffect(() => {
-    if (trackedRef.current.history.present !== value) setTracked((t) => resetTracked(t, value))
+    if (trackedRef.current.history.present !== value) setTracked(startTracked(value))
   }, [owner, value])
   const apply = useCallback((next: TrackedHistory<T>) => {
     if (next === trackedRef.current) return
@@ -24,6 +25,5 @@ export function useTrackedHistory<T>(value: T, store: (present: T) => void, owne
   const edit = useCallback((change: (present: T) => T, key?: string) => apply(editTracked(trackedRef.current, change, key, Date.now())), [apply])
   const undo = useCallback(() => apply(undoTracked(trackedRef.current)), [apply])
   const redo = useCallback(() => apply(redoTracked(trackedRef.current)), [apply])
-  const { history, recordSeq, resetSeq } = tracked
-  return { edit, undo, redo, canUndo: history.past.length > 0, canRedo: history.future.length > 0, recordSeq, resetSeq }
+  return { edit, undo, redo, ...stepsOf(tracked) }
 }

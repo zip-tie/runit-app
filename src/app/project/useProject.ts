@@ -3,14 +3,14 @@ import { bundledServiceCatalog } from '@backend'
 import { bundledProfiles } from '../devices/profileLibrary'
 import { changeProfileLibrary, profileLibrary } from '../devices/profileStore'
 import { adoptProfiles, embeddedProfiles } from '../devices/projectProfiles'
-import type { TrackedHistory } from './history'
 import { boardView, emptyProject, keepView, parseProject, PROJECT_EXTENSION, projectFileName, serializeProject } from './projectFile'
 import type { BoardPart, BoardView, ProjectFile } from './projectFile'
-import { editPart, editWhole, openHistory, projectOf, redoPart, redoWhole, renumber, reportPart, reportWhole, startProject, undoPart, undoWhole } from './projectHistory'
+import { editPart, editWhole, projectOf, redoPart, redoWhole, renumber, reportPart, reportWhole, startProject, undoPart, undoWhole } from './projectHistory'
 import type { ProjectHistory } from './projectHistory'
 import { newProjectId, readIndex, readProjectText, removeProjectText, writeIndex, writeProjectText } from './projectStore'
 import type { ProjectIndex } from './projectStore'
-import type { UndoStore } from './useUndoTimeline'
+import { stepsOf } from './undoOrder'
+import type { UndoStore } from './undoOrder'
 
 /*
  * The open project and the list of projects the app keeps (projectStore.ts): its undo histories (projectHistory.ts),
@@ -115,7 +115,7 @@ export function useProject(onError?: (text: string) => void) {
     opened.current = serializeProject(contents)
     writeIndex(shown)
     setIndex(shown)
-    setHistories((h) => openHistory(h, contents))
+    setHistories(startProject(contents))
   }
 
   /** Adds `contents` to the list as a new project (`id`: the one a board names) and opens it. */
@@ -183,7 +183,7 @@ export function useProject(onError?: (text: string) => void) {
     rename,
     undo,
     redo,
-    ...storeOf(histories.whole),
+    ...stepsOf(histories.whole),
     /** The open project's text as it is stored (its size is shown). */
     text,
     /** The projects of the list and the open one's id. */
@@ -199,14 +199,6 @@ export function useProject(onError?: (text: string) => void) {
 }
 
 export type ProjectState = ReturnType<typeof useProject>
-
-/** What the undo timeline needs of a history (useUndoTimeline.ts). */
-const storeOf = (tracked: TrackedHistory<unknown> | undefined): Omit<UndoStore, 'undo' | 'redo'> => ({
-  canUndo: !!tracked && tracked.history.past.length > 0,
-  canRedo: !!tracked && tracked.history.future.length > 0,
-  recordSeq: tracked?.recordSeq ?? 0,
-  resetSeq: tracked?.resetSeq ?? 0,
-})
 
 /**
  * One board of the project as its view works on it: what it sees (`BoardView`), the edits of its part and their undo,
@@ -232,5 +224,5 @@ export function useBoardView(whole: ProjectState, id: number): BoardProject {
     undo: () => parts.undo(id),
     redo: () => parts.redo(id),
   }), [parts, id])
-  return { project: last.current, ...edits, ...storeOf(histories.parts.get(id)), whole }
+  return { project: last.current, ...edits, ...stepsOf(histories.parts.get(id)), whole }
 }
