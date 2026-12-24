@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { firmwareConst } from '@backend'
 import { chipLinks, sessionChipState } from './connections'
 import {
   decodeMatrixLinks,
@@ -59,6 +60,9 @@ describe('routing', () => {
     expect(takesSession({ id: last.providerId, framed: true })).toBe(true)
     expect(takesSession({ id: last.providerId + 1, framed: true })).toBe(false)
     expect(takesSession({ id: 1, framed: false })).toBe(false)
+    expect(takesSession({ id: firmwareConst('RUNIT_PROVIDER_BLE_BRIDGE'), framed: true })).toBe(true)
+    expect(takesSession({ id: firmwareConst('RUNIT_PROVIDER_BLE_LOGS'), framed: true })).toBe(false)
+    expect(takesSession({ id: firmwareConst('RUNIT_PROVIDER_BLE_TELEMETRY'), framed: true })).toBe(false)
   })
 
   it('applies trimmed provider names', () => {

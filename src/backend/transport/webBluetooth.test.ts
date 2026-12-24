@@ -114,17 +114,19 @@ describe('WebBluetoothPlatform', () => {
     expect(sessionChar.written).toHaveLength(1)
   })
 
-  it("joins the session's packets and passes a notification of the others as it is", async () => {
+  it('joins the packets of each characteristic apart, also when they come in turns', async () => {
     const { sessionChar, logsChar, frames, dropped } = await openBoard()
 
     sessionChar.notifies(FIRST, 1, 2)
+    logsChar.notifies(FIRST, 7)
+    logsChar.notifies(1, 8)
     expect(frames).toEqual([])
     sessionChar.notifies(LAST | 1, 3)
-    logsChar.notifies(FIRST, 9)
+    logsChar.notifies(LAST | 2, 9)
 
     expect(frames).toEqual([
       { characteristic: session, frame: Uint8Array.of(1, 2, 3) },
-      { characteristic: logs, frame: Uint8Array.of(FIRST, 9) },
+      { characteristic: logs, frame: Uint8Array.of(7, 8, 9) },
     ])
     expect(dropped).toEqual([])
   })

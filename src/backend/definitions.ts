@@ -20,9 +20,9 @@ export const STREAM_MODULES = {
   errors: 'MODULE_ID_ERRORS',
   /** `sys_event_t`s (sys_event_stream.md): the session's. */
   events: 'MODULE_ID_SYS_EVENT',
-  /** The log lines as text: the raw logs characteristic. */
+  /** The log lines as text: the logs characteristic, with no session. */
   logs: 'MODULE_ID_LOG',
-  /** The watches' entries `[owner][id][status][data]` (sys_watch.md): the raw telemetry characteristic. */
+  /** The watches' entries `[owner][id][status][data]` (sys_watch.md): the telemetry characteristic, with no session. */
   watches: 'MODULE_ID_WATCH',
   /** A remote device's frames (sys_device_remote.md). */
   remote: 'MODULE_ID_REMOTE',
@@ -53,7 +53,7 @@ export interface LinkDefinitions {
   readonly streams: Readonly<Record<StreamName, number>>
   readonly status: { readonly ok: number; readonly error: number }
   readonly flags: { readonly urgent: number; readonly noReply: number }
-  /** The runIT service: the session's characteristic (written and notified, framed), and the raw logs and telemetry (notify). */
+  /** The runIT service: the session's characteristic (written and notified), and the logs and telemetry (notified, no session). All are framed. */
   readonly gatt: { readonly service: number; readonly session: number; readonly logs: number; readonly telemetry: number }
   /** The data matrix's kind of a provider's port (`data_matrix_port_kind_e`): the high byte of its name. */
   readonly providerPortKind: number

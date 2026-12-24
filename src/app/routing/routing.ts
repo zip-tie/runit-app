@@ -116,8 +116,12 @@ const providerOf = (id: number, type: number, state: number): LiveProvider => ({
   framed: (state & PROV_STATE.framed) !== 0,
 })
 
-/** Whether a session can be on a provider: it carries frames, and its id fits beside the session bit of a port (`sessionPort`). */
-export const takesSession = (provider: Pick<LiveProvider, 'id' | 'framed'>): boolean => provider.framed && provider.id < PORT_KIND.session
+/** The board's own providers that carry one stream to the app, framed but with no session: a session would mix its frames into it. */
+const STREAM_PROVIDERS: readonly number[] = ['RUNIT_PROVIDER_BLE_LOGS', 'RUNIT_PROVIDER_BLE_TELEMETRY'].map(firmwareConst)
+
+/** Whether a session can be on a provider: it carries frames, no stream of the board's, and its id fits beside the session bit of a port (`sessionPort`). */
+export const takesSession = (provider: Pick<LiveProvider, 'id' | 'framed'>): boolean =>
+  provider.framed && provider.id < PORT_KIND.session && !STREAM_PROVIDERS.includes(provider.id)
 
 /** Decodes PROVIDER LIST raw reply using the `PROVIDER.LIST` descriptor (`contract_provider.json`). */
 export const decodeProviderRows = (data: Uint8Array): LiveProvider[] => {

@@ -7,9 +7,9 @@ import type { BleChannel, BleDeviceRef, BlePlatform, OpenHandlers, OpenSpec } fr
  * The platform on Web Bluetooth (Chromium, a secure context). Opening is the shortest path to a working link: connect, ask for
  * the one service (no walk over every service), take its characteristics in one call, subscribe to the ones the link hears. The
  * browser runs one GATT operation at a time and rejects overlapping ones, so every operation goes through one chain. Web
- * Bluetooth shows neither the MTU nor the connection parameters: nothing here depends on them. The written characteristic is
- * framed both ways (framing.ts); the others carry a whole frame per notification. A frame is one link of the chain, so the
- * packets of two never mix: the board joins them in one buffer.
+ * Bluetooth shows neither the MTU nor the connection parameters: nothing here depends on them. Every
+ * characteristic of the service is framed (framing.ts), so a frame longer than the MTU arrives whole; the packets of each are
+ * joined apart. A frame written is one link of the chain, so the packets of two never mix: the board joins them in one buffer.
  */
 
 /** The part of the Web Bluetooth API used here (the standard DOM library does not ship it). */
@@ -211,9 +211,7 @@ export class WebBluetoothPlatform implements BlePlatform {
       return result
     }
 
-    const reassembler = new Reassembler(this.defs)
-    const hear = (uuid: number, packet: Uint8Array) => {
-      if (uuid !== spec.write) return handlers.onFrame(uuid, packet)
+    const hear = (uuid: number, reassembler: Reassembler, packet: Uint8Array) => {
       const joined = reassembler.push(packet)
       if (!joined) return
       if ('frame' in joined) handlers.onFrame(uuid, joined.frame)
@@ -234,9 +232,10 @@ export class WebBluetoothPlatform implements BlePlatform {
           if (required) throw new Error(`The board's service ${hex(spec.service)} has no characteristic ${hex(uuid)}.`)
           continue
         }
+        const reassembler = new Reassembler(this.defs)
         const listener: Listener = (event) => {
           const value = (event.target as Characteristic).value
-          if (value) hear(uuid, new Uint8Array(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength)))
+          if (value) hear(uuid, reassembler, new Uint8Array(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength)))
         }
         characteristic.addEventListener('characteristicvaluechanged', listener)
         listeners.set(characteristic, listener)
