@@ -9,6 +9,10 @@
 .code-tree { display: flex; flex: 1; flex-direction: column; gap: 2px; min-height: 80px; }
 .code-hint { margin: 4px 0; color: var(--muted); font-size: var(--text-sm); }
 .code-explorer .tree-slab-content { min-width: 0; max-width: 100%; }
+/* A long live value gives way to the name, which keeps nearly half of the row; it never reaches the trash. */
+.code-explorer .tree-slab-row:not(.two-row) .tree-slab-header { min-width: 45%; }
+.code-explorer .tree-slab-badges { flex-shrink: 1; min-width: 0; }
+.code-explorer .tree-slab-badges .live-value { display: block; flex: 0 1 auto; min-width: 0; line-height: 18px; }
 
 /* Centre: one entry per variable, a folder's entries inside it under a guide line. */
 .code-editor { display: flex; flex-direction: column; gap: 6px; height: 100%; overflow: auto; padding: 16px 20px 32px; }
