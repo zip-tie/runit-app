@@ -2,7 +2,8 @@ import type { SimBridge } from '../transport/simPlatform'
 
 /*
  * The simulated hardware of the board in QEMU: what a user sets on its inputs and sees on its outputs. The board describes every
- * control itself, one JSON object a line (runit-esp/tests/qemu/README.md "The hardware's line"), so nothing here knows a chip.
+ * control itself, one JSON object a line (runit-esp/tests/qemu/README.md "The hardware's line"), so nothing here knows a chip; how a device's
+ * controls are grouped is its descriptor's (simDevices.ts).
  *
  * What the user set stays here and is given to the board again when it starts: a sensor goes on seeing its 10 V.
  */
@@ -13,6 +14,8 @@ export interface SimControl {
   readonly id: string
   /** The device it belongs to, by its id on the board. */
   readonly device: number
+  /** Its device's type number. */
+  readonly type: number
   readonly name: string
   readonly kind: SimControlKind
   readonly unit: string

@@ -18,6 +18,7 @@ import { PinLiveCell } from './PinLive'
 import { admittedSeverities, defaultsDeviceId, pinModeLabel, pinStartOf, baseConfig, devicePins, shownPins, extraSettingCommands, isBuiltinType, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsChange, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, startSettings, stepCall, usedBy } from './devices'
 import { POLICY } from '../project/references'
 import { isInterfaceType } from '../interfaces/interfaces'
+import { categoryLabel } from './categories'
 import type { DeviceInfo } from './devices'
 import type { DevicesState } from './useDevices'
 import { ActionCommandAdder } from './DeviceTestPanel'
@@ -398,10 +399,6 @@ function ActionScreen({ action, state }: { action: ProjectAction; state: Devices
     </>
   )
 }
-
-const DEVICE_CATEGORY_LABELS: Readonly<Record<string, string>> = workspaceSpec.deviceCategories
-
-const categoryLabel = (key: string): string => DEVICE_CATEGORY_LABELS[key] ?? `${key.charAt(0).toUpperCase()}${key.slice(1)}`
 
 /** Every type that can be installed, as a tile, by category; a tile adds the device and opens it. The controllers are turned on in Interfaces. */
 function AddScreen({ state }: { state: DevicesState }) {

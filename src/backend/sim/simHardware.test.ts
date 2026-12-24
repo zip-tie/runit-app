@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { SimHardware } from './simHardware'
 import { fakeSim } from './testing'
 
-const VOLTAGE = { id: '21.voltage_1', device: 21, name: 'Voltage 1', kind: 'input', unit: 'V', scale: 1000, min: 0, max: 26000, driven: false, value: 0 }
-const LEVEL = { ...VOLTAGE, id: '0.level_4', device: 0, name: 'GPIO 4', kind: 'switch', unit: '', scale: 1, max: 1 }
+const VOLTAGE = { id: '21.voltage_1', device: 21, type: 0x44, name: 'Voltage 1', kind: 'input', unit: 'V', scale: 1000, min: 0, max: 26000, driven: false, value: 0 }
+const LEVEL = { ...VOLTAGE, id: '0.level_4', device: 0, type: 0x40, name: 'GPIO 4', kind: 'switch', unit: '', scale: 1, max: 1 }
 
 const board = () => {
   const sim = fakeSim()

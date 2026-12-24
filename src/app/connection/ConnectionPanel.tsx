@@ -80,7 +80,7 @@ function BoardRow({ status, tone, name, detail, detailTitle, active, onShow }: {
  *  linked to it, each a row (its state, its name, its address or topic folded under it), the one connection button, then for Bluetooth the
  *  boards nearby to pick from (desktop app), switching to another board and connecting automatically, for MQTT the broker and the
  *  board's name, for the simulated board its hardware. */
-export function ConnectionPanel({ main, own, linked, shown, onShow, auto, onAuto, nameOf }: {
+export function ConnectionPanel({ main, own, linked, shown, onShow, auto, onAuto, nameOf, pinAbout }: {
   /** The app's own connection (useLink). */
   main: ReturnType<typeof useLink>
   /** The board of the project that is connected, once it is known which one it is. */
@@ -94,6 +94,8 @@ export function ConnectionPanel({ main, own, linked, shown, onShow, auto, onAuto
   onAuto: (on: boolean) => void
   /** The project's name for a device of the connected board. */
   nameOf: (device: number) => string | undefined
+  /** The project's word for a pin of a device of it. */
+  pinAbout: (device: number, pin: number) => string | undefined
 }) {
   const { state, board, searching, bluetoothOff, reason, available, scan, transport, mqtt, hardware } = main
   const many = linked.length > 0
@@ -150,7 +152,7 @@ export function ConnectionPanel({ main, own, linked, shown, onShow, auto, onAuto
           <Switch checked={auto} onChange={onAuto} label="Connect automatically" />
         </>
       )}
-      {hardware && <SimulatedHardware hardware={hardware} nameOf={nameOf} />}
+      {hardware && <SimulatedHardware hardware={hardware} nameOf={nameOf} pinAbout={pinAbout} />}
       {transport === 'mqtt' && (
         <>
           <div className="connection-board">

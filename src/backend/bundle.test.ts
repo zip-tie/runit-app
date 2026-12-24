@@ -14,6 +14,8 @@ describe('runtime bundle', () => {
     expect(unpacked.devices).toHaveLength(active.devices.length)
     expect(unpacked.providers).toHaveLength(active.providers.length)
     expect(unpacked.blocks).toHaveLength(active.blocks.length)
+    expect(active.simulation.length).toBeGreaterThan(0)
+    expect(unpacked.simulation).toHaveLength(active.simulation.length)
     expect(Object.keys(unpacked.boards ?? {})).toEqual(Object.keys(active.boards))
     expect(unpacked.enums).toBeDefined()
     expect(unpacked.limits).toBeDefined()
