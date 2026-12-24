@@ -123,6 +123,11 @@ export const simCategories = (controls: readonly SimControl[], nameOf: (device: 
 export const simDisplay = (controls: readonly SimControl[], device: number): SimControl | undefined =>
   controls.find((control) => control.device === device && control.kind === 'display')
 
+/** Why a display has no picture; `present`: the board has the display, so its simulation is one that does not send pictures. */
+export const noPictureText = (present: boolean): string => present
+  ? 'The board has this display, but its simulation was built before displays had a picture. In runit-esp run: python tests/qemu/run.py, then connect again.'
+  : 'The simulated board has no display yet: Write or Live puts it there.'
+
 /** The controls of one pin of a device, among the device's: those its descriptor gives to a pin. */
 export const simPinControls = (controls: readonly SimControl[], spec: SimDeviceSpec | undefined, pin: number): readonly SimControl[] =>
   controls.filter((control) => numberOf(control) === pin && spec?.groups.some((group) => group.controls.some((of) => of.key.includes(PIN) && hasKey(control, of.key))))

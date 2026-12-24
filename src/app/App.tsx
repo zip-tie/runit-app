@@ -771,7 +771,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
             : view === 'Code' && codeMode === 'details'
             ? (codePalette === 'blocks' ? <BlocksList blocks={blocks} /> : <VariablesEditor code={pickVariable} />)
             : view === 'Screens' && realPicture && simBoard && screens.display
-            ? <BoardPicture hardware={simBoard} control={simDisplay} name={screens.display.name} />
+            ? <BoardPicture hardware={simBoard} control={simDisplay} name={screens.display.name} present={devices.isPresent(screens.display.id)} />
             : view === 'Screens'
             ? <ScreenCanvas state={screens} program={project.project.program} others={others} catalog={code.engine.catalog} onOpenDisplay={() => openTab(DISPLAY_TAB)} onOpenDetails={openDetails} />
             : view === 'Code'
