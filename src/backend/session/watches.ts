@@ -10,7 +10,7 @@ import { Services } from './services'
 
 /*
  * The watches this client added on the board (sys_watch.md): one ADD and the board reads and sends by itself, an entry per
- * period or per change, so a view that follows a value asks for nothing more. The entries come on the watches' stream (the raw
+ * period or per change, so a view that follows a value asks for nothing more. The entries come on the watches' stream (the
  * telemetry characteristic, which carries every owner's): the ones whose owner is this client's id are its own. The board ends
  * a client's watches when its session ends (a reconnect, a restart, the dead-man), so they are added again when the link comes
  * back.

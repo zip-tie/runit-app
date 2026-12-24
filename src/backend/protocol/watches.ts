@@ -8,7 +8,7 @@ import type { ServiceCall } from './calls'
 /*
  * The watches of a board (sys_watch.md): a read the board runs by a trigger and sends by itself after one ADD. The head is
  * `WATCH ADD`'s arguments (`contract_watch.json`); the read follows it as a stored frame, `[key][dir READ][...]`. An entry is a
- * PUSH of the watches' stream, `[owner u8][id u8][status u8][data]`, sent to every port linked from the board's WATCH: the raw
+ * PUSH of the watches' stream, `[owner u8][id u8][status u8][data]`, sent to every port linked from the board's WATCH: the
  * telemetry characteristic carries every owner's, so a client keeps the ones whose owner is its own id.
  */
 
