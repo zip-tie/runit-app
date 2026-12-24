@@ -13,8 +13,8 @@ import { EMPTY_SCREENS, screensOf } from '../screens/screens'
 import { FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER } from '../settings/gatt'
 import { findMqttChannelsByTopic, mqttChannelLabel } from '../settings/mqttChannels'
 import type { BoardProject } from '../project/useProject'
-import { blockName, copyBlocks, newBlockId, removeBlocks, withStartFormula } from './blocks'
-import type { BlockContext } from './blocks'
+import { blockName, copyBlocks, disconnect, markStands, newBlockId, removeBlocks, withStartFormula } from './blocks'
+import type { BlockContext, Mark } from './blocks'
 import { blockExtent, blockShape, chipFor, DEFAULT_VIEWPORT, extentRect, freeSpot, GRID, newChipId, positionOf, screenToCanvas, snapPoint, withoutBlocks } from './canvas/layout'
 import type { CanvasLayout, Point, Viewport } from './canvas/layout'
 
@@ -225,6 +225,7 @@ export function useBlocks(
   const pasted = useRef(0)
   /** The select tool (the toolbar): a drag on the canvas background draws a box, as with Shift, instead of panning. */
   const [selecting, setSelecting] = useState(false)
+  const [marked, setMark] = useState<Mark | undefined>()
 
   const alone = useMemo(() => engine.compile(program), [engine, program])
   const compiled = useMemo(() => {
@@ -346,6 +347,17 @@ export function useBlocks(
   const addChip = (path: ObjectPath, at: Point) => setLayout((l) => (chipFor(l, path) ? l : { ...l, chips: [...l.chips, { id: newChipId(l), path, ...at }] }))
   const moveChip = (id: string, at: Point) => setLayout((l) => ({ ...l, chips: l.chips.map((c) => (c.id === id ? { ...c, ...at } : c)) }))
   const removeChip = (id: string) => setLayout((l) => ({ ...l, chips: l.chips.filter((c) => c.id !== id) }))
+  const mark = marked && markStands(marked, program.blocks, layout.chips) ? marked : undefined
+  /** Removes what is selected (Delete on the canvas, the toolbar's bin): the wire or the chip when one is, else the blocks. */
+  const removeSelected = () => {
+    if (!mark) return remove(selectedIds)
+    if (mark.kind === 'free') removeChip(mark.id)
+    else {
+      const target = mark.kind === 'chip' ? mark.target : mark.wire.to
+      update(target.block, (b) => disconnect(b, target))
+    }
+    setMark(undefined)
+  }
 
   /**
    * Reuses an existing MQTT channel matching `topic` (or extends `reuseProvider` with the missing pub/sub direction),
@@ -435,6 +447,9 @@ export function useBlocks(
     viewport, surfaceSize, paletteDrag,
     armed, arm: setArmed,
     selecting, setSelecting,
+    /** What is selected on the canvas besides blocks. */
+    mark, setMark,
+    removeSelected, canRemove: mark !== undefined || selectedIds.length > 0,
     add, update, remove, moveTo, moveBy,
     copy, paste, canPaste: clipboard.length > 0,
     addChip, moveChip, removeChip,

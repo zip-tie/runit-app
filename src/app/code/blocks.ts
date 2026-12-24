@@ -124,7 +124,7 @@ export const chipLabel = (label: string, max = 16): string => {
 
 /* ---- sources and pins ---- */
 
-const sameSource = (a: Source | null | undefined, b: Source | null | undefined): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+export const sameSource = (a: Source | null | undefined, b: Source | null | undefined): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 export const sameTarget = (a: PinTarget | undefined, b: PinTarget | undefined): boolean =>
   !!a && !!b && a.block === b.block && a.side === b.side && (a.index ?? -1) === (b.index ?? -1)
@@ -171,6 +171,18 @@ export const disconnect = (block: BlockInstance, target: PinTarget): BlockInstan
   if (target.side === 'en') return { ...block, enables: target.index === undefined ? [] : block.enables.filter((_, i) => i !== target.index) }
   if (target.side === 'out') return { ...block, outputs: block.outputs.map((t, i) => (i === target.index ? null : t)) }
   return { ...block, inputs: block.inputs.map((s, i) => (i === target.index ? null : s)) }
+}
+
+/** What is selected on the canvas besides blocks: a wire, a chip on a pin, or a free chip. */
+export type Mark = { readonly kind: 'wire'; readonly wire: Wire } | { readonly kind: 'chip'; readonly target: PinTarget } | { readonly kind: 'free'; readonly id: string }
+
+/** Whether what was selected is still there: an undo or a removed block takes it away. */
+export const markStands = (mark: Mark, blocks: readonly BlockInstance[], chips: readonly { readonly id: string }[]): boolean => {
+  if (mark.kind === 'free') return chips.some((c) => c.id === mark.id)
+  if (mark.kind === 'wire') return wiresOf(blocks).some((w) => JSON.stringify(w) === JSON.stringify(mark.wire))
+  const { block: id, side, index } = mark.target
+  const block = blocks.find((b) => b.id === id)
+  return !!block && (side === 'en' ? block.enables.length > (index ?? 0) : !!(side === 'in' ? block.inputs : block.outputs)[index])
 }
 
 /** Every wire between two blocks of the project: inputs and enables that read another block's output or enable-out. */

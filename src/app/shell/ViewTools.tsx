@@ -38,8 +38,8 @@ export function CodeTools({ blocks, canvas, details }: { blocks: BlocksState; ca
         selected={details.shown} pressed={details.shown} disabled={!details.any} onClick={details.toggle}>
         <Pencil aria-hidden="true" />
       </ToolbarButton>
-      <ToolbarButton className="toolbar-danger" label="Remove the selected blocks" help="Removes the selected blocks from the program (Delete on the canvas does the same)." title="Remove the selected blocks (Delete)"
-        disabled={blocks.selectedIds.length === 0} onClick={() => blocks.remove(blocks.selectedIds)}>
+      <ToolbarButton className="toolbar-danger" label="Remove the selection" help="Removes the selected blocks from the program, or the selected wire or variable from its pin (Delete on the canvas does the same)." title="Remove the selection (Delete)"
+        disabled={!blocks.canRemove} onClick={blocks.removeSelected}>
         <Trash2 aria-hidden="true" />
       </ToolbarButton>
     </>

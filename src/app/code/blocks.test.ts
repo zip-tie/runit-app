@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createEngine, newBlock, type Project } from '@engine'
-import { chipLabel, connect, connectWithFlow, copyBlocks, disconnect, newBlockId, sourceLabel, wiresOf } from './blocks'
+import { chipLabel, connect, connectWithFlow, copyBlocks, disconnect, markStands, newBlockId, sourceLabel, wiresOf } from './blocks'
 
 describe('blocks helpers', () => {
   const engine = createEngine()
@@ -40,6 +40,16 @@ describe('blocks helpers', () => {
     expect(disconnect(withOut, { block: 'b1', side: 'in', index: 1 }).inputs).toEqual([null, null])
     expect(disconnect(withOut, { block: 'b1', side: 'en', index: 0 }).enables).toEqual([])
     expect(disconnect(withOut, { block: 'b1', side: 'out', index: 0 }).outputs).toEqual([null])
+  })
+
+  it('drops what is selected on the canvas once it is gone', () => {
+    const reader = connect(newBlock('b1', 'expr'), { block: 'b1', side: 'en' }, { kind: 'eno', block: 'p1' })
+    const blocks = [newBlock('p1', 'expr'), reader]
+    const wire = { kind: 'wire', wire: wiresOf(blocks)[0]! } as const
+    const chip = { kind: 'chip', target: { block: 'b1', side: 'en', index: 0 } } as const
+    expect([markStands(wire, blocks, []), markStands(chip, blocks, []), markStands({ kind: 'free', id: 'c1' }, blocks, [{ id: 'c1' }])]).toEqual([true, true, true])
+    const undone = [blocks[0]!, newBlock('b1', 'expr')]
+    expect([markStands(wire, undone, []), markStands(chip, undone, []), markStands({ kind: 'free', id: 'c1' }, undone, [])]).toEqual([false, false, false])
   })
 
   it('auto-wires eno in connectWithFlow() except on self-loops, cycles or non-zero idle mode', () => {
