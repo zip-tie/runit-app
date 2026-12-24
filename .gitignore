@@ -1,8 +1,8 @@
 node_modules/
 # The descriptor bundle and synced firmware images: npm run sync makes them from runit-esp (tools/sync.mjs).
-generated/
-public/firmware/
+/generated/
+/public/firmware/
 # Vite's build and electron-builder's installers.
-dist/
-release/
+/dist/
+/release/
 *.tsbuildinfo
