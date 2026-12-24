@@ -5,8 +5,8 @@ import { draftForVariable, newBlock, toPath } from '@engine'
 import type { BlockInstance, ObjectPath, Source } from '@engine'
 import { OptionMenu } from '@ui/components'
 import { useErrors } from '../../console/useConsole'
-import { blockDiagnostics, blockPinName, blockSource, chipLabel, connect, connectWithFlow, disconnect, fits, isBlockTarget, pinsOf, sameTarget, sentBy, sourceLabel } from '../blocks'
-import type { BlockPin, PinTarget, Sent, Wire } from '../blocks'
+import { blockDiagnostics, blockPinName, blockSource, chipLabel, connect, connectWithFlow, disconnect, fits, isBlockTarget, pinsOf, sameSource, sameTarget, sentBy, sourceLabel } from '../blocks'
+import type { BlockPin, PinTarget, Sent } from '../blocks'
 import { BLOCK_DRAG_TYPE } from '../BlockPalette'
 import type { BlocksState, Placement } from '../useBlocks'
 import { decodePlacement } from '../useBlocks'
@@ -20,6 +20,7 @@ import { blockExtent, blockRect, blockShape, canvasToScreen, CHIP_HEIGHT, CHIP_W
 import { DEFAULT_VIEWPORT } from './layout'
 import type { BlockShape, Point, Rect, Viewport } from './layout'
 import { LinkWindows, PinRow, windowSpot } from './LinkWindows'
+import { onlyWay } from './onlyWay'
 import { scopesOf } from './scopes'
 import type { PickerRow, SourceChoice } from './LinkWindows'
 import './Canvas.css'
@@ -31,8 +32,9 @@ import './Canvas.css'
  * selected with Shift / Ctrl, or by drawing a box on the background with Shift; a dragged selected block takes the others along.
  *
  * Linking two blocks: select one, then tap the other; two windows open over them (what the first sends, where in the second it
- * goes). Or drag a wire from an output (or When done) onto a pin, or onto a block, which asks for the pin. A variable dropped from
- * the tree onto a pin goes on it; onto a block, the pins are offered; onto the open canvas, it stays there as a free chip.
+ * goes). Or drag a wire from an output (or When done) onto a pin, or onto a block, which asks for the pin. Where there is nothing to
+ * choose (`onlyWay`), both link at once and ask nothing. A variable dropped from the tree onto a pin goes on it; onto a block, the
+ * pins are offered; onto the open canvas, it stays there as a free chip.
  */
 
 /** Every MAJOR-th grid point is drawn stronger. */
@@ -49,8 +51,6 @@ const DOUBLE_CLICK_MS = 260
 const PICKER_WIDTH = 220
 
 const isEditing = (target: EventTarget | null): boolean => target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input, textarea, select, [contenteditable="true"]'))
-
-type Mark = { readonly kind: 'wire'; readonly wire: Wire } | { readonly kind: 'chip'; readonly target: PinTarget } | { readonly kind: 'free'; readonly id: string }
 
 interface Picker {
   readonly source: Source
@@ -92,8 +92,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   const [cursor, setCursor] = useState<Point>()
   const [draft, setDraft] = useState<{ from: { block: string; pin: BlockPin }; at: Point }>()
   const [picker, setPicker] = useState<Picker>()
-  /** What is selected besides blocks: a wire, a chip on a pin, or a free chip. */
-  const [mark, setMark] = useState<Mark>()
+  const { mark, setMark } = blocks
   const selectedWire = mark?.kind === 'wire' ? mark.wire : undefined
   const selectedChip = mark?.kind === 'chip' ? mark.target : undefined
   const selectedFree = mark?.kind === 'free' ? mark.id : undefined
@@ -184,16 +183,8 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
 
   const clearPicks = () => setMark(undefined)
 
-  const removeMark = (): boolean => {
-    if (!mark) return false
-    if (mark.kind === 'free') blocks.removeChip(mark.id)
-    else {
-      const target = mark.kind === 'chip' ? mark.target : mark.wire.to
-      blocks.update(target.block, (b) => disconnect(b, target))
-    }
-    setMark(undefined)
-    return true
-  }
+  // Another screen (the details) does not show a selected wire or chip: its bin removes the blocks.
+  useEffect(() => () => setMark(undefined), [setMark])
 
   // Delete removes the selected wire, chip or blocks; Escape clears the selection and any wire in progress; Ctrl+C / Ctrl+V copy
   // and paste blocks (not while typing in a field).
@@ -213,10 +204,9 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
         blocks.select(undefined)
       } else if (event.key === 'Delete' || event.key === 'Backspace') {
         if (event.ctrlKey || event.metaKey || event.altKey) return
-        if (removeMark()) event.preventDefault()
-        else if (selectedIds.length) {
+        if (blocks.canRemove) {
           event.preventDefault()
-          blocks.remove(selectedIds)
+          blocks.removeSelected()
         }
       } else if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
         const key = event.key.toLowerCase()
@@ -407,7 +397,9 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
         return
       }
       const over = blockAt(screenToCanvas(viewportRef.current, local(event.clientX, event.clientY)), draft.from.block)
-      if (over) setPicker({ source, block: over.id, label: label(source), sent: sentBy(ctx, source) })
+      const only = over && onlyWay([{ key: 'wire' }], rowsInto(over, source))
+      if (only) blocks.update(over.id, (b) => connectWithFlow(list, b, only.target, source))
+      else if (over) setPicker({ source, block: over.id, label: label(source), sent: sentBy(ctx, source) })
       setDraft(undefined)
       return
     }
@@ -526,20 +518,30 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   const chosen = link ? Math.min(link.source, Math.max(0, linkSources.length - 1)) : 0
   const sent = linkSources[chosen]
   const sentSource = linkFrom && sent ? blockSource(linkFrom.id, sent.key === 'eno' ? 'eno' : Number(sent.key.slice(1))) : undefined
-  const linkRows: PickerRow[] = linkTo && sentSource ? [
-    { key: 'en', label: 'Run when', detail: linkTo.enables.length ? `also ${linkTo.enables.map(label).join(', ')}` : 'the block runs only while this is true', value: 'flow', target: { block: linkTo.id, side: 'en' }, ok: takes({ block: linkTo.id, side: 'en' }, sentSource) },
-    ...(pinsOf(ctx.catalog, linkTo)?.inputs ?? []).map((p): PickerRow => {
-      const current = linkTo.inputs[p.index]
-      const target: PinTarget = { block: linkTo.id, side: 'in', index: p.index }
-      return { key: `in${p.index}`, label: p.pin.alias, detail: current ? `now ${label(current)}` : 'Unwired', value: p.pin.value, target, ok: takes(target, sentSource) }
+  const rowsInto = (block: BlockInstance, source: Source): PickerRow[] => [
+    { key: 'en', label: 'Run when', detail: block.enables.length ? `also ${block.enables.map(label).join(', ')}` : 'the block runs only while this is true', value: 'flow', target: { block: block.id, side: 'en' }, ok: takes({ block: block.id, side: 'en' }, source), linked: block.enables.some((s) => sameSource(s, source)) },
+    ...(pinsOf(ctx.catalog, block)?.inputs ?? []).map((p): PickerRow => {
+      const current = block.inputs[p.index]
+      const target: PinTarget = { block: block.id, side: 'in', index: p.index }
+      const linked = sameSource(current, source)
+      return { key: `in${p.index}`, label: p.pin.alias, detail: current ? `now ${label(current)}` : 'Unwired', value: p.pin.value, target, ok: takes(target, source), linked, replaces: !!current && !linked }
     }),
-  ] : []
+  ]
+  const linkRows = linkTo && sentSource ? rowsInto(linkTo, sentSource) : []
   const linkInto = (row: PickerRow) => {
     if (!link || !sentSource) return
     blocks.update(row.target.block, (b) => connectWithFlow(list, b, row.target, sentSource))
     setLink(undefined)
     blocks.select(undefined)  // the link is made: neither block stays selected, so the next tap does not link again
   }
+  // Nothing to choose: linked at once, before the windows are drawn. Linked so already: the tap just selects the block.
+  useLayoutEffect(() => {
+    if (!link) return
+    const only = onlyWay(linkSources, linkRows)
+    if (!only) return
+    if (only.linked) { blocks.select(link.to); setLink(undefined) } else linkInto(only)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [link])
 
   const pickerBlock = picker ? byId(picker.block) : undefined
   const pickerPins = pickerBlock ? pinsOf(ctx.catalog, pickerBlock) : undefined

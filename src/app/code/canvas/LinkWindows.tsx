@@ -26,6 +26,10 @@ export interface PickerRow {
   readonly target: PinTarget
   /** Whether what is sent fits here. */
   readonly ok: boolean
+  /** It holds something else, which the link would push out. */
+  readonly replaces?: boolean
+  /** What is sent is on it already. */
+  readonly linked?: boolean
 }
 
 /** A window over a block: as wide as the block on the screen, at least this. */
