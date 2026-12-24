@@ -19,7 +19,7 @@ export const expressionCodecs = (catalog: Catalog, languageOf: (blockType: strin
         }
         const result = language.compile(text, pins.inputs.length, (pin) => instance.inputs[pin] != null)
         if (!result.ok) {
-          report('error', 'expression-error', `${result.error.message} (characters ${result.error.from + 1}-${result.error.to})`)
+          report('error', 'expression-error', result.error.message)
           return null
         }
         return language.state(result.formula)

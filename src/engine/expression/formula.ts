@@ -90,8 +90,8 @@ export const compileFormula = (context: FormulaContext, text: string, inputCount
         code.push(opcode('K', node), index)
         depth += 1
       } else if (node.kind === 'in') {
-        if (node.pin >= inputCount) throw new Failure({ message: `in${node.pin} does not exist: the block has ${inputCount} input${inputCount === 1 ? '' : 's'}. Add an input.`, from: node.from, to: node.to })
-        if (!wired(node.pin)) throw new Failure({ message: `in${node.pin} is not wired: connect something to it.`, from: node.from, to: node.to })
+        if (node.pin >= inputCount) throw new Failure({ message: `Input ${node.pin} does not exist: the block has ${inputCount} input${inputCount === 1 ? '' : 's'}. Add an input.`, from: node.from, to: node.to })
+        if (!wired(node.pin)) throw new Failure({ message: `Input ${node.pin} is not wired: connect something to it.`, from: node.from, to: node.to })
         inputs.add(node.pin)
         code.push(opcode('IN', node), node.pin)
         depth += 1

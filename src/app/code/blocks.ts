@@ -1,4 +1,5 @@
 import { blockTitle } from '@engine/model'
+import { HOLE } from './formulaNames'
 import { childrenOf, concretePins, formatPath, formatSteps, pointerTarget, resolvePath, resolvePointer, variantOf } from '@engine'
 import type { BlockInstance, BlockType, Catalog, ConcretePin, ConcretePins, Diagnostic, ExpressionLanguage, Field, FieldValue, PathStep, Project, Resolution, Source, ValueKind, Variable, Variant } from '@engine'
 
@@ -303,7 +304,7 @@ export const fieldText = (ctx: BlockContext, block: BlockInstance, field: Field)
 /** The block's variant, when its type has them. */
 const variantFor = (type: BlockType, block: BlockInstance): Variant | undefined => variantOf(type, block.variant)
 
-/** The formula of an expression block as text with each wired input written as what it reads (`speed * 2 + in1`). */
+/** The formula of an expression block as text with each input written as what it reads, one with no wire as `?` (`speed * 2 + ?`). */
 export const formulaText = (ctx: BlockContext, block: BlockInstance): string | undefined => {
   const language = ctx.language(block.type)
   if (!language) return undefined
@@ -313,9 +314,8 @@ export const formulaText = (ctx: BlockContext, block: BlockInstance): string | u
   let at = 0
   for (const token of language.tokenize(text).tokens) {
     out += text.slice(at, token.from)
-    const pin = token.kind === 'input' ? Number(token.text.slice(2)) : -1
-    const source = pin >= 0 ? block.inputs[pin] : undefined
-    out += source ? sourceLabel(ctx, source) : token.text
+    const source = token.kind === 'input' ? block.inputs[Number(token.text.slice(2))] : undefined
+    out += token.kind !== 'input' ? token.text : source ? sourceLabel(ctx, source) : HOLE
     at = token.to
   }
   return out + text.slice(at)
