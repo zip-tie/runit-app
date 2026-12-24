@@ -100,7 +100,7 @@
             "icon": "radio",
             "subheadSlot": "broker-subhead",
             "actionsSlot": "broker-actions",
-            "help": "The broker and its login are kept in the project. The board's MQTT client is off until enabled here (or by its boot record): then it connects to the broker whenever Wi-Fi is up, its client id the board's name, its topics made of its Bluetooth address. Apply sends a changed broker; Save for boot stores it with the switch's state.",
+            "help": "The broker and its login are kept in the project. The board's MQTT client is off until enabled here (or by its boot record): then it connects to the broker whenever Wi-Fi is up, its client id and its topics made of its Bluetooth address, so boards of the same name can share a broker. Apply sends a changed broker; Save for boot stores it with the switch's state.",
             "children": [
               { "kind": "slot", "id": "broker-body" }
             ]

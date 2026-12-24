@@ -32,7 +32,7 @@ import type { WifiStatus } from './wifiStatus'
  * Project -> Wi-Fi & MQTT tab. The Wi-Fi network (this board's) and the MQTT broker with its login (the project's) are kept in the
  * project file; this tab edits them and sends them to the board:
  *   1. The board's Wi-Fi station (over BLE, console, or MQTT).
- *   2. The broker: the board's MQTT client takes it (its client id is the board's name, its topics are made of its address).
+ *   2. The broker: the board's MQTT client takes it (its client id and its topics are made of its address).
  *   3. The app itself connects to the broker and opens a full runIT session with the board on `runit/session/{mac}/{sid}`.
  */
 
