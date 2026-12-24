@@ -11,6 +11,10 @@ import type { BoardPart } from '../project/projectFile'
 /** The display type the screen is made of. */
 const DISPLAY_TYPE = 'spi_lcd'
 
+/** The backlight in percent of its full duty, as the slider shows it, and back: 100 % is the full duty. */
+export const percentOfDuty = (duty: number, full: number): number => Math.round((duty / full) * 100)
+export const dutyOfPercent = (percent: number, full: number): number => Math.round((percent / 100) * full)
+
 /** The board's own displays: another board's display in the project (a remote device) is that board's page's, never this one's. */
 export const boardDisplays = (devices: readonly DeviceInfo[]): DeviceInfo[] =>
   devices.filter((d) => d.board === undefined && d.type?.contracts.includes('DISPLAY'))

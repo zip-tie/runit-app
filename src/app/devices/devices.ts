@@ -647,6 +647,12 @@ export const liveSettingsArgs = (command: CommandDef, values: FieldValues): Fiel
     return value === undefined ? [] : [[f.id, value]]
   }))
 
+/** What the board must be told when a device's config goes from `before` to `after`: the live settings write, undefined when it says the same. */
+export const liveSettingsChange = (command: CommandDef, before: FieldValues, after: FieldValues): FieldValues | undefined => {
+  const args = liveSettingsArgs(command, after)
+  return JSON.stringify(args) === JSON.stringify(liveSettingsArgs(command, before)) ? undefined : args
+}
+
 /** The step of a device's start commands that writes its live settings. */
 export const isLiveSettingsStep = (step: Step, device: DeviceInfo, command: CommandDef): boolean =>
   step.kind === 'device' && step.device === device.id && step.contract === device.type?.id && step.command === command.id

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  asProfile, BOARD_ID_LAST, boardView, emptyPart, emptyProfile, emptyProject, keepView, linkBetween, linksOf, parseProfile, parseProject,
+  asProfile, BOARD_ID_LAST, boardView, emptyPart, emptyProfile, emptyProject, KEEP_ALIVE, keepView, linkBetween, linksOf, parseProfile, parseProject,
   projectFileName, renumberBoard, serializeProfile, serializeProject,
 } from './projectFile'
 import type { BoardLink, ProjectFile } from './projectFile'
@@ -15,7 +15,7 @@ const radio: BoardLink = { kind: 'ble', link: { addr: 'AA:BB:CC:DD:EE:03', addrT
  */
 const three = (): ProjectFile => ({
   ...emptyProject('Three'),
-  mqtt: { host: '10.0.0.1', port: 1883, wsUrl: '', username: '', password: '' },
+  mqtt: { host: '10.0.0.1', port: 1883, wsUrl: '', username: '', password: '', keepAliveSec: 60 },
   boards: [
     {
       id: 1, name: 'A', part: {
@@ -45,6 +45,19 @@ describe('projectFile', () => {
       const parsed = parseProject(serializeProject(project))
       expect(parsed).toEqual({ ok: true, project, problems: [] })
     }
+  })
+
+  it("keeps the display's settings of a board with no screen", () => {
+    const part = { ...emptyPart(), screens: { objects: [], rotation: 1 as const, refreshHz: 20 } }
+    const read = reread({ boards: [{ ...board(1), part }] })
+    expect(read.ok && read.project.boards[0]!.part.screens).toEqual(part.screens)
+  })
+
+  it('gives a broker with no Keep-Alive the usual one, and refuses one out of range', () => {
+    const mqtt = { host: 'h', port: 1883 }
+    const read = reread({ boards: [board(1)], mqtt })
+    expect(read.ok && read.project.mqtt?.keepAliveSec).toBe(KEEP_ALIVE.default)
+    expect(reread({ boards: [board(1)], mqtt: { ...mqtt, keepAliveSec: KEEP_ALIVE.max + 1 } }).ok).toBe(false)
   })
 
   it('refuses what is not a project without throwing', () => {

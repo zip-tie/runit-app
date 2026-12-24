@@ -61,7 +61,10 @@ export function useBoards(
     now: () => latest.current.project,
     renumber: (from, to) => latest.current.renumber(from, to),
     ask,
-    readProject: readProjectText,
+    readProject: (id) => {
+      const read = readProjectText(id)
+      return read.ok ? read.project : undefined
+    },
     given: new Map(),
   }), [catalog, ask])
 

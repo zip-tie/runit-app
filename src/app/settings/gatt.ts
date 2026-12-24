@@ -1,6 +1,7 @@
-import { bleWayCall, bundledEnums, decodeAnswer, PROVIDER_COMMANDS, readBleWay, requestFrame, serviceCall } from '@backend'
-import type { FieldRecord, LeadAnswer, LinkDefinitions, LiveGattService, ServiceCall, ServiceCatalog } from '@backend'
+import { bleWayCall, bundledEnums, readBleWay, requestFrame } from '@backend'
+import type { LinkDefinitions, LiveGattService, ServiceCall, ServiceCatalog } from '@backend'
 import type { GattCharacteristic, GattService } from '../project/projectFile'
+import { removeProviders } from './customProviders'
 
 /*
  * What the project adds to the board's Bluetooth: its ways, each a provider of the BLE type (the backend's `protocol/gatt.ts`:
@@ -8,7 +9,7 @@ import type { GattCharacteristic, GattService } from '../project/projectFile'
  * only the UUID they share.
  *
  *   record   the frames of the settings record: one PROVIDER CREATE per way (the table is built again from it)
- *   apply    what changes the board now: the project's ways it has removed, then every one created; the board drops the
+ *   apply    what changes the board now: every way added to it removed, then the project's created; the board drops the
  *            Bluetooth link for a moment when a client is connected
  *   table    BLE LIST: the table as the board has it, to show it and to compare it with the project
  */
@@ -33,31 +34,18 @@ export const gattProblems = (services: readonly GattService[]): string[] => {
   })
 }
 
-const wayOf =(service: number, c: GattCharacteristic) => ({ provider: c.provider, service, chr: c.chr, framed: c.framed, name: c.name })
-
-const removeCall = (catalog: ServiceCatalog, provider: number): ServiceCall => serviceCall(catalog, PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.remove, undefined, 'write', provider)
+const wayOf = (service: number, c: GattCharacteristic) => ({ provider: c.provider, service, chr: c.chr, framed: c.framed, name: c.name })
 
 const build = (defs: LinkDefinitions, catalog: ServiceCatalog, services: readonly GattService[]): ServiceCall[] =>
   services.flatMap((s) => s.characteristics.map((c) => bleWayCall(defs, catalog, wayOf(s.uuid, c))))
-
-/** The ids of the board's providers of the BLE type, from PROVIDER LIST's answer. */
-export const bleProviders = (catalog: ServiceCatalog, data: Uint8Array): number[] => {
-  const call = serviceCall(catalog, PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.list)
-  const ble = catalog.provider('ble').providerType
-  return ((decodeAnswer(call, data) as LeadAnswer).rows as readonly FieldRecord[]).filter((r) => r.type === ble).map((r) => Number(r.provider))
-}
 
 /** The frames of the BLE record: the project's ways created. None when the project adds none. */
 export const gattRecord = (defs: LinkDefinitions, catalog: ServiceCatalog, services: readonly GattService[]): Uint8Array[] =>
   build(defs, catalog, services).map((c) => requestFrame(c.request))
 
-/** The project's ways the board has (`have`: its BLE providers) removed: a CREATE of one that exists is refused, so they go before the record runs. */
-export const gattRemoves = (catalog: ServiceCatalog, have: readonly number[], services: readonly GattService[]): ServiceCall[] =>
-  services.flatMap((s) => s.characteristics.map((c) => c.provider)).filter((id) => have.includes(id)).map((id) => removeCall(catalog, id))
-
-/** The commands that bring the board to the project's ways: the ones it has removed, then every one created. */
+/** The commands that bring the board to the project's ways: the ones added to it (`have`) removed, then every one created. */
 export const gattApply = (defs: LinkDefinitions, catalog: ServiceCatalog, have: readonly number[], services: readonly GattService[]): ServiceCall[] => [
-  ...gattRemoves(catalog, have, services),
+  ...removeProviders(catalog, have),
   ...build(defs, catalog, services),
 ]
 

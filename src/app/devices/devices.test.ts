@@ -9,6 +9,9 @@ import {
   deviceRecordOf,
   deviceSections,
   hexText,
+  liveSettingsArgs,
+  liveSettingsChange,
+  liveSettingsOf,
   nextActionId,
   nextDeviceId,
   pinLiveSteps,
@@ -34,6 +37,18 @@ describe('devices', () => {
   const step = (device: number): Step => ({ kind: 'device', device, contract: 'IO', command: 'LEVEL', args: { pin: 1, level: 1 } })
   /** The error policy of `device`: a low error runs `action`. */
   const policy = (device: number, action: number): Step => ({ kind: 'device', device, contract: 'POLICY', command: 'POLICY', args: { importance: 1, actions: [action, 0, 0, 0] } })
+
+  it('tells the board of a config only what its live settings say anew', () => {
+    const type = [...bundledServiceCatalog().devices.values()].find((t) => liveSettingsOf(t))!
+    const live = liveSettingsOf(type)!
+    const field = live.write!.args!.fields[0]!
+    const before = liveSettingsArgs(live, {})
+    expect(liveSettingsChange(live, {}, { ...before, another: 1 })).toBeUndefined()
+    const after = { ...before, [field.id]: 99 }
+    expect(liveSettingsChange(live, before, after)).toEqual(after)
+    // Back to the defaults (nothing set) is a change too.
+    expect(liveSettingsChange(live, after, {})).toEqual(before)
+  })
 
   it('orders pin providers before dependents in creationOrder and terminates on cycles', () => {
     const dev = (id: number, uses: number[]): DeviceInfo => ({

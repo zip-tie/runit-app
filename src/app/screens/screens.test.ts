@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest'
+import { bundledServiceCatalog } from '@backend'
 import {
   addScreen,
   addWidget,
   canHold,
   darken,
+  diffCommands,
   EMPTY_SCREENS,
   inheritedText,
   levelOf,
   lvglLook,
   readScreens,
   removeObject,
+  renderLimits,
+  renderSettings,
+  renderStartCalls,
+  setRenderSetting,
   screenLimits,
   screenOf,
   startScreen,
@@ -17,6 +23,23 @@ import {
 } from './screens'
 
 describe('screens', () => {
+  it('starts the render adapter with the pool and the refresh rate of the project', () => {
+    const catalog = bundledServiceCatalog()
+    const limits = renderLimits(catalog)
+    const usual = { heapBytes: limits.heapBytes.default, refreshHz: limits.refreshHz.default }
+    expect(renderSettings(catalog, EMPTY_SCREENS)).toEqual(usual)
+
+    const set = setRenderSetting(catalog, setRenderSetting(catalog, EMPTY_SCREENS, 'heapBytes', limits.heapBytes.max), 'refreshHz', limits.refreshHz.max)
+    const install = renderStartCalls(catalog, 7, set).find((c) => c.command === 'INSTALL')
+    expect(install?.args).toMatchObject({ display: 7, heap_bytes: limits.heapBytes.max, refresh_hz: limits.refreshHz.max })
+    // A running one takes them only when it is started afresh.
+    expect(diffCommands(EMPTY_SCREENS, set, undefined, undefined)).toBe('rebuild')
+    expect(setRenderSetting(catalog, setRenderSetting(catalog, set, 'heapBytes', usual.heapBytes), 'refreshHz', usual.refreshHz)).toEqual(EMPTY_SCREENS)
+
+    expect(readScreens({ ...set })).toEqual(set)
+    expect(readScreens({ objects: [], heapBytes: limits.heapBytes.max + 1, refreshHz: 'x' })).toEqual(EMPTY_SCREENS)
+  })
+
   it('adds screens/widgets in parent-before-children order, enforces nesting limits and cascades removals', () => {
     // Screen 1 is gone and a block still shows it: nothing new takes its place.
     const gone = new Set([1])

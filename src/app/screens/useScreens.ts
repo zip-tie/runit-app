@@ -2,13 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Watches, serviceCall } from '@backend'
 import type { RunitLink } from '@backend'
 import type { Project } from '@engine'
-import type { BoardPart } from '../project/projectFile'
 import { namedIds } from '../project/references'
 import type { BoardProject } from '../project/useProject'
 import type { DevicesState } from '../devices/useDevices'
 import {
   addScreen, addWidget, buildCommands, contentSize, diffCommands, displayChain, displayOrientation, displaySize, effectiveRotation,
-  EMPTY_SCREENS, objectOf, removeObject, renderStartCalls, screenCalls, screenDisplay, screenOf, setScreenRotation,
+  EMPTY_SCREENS, objectOf, removeObject, renderStartCalls, screenCalls, screenDisplay, screenOf, setScreenRotation, withScreens,
   startScreen, updateObject,
 } from './screens'
 import type { ProjectScreens, ScreenCall, ScreenObject, ScreenRotation, WidgetKind } from './screens'
@@ -26,13 +25,6 @@ interface LiveState {
   readonly screens: ProjectScreens
   readonly shown: number | undefined
   readonly rotation: ScreenRotation
-}
-
-/** The board's part with `screens` (none left and default rotation: they go). */
-const withScreens = (part: BoardPart, screens: ProjectScreens): BoardPart => {
-  if (screens.objects.length > 0 || screens.rotation !== undefined) return { ...part, screens }
-  const { screens: _gone, ...rest } = part
-  return rest
 }
 
 /**
@@ -167,7 +159,7 @@ export function useScreens(project: BoardProject, devices: DevicesState, onError
       const missing = displayChain(devices.devices, display).filter((d) => !isPresent(d.id))
       for (const d of missing) await install({ id: d.id, type: d.type!.id, config: d.config })
       if (missing.length > 0) void probe()
-      await send([...renderStartCalls(services.catalog, display.id, target.rotation), ...screenCalls(buildCommands(target.screens, target.shown))])
+      await send([...renderStartCalls(services.catalog, display.id, { ...target.screens, rotation: target.rotation }), ...screenCalls(buildCommands(target.screens, target.shown))])
     } else {
       const rotCalls: ScreenCall[] = prev && prev.rotation !== target.rotation
         ? [{ service: 'RENDER', command: 'ROTATION', args: { rotation: target.rotation } }]

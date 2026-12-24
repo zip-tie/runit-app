@@ -1,7 +1,8 @@
-import { bundledEnums, bundledEnumValue, bundledLimit, firmwareConst, getFirmware, requestFrame, serviceCall } from '@backend'
+import { bundledEnums, bundledEnumValue, bundledLimit, bundledServiceCatalog, firmwareConst, getFirmware, requestFrame, serviceCall } from '@backend'
 import widgetsSpec from '../ui-specs/widgets.json'
 import type { FieldValues, ServiceCatalog } from '@backend'
 import type { DeviceInfo, Section } from '../devices/devices'
+import type { BoardPart } from '../project/projectFile'
 import { freshId } from '../project/references'
 import { readBindings, readTextTemplate } from './screenBindings'
 import type { BindProp, PropertyBinding, TextTemplate } from './screenBindings'
@@ -104,14 +105,29 @@ export const isRotation = (value: unknown): value is ScreenRotation => value ===
 
 export const rotationLabel = (rotation: ScreenRotation): string => `${rotation * 90}°`
 
-/** The project's screens: every object, a parent before its children, optional display rotation and start screen (absent: the first). */
+/**
+ * The project's screens: every object, a parent before its children, optional display rotation and start screen (absent: the
+ * first), and what the render adapter is installed with (absent: the descriptor's defaults, `renderSettings`).
+ */
 export interface ProjectScreens {
   readonly objects: readonly ScreenObject[]
   readonly start?: number
   readonly rotation?: ScreenRotation
+  /** LVGL's memory pool, bytes. */
+  readonly heapBytes?: number
+  readonly refreshHz?: number
 }
 
 export const EMPTY_SCREENS: ProjectScreens = { objects: [] }
+
+/** The board's part with `screens`; without any when they say nothing: no object, and the display and its adapter as they are by default. */
+export const withScreens = (part: BoardPart, screens: ProjectScreens): BoardPart => {
+  if (saysSomething(screens)) return { ...part, screens }
+  const { screens: _gone, ...rest } = part
+  return rest
+}
+export const saysSomething = (s: ProjectScreens): boolean =>
+  s.objects.length > 0 || s.rotation !== undefined || s.heapBytes !== undefined || s.refreshHz !== undefined
 
 /** The board's limits (sys_screen's Kconfig): the size of its table (screens and widgets), the longest text in bytes. */
 export const screenLimits = () => ({
@@ -430,6 +446,7 @@ export const buildCommands = (s: ProjectScreens, shown?: number): ScreenCommand[
  * existing screen first when one exists.
  */
 export const diffCommands = (prev: ProjectScreens, next: ProjectScreens, shownBefore: number | undefined, shown: number | undefined): ScreenCommand[] | 'rebuild' => {
+  if (prev.heapBytes !== next.heapBytes || prev.refreshHz !== next.refreshHz) return 'rebuild'
   const before = new Map(prev.objects.map((o) => [o.id, o]))
   const after = new Map(next.objects.map((o) => [o.id, o]))
   for (const o of prev.objects) {
@@ -501,16 +518,37 @@ export type ScreenCall = { readonly service: string; readonly command: string; r
 /** No device (`SYS_DEVICE_ID_NONE`): RENDER INSTALL's touch for a screen without one. */
 const deviceNone = (): number => bundledEnumValue('device_id', 'SYS_DEVICE_ID_NONE')
 
+/** What RENDER INSTALL takes besides the devices: the range and the default its descriptor gives the pool and the refresh rate. */
+export const renderLimits = (catalog: ServiceCatalog) => {
+  const of = (id: string) => {
+    const { min, max, default: usual } = catalog.service(RENDER).commands.get('INSTALL')!.write!.args!.fields.find((f) => f.id === id)!
+    return { min: min!, max: max!, default: usual as number }
+  }
+  return { heapBytes: of('heap_bytes'), refreshHz: of('refresh_hz') }
+}
+
+/** What the render adapter is installed with: the project's, else the descriptor's. */
+export const renderSettings = (catalog: ServiceCatalog, s: ProjectScreens): { readonly heapBytes: number; readonly refreshHz: number } => {
+  const limits = renderLimits(catalog)
+  return { heapBytes: s.heapBytes ?? limits.heapBytes.default, refreshHz: s.refreshHz ?? limits.refreshHz.default }
+}
+
+/** The screens with one of the adapter's settings; the descriptor's default is not kept. */
+export const setRenderSetting = (catalog: ServiceCatalog, s: ProjectScreens, key: 'heapBytes' | 'refreshHz', value: number): ProjectScreens => {
+  const { [key]: _was, ...rest } = s
+  return value === renderLimits(catalog)[key].default ? rest : { ...rest, [key]: value }
+}
+
 /**
  * The render adapter started afresh on `display`: RESET (it removes every object, `RENDER_EV_RESET`; nothing when it is
- * empty), INSTALL with the descriptor's pool and refresh rate, optional ROTATION, START.
+ * empty), INSTALL with the pool and the refresh rate of `s`, its rotation when it has one, START.
  */
-export const renderStartCalls = (catalog: ServiceCatalog, display: number, rotation?: ScreenRotation): ScreenCall[] => {
-  const field = (id: string) => catalog.service(RENDER).commands.get('INSTALL')!.write!.args!.fields.find((f) => f.id === id)!.default as number
+export const renderStartCalls = (catalog: ServiceCatalog, display: number, s: ProjectScreens): ScreenCall[] => {
+  const { heapBytes, refreshHz } = renderSettings(catalog, s)
   return [
     { service: RENDER, command: 'RESET' },
-    { service: RENDER, command: 'INSTALL', args: { display, touch: deviceNone(), heap_bytes: field('heap_bytes'), refresh_hz: field('refresh_hz') } },
-    ...(rotation !== undefined ? [{ service: RENDER, command: 'ROTATION', args: { rotation } }] : []),
+    { service: RENDER, command: 'INSTALL', args: { display, touch: deviceNone(), heap_bytes: heapBytes, refresh_hz: refreshHz } },
+    ...(s.rotation !== undefined ? [{ service: RENDER, command: 'ROTATION', args: { rotation: s.rotation } }] : []),
     { service: RENDER, command: 'START' },
   ]
 }
@@ -523,7 +561,7 @@ export const screensRecordId = (): number => bundledEnumValue('settings_record',
 /** The record of the project's screens: the render adapter started on `display` (with any project rotation), every object made, the start screen shown. */
 export const screensSection = (catalog: ServiceCatalog, s: ProjectScreens, display: number): Section => ({
   id: screensRecordId(),
-  frames: [...renderStartCalls(catalog, display, s.rotation), ...screenCalls(buildCommands(s))]
+  frames: [...renderStartCalls(catalog, display, s), ...screenCalls(buildCommands(s))]
     .map((c) => requestFrame(serviceCall(catalog, c.service, c.command, c.args, 'write').request)),
 })
 
@@ -599,7 +637,7 @@ export const defaultSize = (kind: ScreenKind): { readonly w?: number; readonly h
 /** Reads the screens of a project file; whatever is not readable is left out. */
 export const readScreens = (data: unknown): ProjectScreens | undefined => {
   if (typeof data !== 'object' || data === null || !Array.isArray((data as { objects?: unknown }).objects)) return undefined
-  const raw = data as { objects: unknown[]; start?: unknown; rotation?: unknown }
+  const raw = data as { objects: unknown[]; start?: unknown; rotation?: unknown; heapBytes?: unknown; refreshHz?: unknown }
   const num = (v: unknown) => (Number.isInteger(v) ? (v as number) : undefined)
   const shapeNum = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= RADIUS_ROUND ? (v as number) : undefined)
   const objects: ScreenObject[] = []
@@ -623,8 +661,15 @@ export const readScreens = (data: unknown): ProjectScreens | undefined => {
   }
   const start = num(raw.start)
   const rotation = isRotation(raw.rotation) ? raw.rotation : undefined
+  const limits = renderLimits(bundledServiceCatalog())
+  const setting = (key: 'heapBytes' | 'refreshHz') => {
+    const value = num(raw[key])
+    return value !== undefined && value >= limits[key].min && value <= limits[key].max ? { [key]: value } : {}
+  }
   return {
     objects,
+    ...setting('heapBytes'),
+    ...setting('refreshHz'),
     ...(start !== undefined && objects.some((o) => o.id === start && o.kind === 'screen') ? { start } : {}),
     ...(rotation !== undefined ? { rotation } : {}),
   }

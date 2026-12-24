@@ -27,6 +27,9 @@ const DEFAULT_GATT_CHR_UUID = parseInt(workspaceSpec.gatt.defaultCharUuid, 16)
  * Action buttons stay in fixed positions (disabled when inapplicable) to avoid layout shifts.
  */
 
+/** What Read does to the project's own values, for every Read of settings. */
+export const READ_REPLACES = "Read the board's values: they take the place of the project's own (Undo brings those back)"
+
 /** Source badge plus fixed-position Apply and Revert buttons (never shifting when values change). */
 export function SourceBar({ source, differs, kept, connected, busy, onApply, onDrop }: {
   source: SettingSource; differs: boolean; kept: boolean; connected: boolean; busy: boolean; onApply: () => void; onDrop: () => void
@@ -215,7 +218,7 @@ export function SettingsSection({ title, first = false, ...props }: SectionProps
     <>
       {title && (
         <PanelHeader className={first ? undefined : 'ui-page-section-head'} title={section.title}>
-          <Button size="sm" disabled={!state.connected || state.busy !== undefined} title={state.connected ? 'Read current values from the board' : 'Connect the board first'} onClick={() => state.read(section)}>
+          <Button size="sm" disabled={!state.connected || state.busy !== undefined} title={state.connected ? READ_REPLACES : 'Connect the board first'} onClick={() => state.read(section)}>
             <RefreshCw aria-hidden="true" />Read
           </Button>
         </PanelHeader>

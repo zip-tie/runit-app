@@ -15,7 +15,7 @@ import { LiveBadge } from './DevicesExplorer'
 import { StepList } from './StepList'
 import { boardNameOf } from '../boards/boards'
 import { PinLiveCell } from './PinLive'
-import { admittedSeverities, defaultsDeviceId, pinModeLabel, pinStartOf, baseConfig, DEVICE_COMMANDS, devicePins, pinList, extraSettingCommands, isBuiltinType, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, startSettings, stepCall, usedBy } from './devices'
+import { admittedSeverities, defaultsDeviceId, pinModeLabel, pinStartOf, baseConfig, DEVICE_COMMANDS, devicePins, pinList, extraSettingCommands, isBuiltinType, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsChange, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, startSettings, stepCall, usedBy } from './devices'
 import { POLICY } from '../project/references'
 import { isInterfaceType } from '../interfaces/interfaces'
 import type { DeviceInfo } from './devices'
@@ -92,17 +92,20 @@ function SettingsCard({ device, state }: { device: DeviceInfo; state: DevicesSta
       </Card>
     )
   }
+  /** The config changed, by a field, a preset or Defaults: the project's, and at once the board's where it can be. */
+  const setConfig = (config: FieldValues, key?: string) => {
+    state.updateDevice(device.id, (d) => ({ ...d, config }), key)
+    const args = live && liveSettingsChange(live, device.config, config)
+    if (args) void sendLive(args)
+  }
   return (
-    <Card title="Settings" actions={<Button size="sm" onClick={() => state.updateDevice(device.id, (d) => ({ ...d, config: baseConfig(type, state.board, state.scope) }))}><RotateCcw aria-hidden="true" />Defaults</Button>}>
+    <Card title="Settings" actions={<Button size="sm" onClick={() => setConfig(baseConfig(type, state.board, state.scope))}><RotateCcw aria-hidden="true" />Defaults</Button>}>
       {type.presets && type.presets.length > 0 && (
         <ActionRow>
-          <PresetField presets={type.presets} devices={state.devices} config={device.config} onApply={(values) => state.updateDevice(device.id, (d) => ({ ...d, config: { ...d.config, ...values } }))} />
+          <PresetField presets={type.presets} devices={state.devices} config={device.config} onApply={(values) => setConfig({ ...device.config, ...values })} />
         </ActionRow>
       )}
-      <FieldsForm layout={type.config} values={device.config} context={context} hide={state.scope === 'board' ? undefined : isBusField} onChange={(config) => {
-        state.updateDevice(device.id, (d) => ({ ...d, config }), `device-config:${device.id}`)
-        if (live && [...liveIds].some((id) => config[id] !== device.config[id])) void sendLive(liveSettingsArgs(live, config))
-      }} />
+      <FieldsForm layout={type.config} values={device.config} context={context} hide={state.scope === 'board' ? undefined : isBusField} onChange={(config) => setConfig(config, `device-config:${device.id}`)} />
       {liveNote}
     </Card>
   )

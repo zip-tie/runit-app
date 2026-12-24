@@ -19,6 +19,7 @@ import type { LayoutNode } from '@ui/framework'
 import workspaceSpec from '../ui-specs/workspace.json'
 import type { BadgeTone } from '@ui/components'
 import type { useLink } from '../connection/useLink'
+import { KEEP_ALIVE } from '../project/projectFile'
 import type { ProjectWifi } from '../project/projectFile'
 import { wifiErrorText } from './wifiError'
 import { mqttBadge, mqttBoardOps } from './mqttStatus'
@@ -97,7 +98,6 @@ export function WifiMqttScreen({ link, catalog, connected, main, direct, wifi = 
   const [networks, setNetworks] = useState<readonly WifiNetwork[] | undefined>()
 
   const { ssid, password } = wifi
-  const [keepAlive, setKeepAlive] = useState(30)
   const readingRef = useRef(false)
 
   const fetchBoard = useCallback(async (silent: boolean) => {
@@ -242,7 +242,7 @@ export function WifiMqttScreen({ link, catalog, connected, main, direct, wifi = 
         broker_port: broker.port,
         username: broker.username,
         password: broker.username ? broker.password : '',
-        keepalive_sec: keepAlive,
+        keepalive_sec: broker.keepAliveSec,
       }
       : undefined, 'write').request)
   }
@@ -442,14 +442,13 @@ export function WifiMqttScreen({ link, catalog, connected, main, direct, wifi = 
                     onChange={(e) => setBroker({ password: e.target.value })}
                   />
                 </FormRow>
-                <FormRow label="Keep-Alive (s)">
+                <FormRow label="Keep-Alive (s)" hint="How often the board tells the broker it is there; 0: never.">
                   <NumberField
-                    value={keepAlive}
-                    min={5}
-                    max={3600}
+                    value={broker.keepAliveSec}
+                    min={KEEP_ALIVE.min}
+                    max={KEEP_ALIVE.max}
                     integer
-                    disabled={!connected || isBusy}
-                    onCommit={setKeepAlive}
+                    onCommit={(keepAliveSec) => setBroker({ keepAliveSec })}
                   />
                 </FormRow>
               </FormGrid>

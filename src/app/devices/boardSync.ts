@@ -4,8 +4,9 @@ import { ACTIONS_COMMANDS, BoardLinks, bundledEnumValue, deviceCall, frameImage,
 import type { LinkDefinitions, RunitLink, ServiceCatalog } from '@backend'
 import type { BoardPart, BoardView } from '../project/projectFile'
 import { projectDiagnostics } from '../code/useBlocks'
-import { bleProviders, gattProblems, gattRemoves } from '../settings/gatt'
-import { customMqttProviders, mqttChannelProblems, mqttChannelRemoves } from '../settings/mqttChannels'
+import { customProviders, removeProviders } from '../settings/customProviders'
+import { gattProblems } from '../settings/gatt'
+import { mqttChannelProblems } from '../settings/mqttChannels'
 import { settingsRecords } from '../settings/settingsRecords'
 import { powerManagerSection, powerRecordId } from './boardProfile'
 import { RENDER, screenDisplay, screenProblems, screensOf, screensSection } from '../screens/screens'
@@ -285,17 +286,12 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
   onProgress?.({ step: 'Devices', done: 0, total: sections.length })
   await link.request(deviceCall(catalog, catalog.allDevices!, lifecycleOf(catalog).id, DEVICE_COMMANDS.remove, undefined, 'write').request, { timeoutMs: 10_000, label: 'devices REMOVE (sweep)' })
 
-  // The providers the project's BLE and MQTT channel records create may be on the board from the last Write: they go first.
-  const provList = (view.settings.gatt?.length || view.settings.mqttChannels !== undefined)
-    ? (await new Services(link, catalog).call(PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.list)).data
-    : undefined
-  if (provList && view.settings.gatt?.length) {
-    const have = bleProviders(catalog, provList)
-    for (const call of gattRemoves(catalog, have, view.settings.gatt)) await link.request(call.request, { label: 'BLE provider REMOVE' })
-  }
-  if (provList) {
-    const haveMqtt = customMqttProviders(catalog, provList)
-    for (const call of mqttChannelRemoves(catalog, haveMqtt)) await link.request(call.request, { label: 'MQTT channel REMOVE' })
+  // The Bluetooth and MQTT providers of the last Write go before this project's records create its own.
+  const kinds = [...(view.settings.gatt ? ['ble'] as const : []), ...(view.settings.mqttChannels ? ['mqtt'] as const : [])]
+  if (kinds.length > 0) {
+    const { data } = await new Services(link, catalog).call(PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.list)
+    const have = kinds.flatMap((kind) => customProviders(catalog, data, kind)).map((p) => p.provider)
+    for (const call of removeProviders(catalog, have)) await link.request(call.request, { label: 'provider REMOVE' })
   }
 
   // Stored in writePlan's order: a Write cut off anywhere leaves the profile only, never two projects mixed.

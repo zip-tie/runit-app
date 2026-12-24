@@ -8,8 +8,9 @@ import { stepsOf } from '../project/undoOrder'
 import type { UndoStore } from '../project/undoOrder'
 import type { GattService, MqttChannel, ProjectSettings, SettingsRow } from '../project/projectFile'
 import type { BoardProject } from '../project/useProject'
-import { bleProviders, gattApply, gattProblems, sameGatt } from './gatt'
-import { customMqttProviderRows, mqttChannelApply, mqttChannelProblems, sameMqttChannels } from './mqttChannels'
+import { customProviders } from './customProviders'
+import { gattApply, gattProblems, sameGatt } from './gatt'
+import { mqttChannelApply, mqttChannelProblems, sameMqttChannels } from './mqttChannels'
 import type { LiveMqttChannel } from './mqttChannels'
 import { boardSettingSections, groupDefaults, groupValues, sameRows, sameValues, tableArgs, tableRows } from './settings'
 import type { BoardPowerSettings, SettingGroup, SettingSection, SettingTable } from './settings'
@@ -32,7 +33,7 @@ export interface LiveSettings {
   readonly values: Readonly<Record<string, FieldValues>>
   readonly tables: Readonly<Record<string, readonly SettingsRow[]>>
   readonly gatt?: readonly LiveGattService[]
-  /** The ids of the board's providers of type BLE. */
+  /** The ids of the board's non-system providers of type BLE. */
   readonly bleProviders?: readonly number[]
   /** The ids of the board's non-system providers of type MQTT. */
   readonly mqttProviders?: readonly number[]
@@ -93,7 +94,7 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: B
       try {
         const table = await services.send(bleTableCall(services.catalog))
         const providers = await services.call(PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.list)
-        setLive((l) => ({ ...l, gatt: decodeBleTable(link.defs, table.data), bleProviders: bleProviders(services.catalog, providers.data) }))
+        setLive((l) => ({ ...l, gatt: decodeBleTable(link.defs, table.data), bleProviders: customProviders(services.catalog, providers.data, 'ble').map((r) => r.provider) }))
         setError(key, undefined)
       } catch (failure) {
         ok = false
@@ -110,7 +111,7 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: B
   const readMqttChannels = useCallback(async (userAction = false): Promise<boolean> => {
     try {
       const providers = await services.call(PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.list)
-      const rows = customMqttProviderRows(services.catalog, providers.data)
+      const rows = customProviders(services.catalog, providers.data, 'mqtt')
       const channels: LiveMqttChannel[] = []
       for (const row of rows) {
         const pubRaw = await link.request(mqttProviderTopicRequest(services.catalog, row.provider, 'pub', 'read'))
@@ -278,7 +279,7 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: B
       void (async () => {
         setBusy(MQTT_CHANNELS_KEY)
         try {
-          const have = live.mqttProviders ?? customMqttProviderRows(services.catalog, (await services.call(PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.list)).data).map((r) => r.provider)
+          const have = live.mqttProviders ?? customProviders(services.catalog, (await services.call(PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.list)).data, 'mqtt').map((r) => r.provider)
           for (const c of mqttChannelApply(link.defs, services.catalog, have, channels)) await services.send(c)
           setError(MQTT_CHANNELS_KEY, undefined)
         } catch (failure) {

@@ -1,6 +1,7 @@
-import { bundledEnumValue, createProviderCall, decodeAnswer, MQTT_TOPIC_WIRE_SIZE, PROVIDER_COMMANDS, requestFrame, serviceCall } from '@backend'
-import type { FieldRecord, LeadAnswer, LinkDefinitions, ServiceCall, ServiceCatalog } from '@backend'
+import { bundledEnumValue, createProviderCall, MQTT_TOPIC_WIRE_SIZE, requestFrame } from '@backend'
+import type { LinkDefinitions, ServiceCall, ServiceCatalog } from '@backend'
 import type { MqttChannel } from '../project/projectFile'
+import { removeProviders } from './customProviders'
 import { FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER } from './gatt'
 
 /*
@@ -88,35 +89,22 @@ export const mqttChannelCall = (defs: LinkDefinitions, catalog: ServiceCatalog, 
     rx_flags: defs.ble.sendNoWait,
   })
 
-const removeCall = (catalog: ServiceCatalog, provider: number): ServiceCall =>
-  serviceCall(catalog, PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.remove, undefined, 'write', provider)
-
-/** Non-system MQTT provider rows currently on the board, from `PROVIDER LIST`. */
-export const customMqttProviderRows = (catalog: ServiceCatalog, data: Uint8Array): { readonly provider: number; readonly framed: boolean }[] => {
-  const call = serviceCall(catalog, PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.list)
-  const mqttType = catalog.provider('mqtt').providerType
-  const systemFlag = bundledEnumValue('prov_state', 'SYS_DATA_PROVIDER_STATE_SYSTEM')
-  const framedFlag = bundledEnumValue('prov_state', 'SYS_DATA_PROVIDER_STATE_FRAMED')
-  return ((decodeAnswer(call, data) as LeadAnswer).rows as readonly FieldRecord[])
-    .filter((r) => Number(r.type) === mqttType && (Number(r.state) & systemFlag) === 0)
-    .map((r) => ({ provider: Number(r.provider), framed: (Number(r.state) & framedFlag) !== 0 }))
+/** A new channel on `provider`, its topics numbered with the first number no topic of `channels` has. */
+export const newMqttChannel = (channels: readonly MqttChannel[], provider: number): MqttChannel => {
+  const topics = new Set(channels.flatMap((c) => [c.pubTopic.trim(), c.subTopic.trim()]))
+  const of = (n: number) => ({ pubTopic: `runit/custom/ch${n}/tx`, subTopic: `runit/custom/ch${n}/rx` })
+  let n = 1
+  while (topics.has(of(n).pubTopic) || topics.has(of(n).subTopic)) n++
+  return { provider, ...of(n), framed: false }
 }
-
-/** Non-system MQTT provider IDs currently on the board, from `PROVIDER LIST`. */
-export const customMqttProviders = (catalog: ServiceCatalog, data: Uint8Array): number[] =>
-  customMqttProviderRows(catalog, data).map((r) => r.provider)
 
 /** Stored frames for `SYS_ACTIONS_ID_MQTT_CHANNELS`: one `PROVIDER CREATE` per channel. */
 export const mqttChannelRecord = (defs: LinkDefinitions, catalog: ServiceCatalog, channels: readonly MqttChannel[]): Uint8Array[] =>
   channels.map((ch) => requestFrame(mqttChannelCall(defs, catalog, ch).request))
 
-/** Removes every non-system MQTT provider currently on the board (so recreating/removing channels never hits `ERR_PROV_EXISTS`). */
-export const mqttChannelRemoves = (catalog: ServiceCatalog, have: readonly number[]): ServiceCall[] =>
-  have.map((id) => removeCall(catalog, id))
-
 /** Commands that bring the board to `channels`: remove existing custom MQTT providers, then create each configured channel. */
 export const mqttChannelApply = (defs: LinkDefinitions, catalog: ServiceCatalog, have: readonly number[], channels: readonly MqttChannel[]): ServiceCall[] => [
-  ...mqttChannelRemoves(catalog, have),
+  ...removeProviders(catalog, have),
   ...channels.map((ch) => mqttChannelCall(defs, catalog, ch)),
 ]
 

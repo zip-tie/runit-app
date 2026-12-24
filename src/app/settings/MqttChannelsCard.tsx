@@ -4,8 +4,8 @@ import { ActionRow, Button, Card, CardStack, FormGrid, FormRow, PanelHeader, Scr
 import type { MqttChannel } from '../project/projectFile'
 import type { ProviderRegistry } from '../routing/providerRegistry'
 import { FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER } from './gatt'
-import { mqttChannelLabel } from './mqttChannels'
-import { SourceBar } from './SettingsScreen'
+import { mqttChannelLabel, newMqttChannel } from './mqttChannels'
+import { READ_REPLACES, SourceBar } from './SettingsScreen'
 import type { BoardSettingsState } from './useBoardSettings'
 
 /*
@@ -25,21 +25,16 @@ export function MqttChannelsSection({ state, registry, onAfterApply }: {
   const channels = state.mqttChannels()
   const live = state.live.mqttChannels ?? []
   const busy = state.busy !== undefined
-  const freeProvider = () => registry.freeFrom(FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER) ?? FIRST_WAY_PROVIDER
   const set = (next: readonly MqttChannel[]) => state.changeMqttChannels(next)
   const update = (i: number, change: (ch: MqttChannel) => MqttChannel) =>
     set(channels.map((c, j) => (j === i ? change(c) : c)))
 
-  const addChannel = () => {
-    const id = freeProvider()
-    const index = channels.length + 1
-    set([...channels, { provider: id, pubTopic: `runit/custom/ch${index}/tx`, subTopic: `runit/custom/ch${index}/rx`, framed: false }])
-  }
+  const addChannel = () => set([...channels, newMqttChannel(channels, registry.freeFrom(FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER) ?? FIRST_WAY_PROVIDER)])
 
   return (
     <>
       <PanelHeader className="ui-page-section-head" title="MQTT channels">
-        <Button size="sm" disabled={!state.connected || busy} title={state.connected ? 'Read active custom MQTT channels from the board' : 'Connect the board first'} onClick={() => state.readMqttChannels()}>
+        <Button size="sm" disabled={!state.connected || busy} title={state.connected ? READ_REPLACES : 'Connect the board first'} onClick={() => state.readMqttChannels()}>
           <RefreshCw aria-hidden="true" />Read
         </Button>
       </PanelHeader>
