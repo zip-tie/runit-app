@@ -15,10 +15,14 @@ export const STR_LENGTH = 32
 /** Elements of one value: its payload size is 16 bits (`ERR_VM_OBJ_BAD_SIZE`, `wire/load/check.ts`). */
 export const maxCount = (type: ValueType): number => Math.floor(0xffff / OBJ_WIDTH[type].mem)
 
-/** An id no variable of the tree has (`var1`, `var2`, ...). Ids are the project's and never shown. */
-export const newVariableId = (tree: readonly Variable[]): string => {
+/** Whether something still names an id (`mentions`, project/references.ts): no new variable takes it. */
+type Named = (id: string) => boolean
+const NONE_NAMED: Named = () => false
+
+/** An id no variable of the tree has and nothing still names (`var1`, `var2`, ...). Ids are the project's and never shown. */
+export const newVariableId = (tree: readonly Variable[], named: Named = NONE_NAMED): string => {
   const ids = new Set(flattenVariables(tree).map((v) => v.id))
-  for (let n = 1; ; n++) if (!ids.has(`var${n}`)) return `var${n}`
+  for (let n = 1; ; n++) if (!ids.has(`var${n}`) && !named(`var${n}`)) return `var${n}`
 }
 
 /** `prefix1`, `prefix2`, ...: the first one no sibling is called. */
@@ -42,8 +46,8 @@ export const fitsIn = (tree: readonly Variable[], variable: Variable, parent: st
 }
 
 /** A new variable of `kind` among `siblings`: a single f32, an empty folder, a reference not set yet. */
-export const newVariable = (kind: NewKind, tree: readonly Variable[], siblings: readonly Variable[]): Variable => {
-  const id = newVariableId(tree)
+export const newVariable = (kind: NewKind, tree: readonly Variable[], siblings: readonly Variable[], named: Named = NONE_NAMED): Variable => {
+  const id = newVariableId(tree, named)
   if (kind === 'folder') return { kind, id, name: freeName(siblings, 'folder'), children: [] }
   if (kind === 'reference') return { kind, id, name: freeName(siblings, 'ref'), target: null }
   return { kind, id, name: freeName(siblings, 'var'), type: 'f32', count: 1 }
@@ -59,14 +63,14 @@ export const arrayLevels = (dimensions: 2 | 3): number => dimensions - 1
 
 /**
  * A 2D or 3D array: a folder of `rows` values, each `columns` floats (`array1.row2[3]`); 3D: a folder of `planes` such folders
- * (`array1.plane2.row1[3]`). Names `row1`, `plane1`, ... free, or none when `named` is off: then `array1[1][0][3]` by position.
+ * (`array1.plane2.row1[3]`). Names `row1`, `plane1`, ... free, or none when `names` is off: then `array1[1][0][3]` by position.
  * `sizes` are the counts from the outside in: [rows, columns] or [planes, rows, columns].
  */
-export const newArray = (tree: readonly Variable[], siblings: readonly Variable[], sizes: readonly number[], named = true): Variable => {
+export const newArray = (tree: readonly Variable[], siblings: readonly Variable[], sizes: readonly number[], names = true, named: Named = NONE_NAMED): Variable => {
   const taken = new Set(flattenVariables(tree).map((v) => v.id))
   const next = (): string => {
     let n = 1
-    while (taken.has(`var${n}`)) n++
+    while (taken.has(`var${n}`) || named(`var${n}`)) n++
     taken.add(`var${n}`)
     return `var${n}`
   }
@@ -74,7 +78,7 @@ export const newArray = (tree: readonly Variable[], siblings: readonly Variable[
     const id = next()
     if (rest.length === 1) return { kind: 'value', id, name, type: 'f32', count: rest[0]! }
     const label = rest.length === 2 ? 'row' : 'plane'
-    return { kind: 'folder', id, name, children: Array.from({ length: rest[0]! }, (_, i) => build(rest.slice(1), named ? `${label}${i + 1}` : '')) }
+    return { kind: 'folder', id, name, children: Array.from({ length: rest[0]! }, (_, i) => build(rest.slice(1), names ? `${label}${i + 1}` : '')) }
   }
   return build(sizes, freeName(siblings, 'array'))
 }

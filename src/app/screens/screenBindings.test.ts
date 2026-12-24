@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createEngine, type Project } from '@engine'
 import {
-  bindingLimits, defaultBindMode, formatSlotSeconds, listScreenSources, programScreens, renumberSources, screenBindingCalls, screenSourceLabel, sourceKey,
+  bindingLimits, bindingProblems, defaultBindMode, formatSlotSeconds, listScreenSources, programScreens, renumberSources, screenBindingCalls, screenSourceLabel, sourceKey,
   sourceLiveKey, sourcesOf,
 } from './screenBindings'
 import type { ScreenSource } from './screenBindings'
@@ -75,6 +75,40 @@ describe('the values of the programs of several boards', () => {
     expect(own.map(([, object]) => object)).toEqual([2])
     expect(linked).toEqual([[1, 3], [1, 4]])
     expect(third).toEqual([])
+  })
+
+  it('are a mistake once the program does not have them: of its own screens, and of those of others by the name of the board', () => {
+    const gone: Project = { variables: [], blocks: [] }
+    const own = bindingProblems(programScreens({ id: 1, screens: screens(), boards: [other(2)] }), gone, catalog)
+    const linked = bindingProblems(programScreens({ id: 2, screens: undefined, boards: [other(1, screens())] }), gone, catalog)
+    expect(own).toEqual([expect.stringMatching(/^Own shows a value/)])
+    expect(linked).toEqual([expect.stringMatching(/^Other on Board 1 shows a value/), expect.stringMatching(/^Text on Board 1 shows a value/)])
+    expect(bindingProblems(programScreens({ id: 1, screens: screens(), boards: [other(2)] }), program, catalog)).toEqual([])
+  })
+
+  it('are a mistake past the end of an array made shorter', () => {
+    const at = (idx: number): ProjectScreens => ({ objects: [{ id: 1, kind: 'screen', name: 'Main' }, { id: 2, kind: 'bar', name: 'Bar', parent: 1, bindings: { value: { source: { kind: 'variable', id: 'v1', idx } } } }] })
+    const array: Project = { variables: [{ id: 'v1', kind: 'value', name: 'gains', type: 'f32', count: 3 }], blocks: [] }
+    expect(bindingProblems([{ screens: at(2) }], array, catalog)).toEqual([])
+    expect(bindingProblems([{ screens: at(3) }], array, catalog)).toHaveLength(1)
+  })
+
+  it('are a mistake when there are more than the board keeps, a label with values counted as one more', () => {
+    const limits = bindingLimits()
+    const main = { id: 1, kind: 'screen' as const, name: 'Main' }
+    const bars = (n: number) => Array.from({ length: n }, (_, i) => ({ id: 100 + i, kind: 'bar' as const, name: `Bar ${i}`, parent: 1, bindings: { value: { source: speed() } } }))
+    const labels = (n: number, slots = 1, text = '') => Array.from({ length: n }, (_, i) => ({
+      id: 50 + i, kind: 'label' as const, name: `Label ${i}`, parent: 1,
+      textTemplate: { text: `${text}${Array.from({ length: slots }, (_s, k) => `{${k}}`).join('')}`, slots: Array.from({ length: slots }, () => ({ source: speed() })) },
+    }))
+    const wrong = (...objects: ProjectScreens['objects']) => bindingProblems([{ screens: { objects: [main, ...objects] } }], program, catalog).length
+    expect(wrong(...bars(limits.binds - 1), ...labels(1))).toBe(0)
+    expect(wrong(...bars(limits.binds), ...labels(1))).toBe(1)
+    expect(wrong(...labels(limits.templates))).toBe(0)
+    expect(wrong(...labels(limits.templates + 1))).toBe(1)
+    expect(wrong(...labels(1, limits.slots))).toBe(0)
+    expect(wrong(...labels(1, limits.slots + 1))).toBe(1)
+    expect(wrong(...labels(1, 1, 'x'.repeat(limits.templateText)))).toBe(1)
   })
 
   it('move with their board to its new id, no other', () => {

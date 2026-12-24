@@ -22,6 +22,9 @@ export interface ProjectHistory {
 
 export const projectOf = (h: ProjectHistory): ProjectFile => h.whole.history.present
 
+/** The user changed the project since it was opened: there is something to undo. */
+export const isChanged = (h: ProjectHistory): boolean => [h.whole, ...h.parts.values()].some((t) => t.history.past.length > 0)
+
 /**
  * `h` with a history of each board's part as the project has it now: one that is there stays while it is about that
  * part.

@@ -1,11 +1,12 @@
-import { bundledEnums, bundledEnumValue, createDeviceCall, crc32, decodeAnswer, deviceCall, frameImage, recordInfo, recordMaxBytes, removeRecord, requestFrame, serviceCall, storeRecord, CommandError } from '@backend'
+import { bundledEnums, Services, bundledEnumValue, createDeviceCall, crc32, decodeAnswer, deviceCall, frameImage, recordInfo, recordMaxBytes, removeRecord, requestFrame, serviceCall, storeRecord, CommandError } from '@backend'
 import { withBoard } from './boardEditor'
 import { profileDiff } from './profileDiff'
 import type { FieldRecord, LinkDefinitions, RunitLink, ServiceCall, ServiceCatalog } from '@backend'
 import { asProfile, parseProfile, serializeProfile } from '../project/projectFile'
 import type { BoardProfile, ProjectSettings, Step } from '../project/projectFile'
 import { powerPdValues } from '../settings/settings'
-import { boardType, createConfig, isBuiltinType, stepFrame } from './devices'
+import { boardType, createConfig, isBuiltinType, pinList, stepFrame } from './devices'
+import { chipLabel } from './profileLibrary'
 import type { BoardDescriptor } from './boardDescriptor'
 
 /*
@@ -138,6 +139,30 @@ export const otherBoardProfile = async (link: RunitLink, catalog: ServiceCatalog
   if (!stored) return undefined
   const held = withBoard(stored, base)
   return profileDiff(profile, held).length > 0 ? held : undefined
+}
+
+/** The pins of a list as the board answers them: bit n is pin n. */
+const pinMask = (pins: readonly number[]): bigint => pins.reduce((mask, pin) => mask | (1n << BigInt(pin)), 0n)
+
+/**
+ * The chip of the board (a `platform` of the descriptors): the one whose own GPIO has the pins the board says it has. Every
+ * chip's GPIO is the same type to the board, so its device list does not tell. Undefined when no descriptor has these pins.
+ */
+export const readPlatform = async (link: RunitLink, catalog: ServiceCatalog, board: BoardDescriptor): Promise<string | undefined> => {
+  const gpio = board.devices.find((d) => isBuiltinType(boardType(catalog, d.descriptor)))
+  if (!gpio) return undefined
+  const { value } = await new Services(link, catalog).deviceHere(gpio.id, 'IO', 'AVAILABLE')
+  return [...catalog.devices.values()].find((type) => isBuiltinType(type) && type.pins && pinMask(pinList(type.pins)) === BigInt(value as number | bigint))?.platform
+}
+
+/**
+ * Why nothing of `profile` can go on the board, or nothing: it is for another chip. The board itself takes a profile of any (it
+ * checks nothing) and then fails at every start.
+ */
+export const chipProblem = async (link: RunitLink, catalog: ServiceCatalog, board: BoardDescriptor, profile: BoardProfile): Promise<string | undefined> => {
+  const chip = await readPlatform(link, catalog, board)
+  if (chip === undefined || profile.platform === undefined || chip === profile.platform) return undefined
+  return `The board has an ${chipLabel(catalog, chip)}, and the profile of the project (${profile.name}) is for an ${chipLabel(catalog, profile.platform)}: nothing was written. Choose a profile for the ${chipLabel(catalog, chip)} on the Project page.`
 }
 
 /** Whether the board holds this profile: the record and the JSON, each by its length and CRC. */

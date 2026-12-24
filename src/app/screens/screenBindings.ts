@@ -361,19 +361,20 @@ export const hasBindings = (o: ScreenObject): boolean =>
 
 /**
  * Screens a program sets: its own board's (`board` absent: `CMD_SRC_SELF`, the sources with no board) or another
- * board's (`board` its id, `by` the id of the program's board: only the sources marked with that one; the rest are
- * other programs').
+ * board's (`board` its id, `name` its name, `by` the id of the program's board: only the sources marked with that one; the
+ * rest are other programs').
  */
 export interface BoundScreens {
   readonly screens: ProjectScreens | undefined
   readonly board?: number
+  readonly name?: string
   readonly by?: number
 }
 
 /** The screens the program of `view`'s board sets: its own, and each other board's (their sources of this board). */
 export const programScreens = (view: Pick<BoardView, 'id' | 'screens' | 'boards'>): BoundScreens[] => [
   { screens: view.screens },
-  ...view.boards.map((b) => ({ screens: b.part.screens, board: b.id, by: view.id })),
+  ...view.boards.map((b) => ({ screens: b.part.screens, board: b.id, name: b.name, by: view.id })),
 ]
 
 /** `source` as its own program names it: without the mark of its board. */
@@ -523,6 +524,41 @@ export const screenBindingCalls = (
     }
   }
   return calls
+}
+
+/**
+ * What is wrong with the values a program sets on the screens (`targets`, `BoundScreens`): one the program no longer has, a
+ * label the board takes no template of, more of them than the board keeps (a template takes a binding's place too).
+ */
+export const bindingProblems = (targets: readonly BoundScreens[], program: Project, catalog: Catalog): string[] => {
+  const limits = bindingLimits()
+  const problems: string[] = []
+  let binds = 0
+  let templates = 0
+  for (const target of targets) {
+    for (const o of target.screens?.objects ?? []) {
+      const name = target.name === undefined ? o.name : `${o.name} on ${target.name}`
+      const template = o.kind === 'label' && o.textTemplate && o.textTemplate.slots.length > 0 ? o.textTemplate : undefined
+      const own = template?.slots.every((slot) => setBy(target, slot.source)) ? template : undefined
+      const bound = Object.entries(o.bindings ?? {}).flatMap(([prop, b]) => (b && setBy(target, b.source) && !(prop === 'text' && template) ? [b.source] : []))
+      const sources = [...bound, ...(own?.slots.map((slot) => slot.source) ?? [])]
+      if (sources.some((source) => !hasValue(program, catalog, unmarked(source)))) problems.push(`${name} shows a value the program does not have any more: choose another one, or take it off.`)
+      if (own && own.slots.length > limits.slots) problems.push(`${name}: its text shows ${own.slots.length} values, the board takes ${limits.slots}.`)
+      if (own && templateFormatBytes(own) > limits.templateText) problems.push(`${name}: its text is longer than ${limits.templateText} bytes.`)
+      if (own) templates++
+      binds += bound.length + (own ? 1 : 0)
+    }
+  }
+  if (templates > limits.templates) problems.push(`${templates} labels show values in their text, the board keeps ${limits.templates}: take some off.`)
+  if (binds > limits.binds) problems.push(`The screens show ${binds} values of the program, the board keeps ${limits.binds}: take some off.`)
+  return problems
+}
+
+/** Whether `program` has the value `source` names: a variable's (that element of it), a block's output or its When done. */
+const hasValue = (program: Project, catalog: Catalog, source: ScreenSource): boolean => {
+  if (screenSourceType(program, catalog, source) === undefined) return false
+  const found = source.kind === 'variable' ? locate(program.variables, source.id)?.variable : undefined
+  return !(found?.kind === 'value' && found.type !== 'str' && source.kind === 'variable' && (source.idx ?? 0) >= found.count)
 }
 
 /** Encoded wire frames for all screen bindings (`VM_SCREEN` `BIND` / `BIND_TEMPLATE`), sent after `VM OPEN`. */

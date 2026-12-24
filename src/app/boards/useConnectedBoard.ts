@@ -10,15 +10,16 @@ import { bundledProfiles, withLoaded } from '../devices/profileLibrary'
 import { changeProfileLibrary, profileLibrary } from '../devices/profileStore'
 import { emptyProject, isBoardId, linkBetween, renumberBoard } from '../project/projectFile'
 import type { BoardLink, ProjectFile } from '../project/projectFile'
+import { isChanged } from '../project/projectHistory'
 import type { ProjectState } from '../project/useProject'
 import { boardFound, projectOfTag } from './boards'
 
 /*
  * Which board of the project the app is connected to. The board says what it was written with (its tag, boardSync.ts):
- * its project opens, and it is the board of it the tag names, else the one its address, its id or the shown view tells
- * (boards.ts `boardFound`). It is found once for each connection and each open project. Until then the connection is no
- * board's: nothing is linked through it nor remembered of it. A board of a project this app does not have is asked
- * about first (`missing`).
+ * its project opens the first time it is seen (boards.ts `projectOfTag`; the user is asked first when this app does not have
+ * it or the open one was changed, `question`), and it is the board of it the tag names, else the one its address, its id or
+ * the shown view tells (`boardFound`). It is found once for each connection and each open project. Until then the
+ * connection is no board's: nothing is linked through it nor remembered of it.
  */
 
 /**
@@ -30,8 +31,8 @@ export interface BoardRead {
   readonly tag?: ProjectTag
   /** It runs a power manager. */
   readonly power: boolean
-  /** The user keeps the open project, though the board runs one this app does not have. */
-  readonly keep?: boolean
+  /** It runs another project, and the user has not said yet which one is to be open. */
+  readonly ask?: boolean
 }
 
 interface FoundAs {
@@ -78,8 +79,9 @@ export function useConnectedBoard(
   latest.current = project
   /** The board found last, and in which project. */
   const last = useRef<{ readonly project: string; readonly board?: number }>({ project: project.current })
+  /** The project of a tag that needs nothing more (`projectOfTag`). */
+  const settled = useRef<string | undefined>(undefined)
 
-  const has = (id: string) => project.projects.some((e) => e.id === id)
   useEffect(() => {
     if (state !== 'connected') { setRead(undefined); return }
     let alive = true
@@ -87,16 +89,16 @@ export function useConnectedBoard(
       const tag = await readProjectTag(link, catalog)
       const power = await readPowerRunning(link, catalog)
       if (!alive) return
-      const { projects, current, switchTo } = latest.current
-      const { open } = projectOfTag(tag, current, (id) => projects.some((e) => e.id === id))
-      if (open) switchTo(open)
-      setRead({ seq: ++seq.current, ...(tag ? { tag } : {}), power })
+      const { projects, current, histories, switchTo } = latest.current
+      const step = projectOfTag(tag, { current, settled: settled.current, changed: isChanged(histories), has: (id) => projects.some((e) => e.id === id) })
+      if (tag && step === 'open') switchTo(tag.project)
+      if (tag && step !== 'ask') settled.current = tag.project
+      setRead({ seq: ++seq.current, ...(tag ? { tag } : {}), power, ...(step === 'ask' ? { ask: true } : {}) })
     })()
     return () => { alive = false }
   }, [state, link, catalog])
 
-  const missing = read ? projectOfTag(read.tag, project.current, has).missing === true : false
-  const asking = missing && !read?.keep
+  const asking = read?.ask === true && read.tag?.project !== project.current
   const known = read && !asking && found?.seq === read.seq && found.project === project.current && project.project.boards.some((b) => b.id === found.board)
     ? found.board
     : undefined
@@ -121,15 +123,25 @@ export function useConnectedBoard(
   /** A Write over this connection: the board is the one that tag names and runs that project now. */
   const onWritten = useCallback((tag: ProjectTag, power: boolean) => {
     const next = ++seq.current
+    settled.current = tag.project
     setRead({ seq: next, tag, power })
     setFound({ seq: next, project: tag.project, board: tag.board })
   }, [])
   const onPowerRuns = useCallback((power: boolean) => setRead((r) => (r ? { ...r, power } : r)), [])
-  const keepOpen = useCallback(() => setRead((r) => (r ? { ...r, keep: true } : r)), [])
-  /** Opens a new project under the id and name the board's tag has, with the board's profile. */
-  const startProject = useCallback(async () => {
+  /** The answer to `question`: the open project stays. */
+  const keepOpen = useCallback(() => {
+    settled.current = read?.tag?.project
+    setRead((r) => (r ? { ...r, ask: false } : r))
+  }, [read?.tag])
+  /**
+   * The other answer: the board's project opens; one this app does not have is a new one under the id and name of the tag, with
+   * the board's profile.
+   */
+  const openTagged = useCallback(async () => {
     const tag = read?.tag
     if (!tag) return
+    settled.current = tag.project
+    if (latest.current.projects.some((e) => e.id === tag.project)) return latest.current.switchTo(tag.project)
     const stored = await readBoardProfile(link, catalog).catch(() => undefined)
     let profile: string | undefined
     if (stored) {
@@ -150,13 +162,13 @@ export function useConnectedBoard(
     read,
     /** It runs another project than the open one. */
     foreign: read?.tag !== undefined && read.tag.project !== project.current,
-    /** The project it runs, which this app does not have: the user is asked. */
-    missing: asking ? read?.tag : undefined,
+    /** Which project is to be open: the user is asked. `known`: the app has the one the board runs. */
+    question: asking && read?.tag ? { name: read.tag.name, known: project.projects.some((e) => e.id === read.tag!.project) } : undefined,
     renumbered,
     onWritten,
     onPowerRuns,
     keepOpen,
-    startProject,
+    openTagged,
   }
 }
 

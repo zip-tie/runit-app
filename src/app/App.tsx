@@ -75,7 +75,7 @@ import { useCode } from './code/useCode'
 import { pathOf } from './code/variables'
 import { VariableDetails, VariablesEditor } from './code/VariableScreen'
 import { VariablesExplorer } from './code/VariablesExplorer'
-import { programDeviceDiagnostics, useBlocks } from './code/useBlocks'
+import { projectDiagnostics, useBlocks } from './code/useBlocks'
 import { BlockPalette } from './code/BlockPalette'
 import { BlockDetails } from './code/BlockDetails'
 import { BlocksList } from './code/BlocksList'
@@ -83,7 +83,7 @@ import { CanvasSurface } from './code/canvas/CanvasSurface'
 import { PowerLive } from './power/PowerLive'
 import { SafeStateButton, SafeStateNotice } from './SafeState'
 import { PowerDisplayScreen } from './power/PowerDisplayScreen'
-import { UnknownProject } from './devices/UnknownProject'
+import { OtherProject } from './boards/OtherProject'
 import { BoardIdQuestion } from './boards/BoardIdQuestion'
 import { defaultReadings, readablePower } from './power/powerDisplay'
 import type { CodeState } from './code/useCode'
@@ -300,8 +300,8 @@ function AppContent() {
         <Workspace key={keys.current!.keys.get(b.id)} id={b.id} conn={connOf(b.id)} active={b.id === shown} {...(opened?.board === b.id ? { opened: opened.selection } : {})} {...common} />
       ))}
       {idQuestion && <BoardIdQuestion question={idQuestion} />}
-      {connected.missing && (
-        <UnknownProject name={connected.missing.name} open={project.project.name} onCreate={() => void connected.startProject()}
+      {connected.question && (
+        <OtherProject name={connected.question.name} known={connected.question.known} open={project.project.name} onOpen={() => void connected.openTagged()}
           onKeep={connected.keepOpen} onDisconnect={() => void main.disconnect()} />
       )}
     </>
@@ -414,8 +414,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const routes = routesKey(project.project.devices, reach)
   const devices = useDevices({ link, linkState: state, project, view: project.project, profile: boardProfile, remoteContext, routes, ...(direct ? { onWriting: remotes.setWriting } : {}), onError: showError, tag: projectTag, connection })
   const validateProgram = useCallback(
-    () => programDeviceDiagnostics(code.engine.catalog, project.project.program, devices.devices, devices.live, project.project.settings.mqttChannels ?? []),
-    [code.engine.catalog, project.project.program, devices.devices, devices.live, project.project.settings.mqttChannels],
+    () => projectDiagnostics(code.engine.catalog, project.project, devices.devices, devices.live),
+    [code.engine.catalog, project.project, devices.devices, devices.live],
   )
   const screens = useScreens(project, devices, showError, view === 'Screens', link, devices.writtenProgram)
   // The screens the program sets: this board's, and its values on the other boards' screens.
@@ -430,7 +430,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     const written = own?.written ?? devices.writtenProgram
     return { sources: [...(own?.sources ?? []), ...asked.sources], trails, ...(written ? { written } : {}) }
   }, [screens.twinRequest, asked, devices.writtenProgram])
-  const vm = useVm(link, state, project.project.program, runSettings.holdMs, showError, validateProgram, boundScreens, twinRequest)
+  const vm = useVm(link, state, project.project.program, runSettings.holdMs, showError, validateProgram, boundScreens, twinRequest, foreign ? undefined : devices.writtenProgram)
   useEffect(() => { twins.show(id, asked ? vm.live.screen : undefined) }, [twins, id, asked, vm.live.screen])
   useEffect(() => () => twins.show(id, undefined), [twins, id])
   const { boardAsks } = screens
@@ -509,7 +509,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   /** The selected device is an alias that would come back by itself. */
   const knownElsewhere = !profileMode && devices.selectedDevice !== undefined && isKnownRemoteDevice(project.project, devices.selectedDevice)
   // The result line: the shown editor's, else the profile editor's (Use the board's is offered outside the profile mode too).
-  const barNote = [ed.note, boardEditor.note].find((n) => n?.tone === 'info')
+  const barNote = ed.note ?? boardEditor.note
   /** The cards' click: the board profile mode on or off, on the page of what was clicked. */
   const openSummary = (profile: boolean) => {
     boardEditor.select(undefined)
@@ -760,10 +760,10 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   )
   const [mode, setMode] = [codeMode, setCodeMode]
 
-  // The right toolbar. Open header: Run (Pause while the program runs), the eye, the bug, Write, the console, the connection, and
-  // the safe stop last while the program runs; outside the Code view of the program's buttons only Pause, while it runs. Collapsed: the corner of the header is always the connection; the column under it is
-  // Run / Pause, the eye, the bug, Write and the console, and the safe stop at its foot while the program runs. Nothing moves when
-  // it appears. Write sends the project to the board from every view; Read (into the project) stands before it in Devices and Project.
+  // The right toolbar. Open header: the safe stop, Run (Pause while the program runs), the eye, the bug, Write, the console and the
+  // connection; outside the Code view of the program's buttons only Pause, while it runs. Collapsed: the corner of the header is always
+  // the connection; the column under it is Run / Pause, the eye, the bug, Write and the console, and the safe stop at its foot. The safe
+  // stop is always there: a device moves without a program too, driven from its panel. Write sends the project to the board from every view; Read (into the project) stands before it in Devices and Project.
   const runButtons = (
     <>
       {profileMode ? null : vm.running ? (
@@ -801,9 +801,10 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   )
   // The right header's buttons in a row (the collapse toggle, the safe stop, runButtons, the console, the boards, the
   // link): the open panel is never narrower than they are.
-  const headerButtons = 1 + (vm.running ? 1 : 0) + (profileMode ? (view === 'Devices' || view === 'Project' ? 2 : 1) : view === 'Code' ? 4 : (vm.running ? 1 : 0) + (view === 'Devices' || view === 'Project' ? 2 : 1)) + 1 + (choices.length > 0 ? 1 : 0) + 1
+  const headerButtons = 2 + (profileMode ? (view === 'Devices' || view === 'Project' ? 2 : 1) : view === 'Code' ? 4 : (vm.running ? 1 : 0) + (view === 'Devices' || view === 'Project' ? 2 : 1)) + 1 + (choices.length > 0 ? 1 : 0) + 1
   const safeStopButton = (
-    <button className="status-lost safe-stop" aria-label="Safe stop" title="Safe stop: the board stops the program and switches off everything" disabled={!vm.canSafeStop} onClick={() => void vm.safeStop()}>
+    <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
+      className="status-lost safe-stop" aria-label="Safe stop" title={vm.canSafeStop ? 'Safe stop: the board stops the program and switches off everything' : 'Connect the board first'} disabled={!vm.canSafeStop} onClick={() => void vm.safeStop()}>
       <span className="safe-stop-label" aria-hidden="true">STOP</span>
     </button>
   )
@@ -994,7 +995,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               {profileMode && <span className="profile-mark" title="What the board is, apart from the project: Write writes the profile">Board profile</span>}
               <span className="toolbar-spacer" />
               {ed.busy && <span className="bar-note" role="status">{ed.busy.step}… {ed.busy.done}/{ed.busy.total}</span>}
-              {!ed.busy && barNote && <span className="bar-note" role="status" title={barNote.text}>{barNote.text}</span>}
+              {!ed.busy && barNote && <span className={`bar-note ${barNote.tone === 'error' ? 'is-error' : ''}`.trim()} role="status" title={barNote.text}>{barNote.text}</span>}
               {vm.progress && <span className="bar-note" role="status">{vm.progress}</span>}
               {view === 'Screens' && screens.liveBusy && <span className="bar-note" role="status">Sending to the board…</span>}
               {view === 'Project' && projectTab === CONNECTIONS_TAB && !routing.connected && <span className="bar-note" title="Connect the board to see and change live routing.">Offline: connect to see live routing</span>}
@@ -1083,7 +1084,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                 <PanelToggle label="Collapse right panel" onToggle={closeDetails} onDrag={panels.dragRight} onStart={() => panels.setResizing(true)} onEnd={() => panels.setResizing(false)}>
                   <PanelRight aria-hidden="true" />
                 </PanelToggle>
-                <div className="header-icons">{vm.running && safeStopButton}{runButtons}{consoleButton}{boardsButton}{linkButton}</div>
+                <div className="header-icons">{safeStopButton}{runButtons}{consoleButton}{boardsButton}{linkButton}</div>
               </>
             )
             : linkButton}
@@ -1093,7 +1094,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
             <div className="side-panel-body">
               {vm.safe && (
                 <SafeStateNotice safe={vm.safe} faultLatched={vm.board?.faultLatched ?? false} faultDevice={vm.board?.faultDevice === undefined ? undefined : devices.nameOf(vm.board.faultDevice)}
-                  busy={!vm.canSafeStop} programReady={vm.real} onLeave={() => void vm.leaveSafe()} onAckFault={() => void vm.ackFault()} />
+                  busy={vm.busy || state !== 'connected'} programReady={vm.real} onLeave={() => void vm.leaveSafe()} onAckFault={() => void vm.ackFault()} />
               )}
               <PowerLive onBoard={onBoard} layout="row" services={devices.services} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} />
               {!covered && testDevice && (ed.pinSelection?.device === testDevice.id
@@ -1109,7 +1110,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               {connectionOpen && <ConnectionPanel main={main} {...(connected.board !== undefined && connectedName ? { own: { board: connected.board, name: connectedName } } : {})} linked={linkedRows} shown={id} onShow={onShow} auto={auto} onAuto={onAuto} nameOf={direct ? devices.nameOf : () => undefined} />}
             </div>
           )
-          : <div className="side-panel-icons">{vm.safe && <SafeStateButton safe={vm.safe} onOpen={() => { setDebugOpen(false); setConnectionOpen(true); panels.setRightOpen(true) }} />}{boardsButton}{runButtons}{consoleButton}<PowerLive onBoard={onBoard} layout="column" services={devices.services} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} />{vm.running && <div className="safe-stop-dock">{safeStopButton}</div>}</div>}
+          : <div className="side-panel-icons">{vm.safe && <SafeStateButton safe={vm.safe} onOpen={() => { setDebugOpen(false); setConnectionOpen(true); panels.setRightOpen(true) }} />}{boardsButton}{runButtons}{consoleButton}<PowerLive onBoard={onBoard} layout="column" services={devices.services} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} /><div className="safe-stop-dock">{safeStopButton}</div></div>}
       </DetailsPanel>
       <HelpOverlay on={help} />
     </WorkspaceShell>

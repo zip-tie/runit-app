@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { createEngine, newBlock, type Project } from '@engine'
-import { chipLabel, connect, connectWithFlow, disconnect, newBlockId, sourceLabel, wiresOf } from './blocks'
+import { chipLabel, connect, connectWithFlow, copyBlocks, disconnect, newBlockId, sourceLabel, wiresOf } from './blocks'
 
 describe('blocks helpers', () => {
   const engine = createEngine()
 
   it('picks lowest free block id and truncates long chip labels', () => {
     expect(newBlockId([newBlock('expr1', 'expr'), newBlock('expr3', 'expr')], 'expr')).toBe('expr2')
+    // A screen still shows what the removed expr2 gave.
+    const named = (id: string) => id === 'expr2'
+    expect(newBlockId([newBlock('expr1', 'expr')], 'expr', named)).toBe('expr3')
+    expect(copyBlocks([newBlock('expr1', 'expr')], [newBlock('expr1', 'expr')], named).added.map((b) => b.id)).toEqual(['expr3'])
     expect(chipLabel('short')).toBe('short')
     expect(chipLabel('motor.front.left.temperature', 16)).toBe('…temperature')
     expect(chipLabel('very_long_single_identifier', 10)).toBe('…dentifier')

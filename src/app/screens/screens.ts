@@ -2,6 +2,7 @@ import { bundledEnums, bundledEnumValue, bundledLimit, firmwareConst, getFirmwar
 import widgetsSpec from '../ui-specs/widgets.json'
 import type { FieldValues, ServiceCatalog } from '@backend'
 import type { DeviceInfo, Section } from '../devices/devices'
+import { freshId } from '../project/references'
 import { readBindings, readTextTemplate } from './screenBindings'
 import type { BindProp, PropertyBinding, TextTemplate } from './screenBindings'
 
@@ -218,12 +219,14 @@ export const startScreen = (s: ProjectScreens): ScreenObject | undefined => {
   return chosen?.kind === 'screen' ? chosen : screensOf(s)[0]
 }
 
-/** The lowest free ID of the table; undefined when it is full. */
-export const freeId = (s: ProjectScreens): number | undefined => {
-  const used = new Set(s.objects.map((o) => o.id))
-  for (let id = 1; id <= screenLimits().objects; id++) if (!used.has(id)) return id
-  return undefined
-}
+/**
+ * The ID of a new object: the lowest of the table that no object has, nor a block still names (`named`, `namedIds`: a
+ * screen that is gone); undefined when the table is full.
+ */
+const freeId = (s: ProjectScreens, named: ReadonlySet<number>): number | undefined =>
+  freshId(1, screenLimits().objects, new Set(s.objects.map((o) => o.id)), named)
+
+const NONE_NAMED: ReadonlySet<number> = new Set()
 
 /** The kind's name in the published enum (`sys_screen_type_e`'s alias). */
 export const kindLabel = (kind: ScreenKind): string =>
@@ -243,9 +246,9 @@ const freeName = (s: ProjectScreens, kind: ScreenKind): string => {
   for (let n = 1; ; n++) if (!taken.has(`${base} ${n}`)) return `${base} ${n}`
 }
 
-/** The screens with a new empty screen; unchanged when the table is full. */
-export const addScreen = (s: ProjectScreens): { readonly screens: ProjectScreens; readonly id?: number } => {
-  const id = freeId(s)
+/** The screens with a new empty screen; unchanged when the table is full. `named`: the screens blocks name (`freeId`). */
+export const addScreen = (s: ProjectScreens, named = NONE_NAMED): { readonly screens: ProjectScreens; readonly id?: number } => {
+  const id = freeId(s, named)
   if (id === undefined) return { screens: s }
   return { screens: { ...s, objects: [...s.objects, { id, kind: 'screen', name: freeName(s, 'screen') }] }, id }
 }
@@ -281,10 +284,10 @@ export const contentSize = (s: ProjectScreens, parent: number, screen: Size): Si
 /**
  * The screens with a new widget in `parent` (a screen or a container, `canHold`), at (x, y) (absent: under the others there);
  * unchanged when the table is full or the parent is on the levels' last. With the parent's `room` (`contentSize`) a widget larger than it shrinks to fit, its proportions
- * kept, and its place is moved inside it.
+ * kept, and its place is moved inside it. `named`: the screens blocks name (`freeId`).
  */
-export const addWidget = (s: ProjectScreens, kind: WidgetKind, parent: number, x?: number, y?: number, room?: Size): { readonly screens: ProjectScreens; readonly id?: number } => {
-  const id = freeId(s)
+export const addWidget = (s: ProjectScreens, kind: WidgetKind, parent: number, x?: number, y?: number, room?: Size, named = NONE_NAMED): { readonly screens: ProjectScreens; readonly id?: number } => {
+  const id = freeId(s, named)
   if (id === undefined || !canHold(s, parent)) return { screens: s }
   const start = WIDGETS[kind].start
   const own = defaultSize(kind)

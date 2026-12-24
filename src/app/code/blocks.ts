@@ -44,10 +44,13 @@ export interface BlockContext {
 
 /* ---- ids and names ---- */
 
-/** `<type><n>`, the lowest n no block has (`periodic1`, `expr3`). Ids are the project's and never shown. */
-export const newBlockId = (blocks: readonly BlockInstance[], type: string): string => {
+/**
+ * `<type><n>`, the lowest n no block has and nothing still names (`named`: `mentions`, project/references.ts): `periodic1`,
+ * `expr3`. Ids are the project's and never shown.
+ */
+export const newBlockId = (blocks: readonly BlockInstance[], type: string, named: (id: string) => boolean = () => false): string => {
   const taken = new Set(blocks.map((b) => b.id))
-  for (let n = 1; ; n++) if (!taken.has(`${type}${n}`)) return `${type}${n}`
+  for (let n = 1; ; n++) if (!taken.has(`${type}${n}`) && !named(`${type}${n}`)) return `${type}${n}`
 }
 
 /** What the user calls a block (`blockTitle`), by its id. */
@@ -264,7 +267,7 @@ export const fieldText = (ctx: BlockContext, block: BlockInstance, field: Field)
     return device === undefined ? `#${raw}` : ctx.pinName(device, raw)
   }
   if (field.type === 'event') return ctx.eventName(deviceOf(), raw) ?? String(raw)
-  if (field.type === 'action') return ctx.actionName(raw) ?? `action ${raw}`
+  if (field.type === 'action') return ctx.actionName(raw) ?? 'a removed action'
   if (field.type === 'screen') return ctx.screens.find((s) => s.id === raw)?.name ?? 'a removed screen'
   if (field.type === 'mqtt_channel') return ctx.mqttChannels?.find((c) => c.id === raw)?.name ?? 'a removed MQTT channel'
   return numberText(raw, field.unit)
@@ -402,11 +405,11 @@ export const removeBlocks = (blocks: readonly BlockInstance[], ids: readonly str
  * own wiring; everything else is read as the originals did. The variables the originals write are dropped (a variable has one
  * writer). Returns the copies and the id of each original's copy.
  */
-export const copyBlocks = (blocks: readonly BlockInstance[], copies: readonly BlockInstance[]): { readonly added: BlockInstance[]; readonly ids: ReadonlyMap<string, string> } => {
+export const copyBlocks = (blocks: readonly BlockInstance[], copies: readonly BlockInstance[], named?: (id: string) => boolean): { readonly added: BlockInstance[]; readonly ids: ReadonlyMap<string, string> } => {
   const ids = new Map<string, string>()
   let all = [...blocks]
   for (const copy of copies) {
-    const id = newBlockId(all, copy.type)
+    const id = newBlockId(all, copy.type, named)
     ids.set(copy.id, id)
     all = [...all, { ...copy, id }]
   }
