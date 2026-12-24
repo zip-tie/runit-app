@@ -5,6 +5,7 @@ import type { BoardPart } from '../project/projectFile'
 import { mentions } from '../project/references'
 import type { BoardProject } from '../project/useProject'
 import { blockName } from './blocks'
+import type { UsedIds } from './usedIds'
 import { arrayLevels, FOLDER_DEPTH_MAX, fitsIn, newArray, newVariable, newVariableId, STR_LENGTH } from './variables'
 import type { NewKind } from './variables'
 
@@ -14,7 +15,7 @@ type Patch = Parameters<typeof updateVariable>[2]
  * The Code view's variables: the project's tree, the selected variable, the closed folders, and the edits (each one an undo
  * step of the project; typing in one field is one step, by its key).
  */
-export function useCode(project: BoardProject) {
+export function useCode(project: BoardProject, usedIds: UsedIds) {
   const program = project.project.program
   const tree = program.variables
   const engine = useMemo(() => createEngine(), [])
@@ -40,7 +41,7 @@ export function useCode(project: BoardProject) {
   const add = (kind: NewKind) => {
     const parent = addParent
     if (!canAdd(kind)) return
-    const variable = newVariable(kind, tree, parent ? parent.children : tree, mentions(project.project))
+    const variable = newVariable(kind, tree, parent ? parent.children : tree, usedIds.or(mentions(project.project)))
     setTree((t) => addVariable(t, parent?.id ?? null, variable))
     if (parent) setClosed((c) => new Set([...c].filter((f) => f !== parent.id)))
     setSelectedId(variable.id)
@@ -52,7 +53,7 @@ export function useCode(project: BoardProject) {
   const addArray = (sizes: readonly number[], names: boolean) => {
     const parent = addParent
     if (!canAddArray(sizes.length === 3 ? 3 : 2)) return
-    const array = newArray(tree, parent ? parent.children : tree, sizes, names, mentions(project.project))
+    const array = newArray(tree, parent ? parent.children : tree, sizes, names, usedIds.or(mentions(project.project)))
     setTree((t) => addVariable(t, parent?.id ?? null, array))
     if (parent) setClosed((c) => new Set([...c].filter((f) => f !== parent.id)))
     setSelectedId(array.id)
@@ -66,7 +67,7 @@ export function useCode(project: BoardProject) {
 
   /** A new top-level variable with this name and type (a pin asked for it); returns its id. */
   const create = (name: string, type: ValueType): string => {
-    const variable: Variable = { kind: 'value', id: newVariableId(tree, mentions(project.project)), name, type, count: type === 'str' ? STR_LENGTH : 1 }
+    const variable: Variable = { kind: 'value', id: newVariableId(tree, usedIds.or(mentions(project.project))), name, type, count: type === 'str' ? STR_LENGTH : 1 }
     setTree((t) => addVariable(t, null, variable))
     return variable.id
   }

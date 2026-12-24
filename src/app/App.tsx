@@ -70,6 +70,7 @@ import { ConsoleContext, useConsole } from './console/useConsole'
 import { consoleJumps } from './console/jumps'
 import { draftForVariable, toPath } from '@engine'
 import { useCode } from './code/useCode'
+import { UsedIds } from './code/usedIds'
 import { VariableDetails, VariablesEditor } from './code/VariableScreen'
 import { VariablesExplorer } from './code/VariablesExplorer'
 import { projectDiagnostics, useBlocks } from './code/useBlocks'
@@ -283,7 +284,9 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const { theme } = useAppPrefs()
   const panels = usePanels()
   const runSettings = useRunSettings()
-  const code = useCode(project)
+  const [usedIds] = useState(() => new UsedIds())
+  useEffect(() => usedIds.add(project.project.program), [usedIds, project.project.program])
+  const code = useCode(project, usedIds)
   // The left panel's view (`leftView`, its tabs) and the centre's (`view`): what a link opens in another view (a Project page: an
   // interface, the display, a settings tab; a device, a pin, a block, a variable) shows in the centre alone (`centre`), the left panel
   // stays as it was; any click in it, or a view chosen, brings the centre back to the left panel's view.
@@ -398,7 +401,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const providerNames = useMemo(() => ({ ...uartProviderNames(devices.devices), ...project.project.providerNames }), [devices.devices, project.project.providerNames])
   const routing = useRouting(link, state === 'connected', providerNames, showError)
   const providers = useMemo(() => buildProviderRegistry({ live: routing.snapshot.providers, project: project.project, devices: devices.devices }), [routing.snapshot.providers, project.project, devices.devices])
-  const blocks = useBlocks(project, code.engine, devices, () => providers.freeFrom(FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER))
+  useEffect(() => usedIds.add(devices.writtenProgram), [usedIds, devices.writtenProgram])
+  const blocks = useBlocks(project, code.engine, devices, usedIds, () => providers.freeFrom(FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER))
   const [codePalette, setCodePalette] = usePersistedChoice<CodePalette>('runit.code.palette', CODE_PALETTES.map(([key]) => key), 'variables')
   const [screenPalette, setScreenPalette] = usePersistedChoice<ScreenPalette>('runit.screens.palette', SCREEN_PALETTES.map(([key]) => key), 'widgets')
   const [pickedScreenSource, setPickedScreenSource] = useState<ScreenSource | undefined>()
