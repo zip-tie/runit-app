@@ -8,7 +8,7 @@ import type { SimBridge } from '../transport/simPlatform'
  * What the user set stays here and is given to the board again when it starts: a sensor goes on seeing its 10 V.
  */
 
-export type SimControlKind = 'input' | 'switch' | 'output' | 'serial'
+export type SimControlKind = 'input' | 'switch' | 'output' | 'serial' | 'display'
 
 export interface SimControl {
   readonly id: string
@@ -26,6 +26,16 @@ export interface SimControl {
   readonly value: number
   /** Another chip drives it (an alert line): not the user's to set. */
   readonly driven: boolean
+  /** Of a display: the size of its picture, px, as it is turned now. Its value is its brightness. */
+  readonly width?: number
+  readonly height?: number
+}
+
+/** What a display shows, `pixels` as a canvas takes them (RGBA). A new object for each change; its pixels are the same array while the size is. */
+export interface SimPicture {
+  readonly width: number
+  readonly height: number
+  readonly pixels: Uint8ClampedArray<ArrayBuffer>
 }
 
 /** The characters kept of what a serial line sent. */
@@ -37,11 +47,37 @@ const inOrder = (controls: Iterable<SimControl>): readonly SimControl[] => [...c
 const hex = (data: Uint8Array): string => Array.from(data, (byte) => byte.toString(16).padStart(2, '0')).join('')
 const unhex = (text: string): Uint8Array => Uint8Array.from(text.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16))
 
+const blank = (width: number, height: number): SimPicture => {
+  const pixels = new Uint8ClampedArray(width * height * 4)
+  for (let alpha = 3; alpha < pixels.length; alpha += 4) pixels[alpha] = 255
+  return { width, height, pixels }
+}
+
+/** Draws a row as the board sends it: runs of one colour, 3 bytes each (how many pixels, then RGB565, high byte first). */
+const drawRow = ({ width, height, pixels }: SimPicture, row: number, runs: Uint8Array): void => {
+  if (row >= height) return
+  const end = (row + 1) * width * 4
+  let at = row * width * 4
+  for (let i = 0; i + 2 < runs.length; i += 3) {
+    const colour = (runs[i + 1]! << 8) | runs[i + 2]!
+    const r = colour >> 11
+    const g = (colour >> 5) & 0x3f
+    const b = colour & 0x1f
+    for (const stop = Math.min(end, at + runs[i]! * 4); at < stop; at += 4) {
+      pixels[at] = (r << 3) | (r >> 2)
+      pixels[at + 1] = (g << 2) | (g >> 4)
+      pixels[at + 2] = (b << 3) | (b >> 2)
+    }
+  }
+}
+
 export class SimHardware {
   private readonly table = new Map<string, SimControl>()
   private readonly wanted = new Map<string, number>()
   private readonly texts = new Map<string, string>()
+  private readonly pictures = new Map<string, SimPicture>()
   private readonly handlers = new Set<() => void>()
+  private readonly pictureHandlers = new Set<() => void>()
   private rest = ''
   private list: readonly SimControl[] = []
 
@@ -63,9 +99,20 @@ export class SimHardware {
     return this.texts.get(id) ?? ''
   }
 
+  /** What a display shows now. */
+  picture(id: string): SimPicture | undefined {
+    return this.pictures.get(id)
+  }
+
+  /** The controls changed; a display's picture tells by itself (`subscribePictures`). */
   subscribe(handler: () => void): () => void {
     this.handlers.add(handler)
     return () => this.handlers.delete(handler)
+  }
+
+  subscribePictures(handler: () => void): () => void {
+    this.pictureHandlers.add(handler)
+    return () => this.pictureHandlers.delete(handler)
   }
 
   /** Asks for every control: for a board that was on before this page was opened. */
@@ -91,10 +138,16 @@ export class SimHardware {
 
   /** The board is off: it has no controls. What the user set is kept for its next start. */
   off(): void {
-    this.table.clear()
-    this.texts.clear()
+    this.clear()
     this.rest = ''
     this.tell()
+    this.tellPictures()
+  }
+
+  private clear(): void {
+    this.table.clear()
+    this.texts.clear()
+    this.pictures.clear()
   }
 
   private say(line: string): Promise<void> {
@@ -105,28 +158,48 @@ export class SimHardware {
     const lines = (this.rest + text).split('\n')
     this.rest = lines.pop()!
     let changed = false
+    const drawn = new Set<string>()
     for (const line of lines) {
       const told = parse(line)
-      if (told) {
+      if (told?.id !== undefined && told.row !== undefined) {
+        const picture = this.pictures.get(told.id)
+        if (picture) drawRow(picture, told.row, unhex(told.runs ?? ''))
+        drawn.add(told.id)
+      } else if (told) {
         this.apply(told)
         changed = true
       }
     }
+    for (const id of drawn) {
+      const picture = this.pictures.get(id)
+      if (picture) this.pictures.set(id, { ...picture })
+    }
     if (changed) this.tell()
+    if (changed || drawn.size > 0) this.tellPictures()
   }
 
   private apply(told: Told): void {
     if (told.boot) {
-      this.table.clear()
-      this.texts.clear()
+      this.clear()
       for (const [id, value] of this.wanted) void this.say(`set ${id} ${value}`).catch(() => undefined)
       return
     }
     const { id, tx, gone, boot: _boot, ...change } = told
     if (id === undefined) return
     if (tx !== undefined) this.texts.set(id, (this.sent(id) + new TextDecoder().decode(unhex(tx))).slice(-SENT_MAX))
-    else if (gone) this.table.delete(id)
-    else if (this.table.has(id) || change.kind) this.table.set(id, { ...this.table.get(id), ...change, id } as SimControl)
+    else if (gone) {
+      this.table.delete(id)
+      this.pictures.delete(id)
+    } else if (this.table.has(id) || change.kind) {
+      this.table.set(id, { ...this.table.get(id), ...change, id } as SimControl)
+      const { width, height } = change
+      const now = this.pictures.get(id)
+      if (width !== undefined && height !== undefined && (now?.width !== width || now.height !== height)) this.pictures.set(id, blank(width, height))
+    }
+  }
+
+  private tellPictures(): void {
+    this.pictureHandlers.forEach((handler) => handler())
   }
 
   private tell(): void {
@@ -135,8 +208,8 @@ export class SimHardware {
   }
 }
 
-/** A line of the board: its start, a control's description, its new value, its end, or bytes of a serial line in hex. */
-type Told = Partial<SimControl> & { readonly boot?: number; readonly gone?: boolean; readonly tx?: string }
+/** A line of the board: its start, a control's description, its new value, its end, bytes of a serial line in hex, or a row of a display's picture. */
+type Told = Partial<SimControl> & { readonly boot?: number; readonly gone?: boolean; readonly tx?: string; readonly row?: number; readonly runs?: string }
 
 /** A line cut by the board's restart is no JSON: undefined. */
 const parse = (line: string): Told | undefined => {

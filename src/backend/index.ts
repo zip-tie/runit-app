@@ -53,7 +53,7 @@ export type { MqttPlatformOptions, TransportKind } from './transport/mqttPlatfor
 export { SIM_BOARD, SimPlatform } from './transport/simPlatform'
 export type { SimBridge, SimLine } from './transport/simPlatform'
 export { SimHardware } from './sim/simHardware'
-export type { SimControl, SimControlKind } from './sim/simHardware'
+export type { SimControl, SimControlKind, SimPicture } from './sim/simHardware'
 export { simDeviceType } from './sim/simDevices'
 export type { SimControlSpec, SimDeviceSpec, SimDeviceType, SimGroupSpec, SimSide } from './sim/simDevices'
 export { CommandClient, CommandError } from './session/commands'

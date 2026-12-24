@@ -26,7 +26,7 @@ const numberOf = (control: SimControl): number | undefined => {
   return end ? Number(end[1]) : undefined
 }
 
-const sideOf = (control: SimControl): SimSide => (control.kind === 'output' ? 'output' : control.driven ? 'driven' : 'set')
+const sideOf = (control: SimControl): SimSide => (control.kind === 'output' || control.kind === 'display' ? 'output' : control.driven ? 'driven' : 'set')
 
 const N = '{n}'
 const PIN = '{pin}'
@@ -118,6 +118,10 @@ export const simCategories = (controls: readonly SimControl[], nameOf: (device: 
   }
   return [...categories].map(([category, own]) => ({ category, devices: own })).sort((a, b) => label(a.category).localeCompare(label(b.category)))
 }
+
+/** The picture of a device that is a display, among the controls of the whole board. */
+export const simDisplay = (controls: readonly SimControl[], device: number): SimControl | undefined =>
+  controls.find((control) => control.device === device && control.kind === 'display')
 
 /** The controls of one pin of a device, among the device's: those its descriptor gives to a pin. */
 export const simPinControls = (controls: readonly SimControl[], spec: SimDeviceSpec | undefined, pin: number): readonly SimControl[] =>

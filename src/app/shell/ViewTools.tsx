@@ -1,4 +1,4 @@
-import { Cast, CheckCheck, ClipboardPaste, Copy, MonitorPlay, Pencil, RotateCw, SquareDashedMousePointer, Trash2 } from 'lucide-react'
+import { Cast, CheckCheck, ClipboardPaste, Copy, MonitorCheck, MonitorPlay, Pencil, RotateCw, SquareDashedMousePointer, Trash2 } from 'lucide-react'
 import { ToggleChip } from '@ui/components'
 import type { BlocksState } from '../code/useBlocks'
 import { NEEDS_BOARD } from '../connection/needsBoard'
@@ -61,7 +61,13 @@ export function ConsoleTools({ state, shown, onClear }: { state: ConsoleState; s
   )
 }
 
-export function ScreensTools({ screens, connected, details }: { screens: ScreensState; connected: boolean; details: Details }) {
+/** The simulated board's own picture of its display on the canvas: whether it is shown. */
+export interface RealPicture {
+  readonly on: boolean
+  readonly toggle: () => void
+}
+
+export function ScreensTools({ screens, connected, details, real }: { screens: ScreensState; connected: boolean; details: Details; real?: RealPicture }) {
   return (
     <>
       <ToolbarButton label="Rotate display" help="Rotates the display by 90° clockwise for this project (0°, 90°, 180°, 270°). Saved with the project and applied on Write and Live."
@@ -76,6 +82,12 @@ export function ScreensTools({ screens, connected, details }: { screens: Screens
         title={!screens.canLive && !screens.twin ? (!connected ? NEEDS_BOARD : 'Turn the screen on in Project, Display first') : screens.twin ? "Mirroring the board's display (press to edit the design again)" : "Mirror the board's display: its screen and the program's values"} disabled={!screens.canLive && !screens.twin} onClick={screens.toggleTwin}>
         <MonitorPlay aria-hidden="true" />
       </ToolbarButton>
+      {real && (
+        <ToolbarButton selected={real.on} label="Real picture" pressed={real.on} help="Shows the pixels the simulated board's firmware sends to its display, instead of the app's drawing of the design. Read only; Live and Write still change what the board draws."
+          title={real.on ? "The simulated board's real picture (press for the design again)" : "Show the simulated board's real picture"} onClick={real.toggle}>
+          <MonitorCheck aria-hidden="true" />
+        </ToolbarButton>
+      )}
       <ToolbarButton label="Edit the selected object" help="Opens the details of the selected screen or widget in the right panel, or hides them; a double-click on it does the same." title="Edit: show or hide the details of the selection (double-click it)"
         selected={details.shown} pressed={details.shown} disabled={!details.any} onClick={details.toggle}>
         <Pencil aria-hidden="true" />

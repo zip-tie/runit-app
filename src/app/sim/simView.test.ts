@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bundledServiceCatalog, getRuntimeBundle, simDeviceType } from '@backend'
 import type { SimControl, SimDeviceSpec } from '@backend'
-import { simCategories, simPinControls, simRaw, simSections, simStep, simSummary, simText } from './simView'
+import { simCategories, simDisplay, simPinControls, simRaw, simSections, simStep, simSummary, simText } from './simView'
 
 const VOLTAGE: SimControl = { id: '21.voltage_1', device: 21, type: 0x44, name: 'Voltage 1', kind: 'input', unit: 'V', scale: 1000, min: 0, max: 26000, value: 10000, driven: false }
 const CURRENT: SimControl = { ...VOLTAGE, id: '21.current_1', name: 'Current 1', unit: 'A', value: 500 }
@@ -109,5 +109,21 @@ describe('the descriptors of the simulation', () => {
 
     expect(specs.length).toBeGreaterThan(0)
     for (const spec of specs) expect(simDeviceType(catalog.devices.get(spec.id)!.typeId!).spec, spec.id).toBe(spec)
+  })
+})
+
+describe('the picture of a simulated display', () => {
+  const PICTURE: SimControl = { ...VOLTAGE, id: '32.picture', device: 32, type: 0x50, name: 'Picture', kind: 'display', unit: '%', scale: 10, max: 1000, value: 250, width: 240, height: 320 }
+
+  it('is found by its device, and is none of another one', () => {
+    const controls = [VOLTAGE, PICTURE, { ...PICTURE, id: '33.picture', device: 33 }]
+
+    expect([32, 33, 21].map((device) => simDisplay(controls, device)?.id)).toEqual(['32.picture', '33.picture', undefined])
+  })
+
+  it('stands in the group its descriptor has', () => {
+    const { type, spec } = simDeviceType(PICTURE.type)
+
+    expect([type?.id, shown([PICTURE], spec)]).toEqual(['spi_lcd', [['Picture', 'Picture']]])
   })
 })
