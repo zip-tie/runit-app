@@ -10,6 +10,11 @@
 .code-hint { margin: 4px 0; color: var(--muted); font-size: var(--text-sm); }
 .code-explorer .tree-slab-content { min-width: 0; max-width: 100%; }
 
+/* The number types a click on a number's lead lists: the name, the engine's type at the right edge. */
+.number-lead { display: inline-flex; flex: none; }
+.number-type-menu { position: fixed; z-index: 30; min-width: 130px; padding: 4px; }
+.shell .number-type-menu .option-menu-option { justify-content: space-between; font-size: var(--text-sm); }
+
 /* Centre: one entry per variable, a folder's entries inside it under a guide line. */
 .code-editor { display: flex; flex-direction: column; gap: 6px; height: 100%; overflow: auto; padding: 16px 20px 32px; }
 .code-editor > .code-entry-wrap { max-width: 860px; }

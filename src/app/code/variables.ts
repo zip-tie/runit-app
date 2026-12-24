@@ -123,10 +123,25 @@ export const parseInitial = (variable: ValueVariable, text: string): ParsedIniti
   return { ok: true, initial: values.length === 1 ? values[0] : values }
 }
 
-/** A new element type: the initial value is dropped (it was of the old type); text gets room for its bytes, a number one element. */
+/** The element types a number has, the smallest first. */
+export const NUMBER_TYPES = ['u8', 'u32', 'i32', 'f32'] as const satisfies readonly ValueType[]
+
+const isNumber = (type: ValueType): boolean => (NUMBER_TYPES as readonly ValueType[]).includes(type)
+
+/** The initial value of a number in another number type; none when one of its elements does not fit there. */
+const initialAs = (variable: ValueVariable, type: ValueType): ValueVariable['initial'] => {
+  if (!isNumber(variable.type) || !isNumber(type)) return undefined
+  const parsed = parseInitial({ ...variable, type }, initialText(variable))
+  return parsed.ok ? parsed.initial : undefined
+}
+
+/**
+ * A new element type: from a number to a number the initial value stays while it fits, else it is dropped (it was of the old type);
+ * text gets room for its bytes, a number one element.
+ */
 export const retype = (variable: ValueVariable, type: ValueType): Partial<ValueVariable> => ({
   type,
-  initial: undefined,
+  initial: initialAs(variable, type),
   count: type === 'str' ? Math.max(variable.count, STR_LENGTH) : variable.type === 'str' ? 1 : variable.count,
 })
 
