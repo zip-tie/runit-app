@@ -434,6 +434,9 @@ export const compileTemplatePayload = (
   return { slot_n: slotCount, data: [...slotBytes, ...textBytes] }
 }
 
+/** Whether the board has screens, as `SCREEN SHOWN` answers: one is always shown once they are made. An answer that says nothing counts as yes. */
+export const hasScreens = (answer: unknown): boolean => (answer as { readonly id?: unknown } | null | undefined)?.id !== 0
+
 /**
  * Builds all `VM_SCREEN` (`BIND` and `BIND_TEMPLATE`) service calls of a program compiled as `result` for the screens it sets
  * (`targets`, `BoundScreens`): a template only when all its slots are that program's (`screenProblems` says when they are not).

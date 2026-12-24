@@ -400,13 +400,14 @@ const propCommands = (o: ScreenObject, before?: ScreenObject): ScreenCommand[] =
     else if (o.h === undefined && before?.h !== undefined) out.push(set(o.id, 'HEIGHT', []))
   }
   if (o.kind === 'label' && (!before || before.text !== o.text)) out.push(set(o.id, 'TEXT', [...new TextEncoder().encode(o.text ?? '')]))
-  // The range before the value: the engine clamps the value to it.
-  if (hasRange(o.kind) && (before ? before.min !== o.min || before.max !== o.max : o.min !== undefined || o.max !== undefined)) {
+  // The range before the value: the engine clamps the value to it, so a changed range takes the value again.
+  const ranged = hasRange(o.kind) && (before ? before.min !== o.min || before.max !== o.max : o.min !== undefined || o.max !== undefined)
+  if (ranged) {
     const range = rangeOf(o)
     out.push(set(o.id, 'RANGE', [...le(range.min, 4), ...le(range.max, 4)]))
   }
   if (hasPoints(o.kind) && (before ? before.points !== o.points : o.points !== undefined)) out.push(set(o.id, 'POINTS', le(o.points ?? CHART_POINTS, 2)))
-  if (hasValue(o.kind) && (!before || before.value !== o.value)) out.push(set(o.id, 'VALUE', le(o.value ?? valueRange(o).min, 4)))
+  if (hasValue(o.kind) && (!before || ranged || before.value !== o.value)) out.push(set(o.id, 'VALUE', le(o.value ?? valueRange(o).min, 4)))
   if (hasShape(o.kind)) {
     for (const p of Object.keys(SHAPE) as ShapeProp[]) {
       const value = o[p]

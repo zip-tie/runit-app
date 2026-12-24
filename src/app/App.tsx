@@ -737,6 +737,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               {storageProblem && <span className="bar-note is-error" role="status" title={storageProblem}>{storageProblem}</span>}
               {!ed.busy && barNote && <span className={`bar-note ${barNote.tone === 'error' ? 'is-error' : ''}`.trim()} role="status" title={barNote.text}>{barNote.text}</span>}
               {vm.progress && <span className="bar-note" role="status">{vm.progress}</span>}
+              {!vm.progress && vm.unbound && <span className="bar-note" role="status" title="The board does not have the screens of the project, so the program sets nothing on them: Write sends them">The screens are not on the board: Write sends them</span>}
               {view === 'Screens' && screens.twinProblem && <span className="bar-note is-error" role="status" title={screens.twinProblem}>{screens.twinProblem}</span>}
               {view === 'Screens' && screens.liveBusy && <span className="bar-note" role="status">Sending to the board…</span>}
               <ToolbarButton className="help-toggle" selected={help} label="Help" pressed={help} title={help ? 'Hide the help' : 'Help: outlines on the fields and buttons of this screen, a click shows what each does'} onClick={() => setHelp(!help)}>

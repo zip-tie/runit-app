@@ -145,7 +145,7 @@ export const standardModulePorts = (defs: LinkDefinitions): ModulePortSpec[] => 
   { moduleId: defs.keys.sys_event!, name: 'Events', short: 'EVENTS', description: 'Notify events stream (bidirectional across boards)', canIn: true, canOut: true },
   { moduleId: defs.keys.watch!, name: 'Watch', short: 'WATCH', description: 'Periodic / on-change watch telemetry entries', canIn: true, canOut: true },
   { moduleId: defs.keys.log!, name: 'Logs', short: 'LOGS', description: 'Captured ESP_LOG text lines (output only)', canIn: false, canOut: true },
-  { moduleId: defs.keys.remote!, name: 'Remote', short: 'REMOTE', description: 'Cross-board remote device frames', canIn: true, canOut: true },
+  { moduleId: defs.keys.remote!, name: 'Remote', short: 'REMOTE', description: 'Cross-board remote device frames (the answers find their way back by themselves)', canIn: true, canOut: false },
 ]
 
 export interface RoutingSnapshot {

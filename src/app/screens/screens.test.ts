@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bundledServiceCatalog } from '@backend'
+import { bundledEnumValue, bundledServiceCatalog } from '@backend'
 import {
   addScreen,
   addWidget,
@@ -19,6 +19,7 @@ import {
   screenLimits,
   screenOf,
   startScreen,
+  updateObject,
   type ProjectScreens,
 } from './screens'
 
@@ -38,6 +39,17 @@ describe('screens', () => {
 
     expect(readScreens({ ...set })).toEqual(set)
     expect(readScreens({ objects: [], heapBytes: limits.heapBytes.max + 1, refreshHz: 'x' })).toEqual(EMPTY_SCREENS)
+  })
+
+  it('sends a value again when its range changes: the board had clamped it to the old one', () => {
+    const screen = addScreen(EMPTY_SCREENS)
+    const made = addWidget(screen.screens, 'bar', screen.id!, 0, 0)
+    const bar = (change: Parameters<typeof updateObject>[2]) => updateObject(made.screens, made.id!, change)
+    const props = (commands: ReturnType<typeof diffCommands>) => (commands === 'rebuild' ? commands : commands.map((c) => c.args.prop))
+    const prop = (name: string) => bundledEnumValue('sys_screen_prop_e', `SYS_SCREEN_PROP_${name}`)
+    const narrow = bar({ min: 0, max: 100, value: 150 })
+    expect(props(diffCommands(narrow, bar({ min: 0, max: 200, value: 150 }), screen.id, screen.id))).toEqual([prop('RANGE'), prop('VALUE')])
+    expect(props(diffCommands(narrow, bar({ min: 0, max: 100, value: 150, x: 5 }), screen.id, screen.id))).toEqual([prop('X')])
   })
 
   it('adds screens/widgets in parent-before-children order, enforces nesting limits and cascades removals', () => {

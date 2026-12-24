@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createEngine, type Project } from '@engine'
 import {
-  bindingLimits, bindingProblems, defaultBindMode, formatSlotSeconds, listScreenSources, programScreens, renumberSources, screenBindingCalls, screenSourceLabel, sourceKey,
+  bindingLimits, bindingProblems, defaultBindMode, formatSlotSeconds, hasScreens, listScreenSources, programScreens, renumberSources, screenBindingCalls, screenSourceLabel, sourceKey,
   sourceLiveKey, sourcesOf,
 } from './screenBindings'
 import type { ScreenSource } from './screenBindings'
@@ -21,6 +21,12 @@ describe('screenBindings', () => {
 
     expect(formatSlotSeconds(Number.NaN, 'time')).toBe('--')
     expect(formatSlotSeconds(Number.POSITIVE_INFINITY, 'duration')).toBe('--')
+  })
+
+  it('takes a board that shows no screen for one that has none, and an unread answer for one that has', () => {
+    expect(hasScreens({ id: 0 })).toBe(false)
+    expect(hasScreens({ id: 3 })).toBe(true)
+    expect(hasScreens(undefined)).toBe(true)
   })
 
   it('selects default bind mode, generates unique source keys and exposes firmware binding limits', () => {
