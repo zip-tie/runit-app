@@ -15,6 +15,7 @@ import { findMqttChannelsByTopic, mqttChannelLabel } from '../settings/mqttChann
 import type { BoardProject } from '../project/useProject'
 import { blockName, copyBlocks, disconnect, markStands, newBlockId, removeBlocks, withStartFormula } from './blocks'
 import type { BlockContext, Mark } from './blocks'
+import type { UsedIds } from './usedIds'
 import { blockExtent, blockShape, chipFor, DEFAULT_VIEWPORT, extentRect, freeSpot, GRID, newChipId, positionOf, screenToCanvas, snapPoint, withoutBlocks } from './canvas/layout'
 import type { CanvasLayout, Point, Viewport } from './canvas/layout'
 
@@ -207,6 +208,7 @@ export function useBlocks(
   project: BoardProject,
   engine: Engine,
   devices: DevicesState,
+  usedIds: UsedIds,
   freeProviderId?: () => number | undefined,
 ) {
   const program = project.project.program
@@ -288,7 +290,7 @@ export function useBlocks(
     const type = catalog.get(placement.type)
     if (!type) return
     if (!hasMatchingDevice(devices.devices, type)) return
-    const id = newBlockId(program.blocks, type.id, mentions(project.project))
+    const id = newBlockId(program.blocks, type.id, usedIds.or(mentions(project.project)))
     const fitting = type.integration === 'core' ? [] : deviceChoicesFor(devices, type, placement.variant)
     const mqttField = type.fields.find((f) => f.type === 'mqtt_channel')
     const mqttChannels = project.project.settings.mqttChannels ?? []
@@ -333,7 +335,7 @@ export function useBlocks(
     if (!clipboard.length) return
     pasted.current += 1
     const step = 2 * GRID * pasted.current
-    const { added, ids } = copyBlocks(program.blocks, clipboard, mentions(project.project))
+    const { added, ids } = copyBlocks(program.blocks, clipboard, usedIds.or(mentions(project.project)))
     const places = Object.fromEntries(clipboard.map((b) => {
       const at = positionOf(layout, program.blocks, b.id)
       return [ids.get(b.id)!, snapPoint({ x: at.x + step, y: at.y + step })]
