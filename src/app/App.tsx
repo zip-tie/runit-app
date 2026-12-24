@@ -21,8 +21,7 @@ import { DEFAULT_PROJECT_MQTT, linksOf, withBoardEntry } from './project/project
 import type { BoardLink, BoardPart } from './project/projectFile'
 import { useBoardView, useProject } from './project/useProject'
 import type { ProjectState } from './project/useProject'
-import { isTextInputTarget } from './project/undoTimeline'
-import { useUndoTimeline } from './project/useUndoTimeline'
+import { isTextInputTarget, nextRedo, nextUndo, onlySteps } from './project/undoOrder'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { DevicesExplorer } from './devices/DevicesExplorer'
 import { DevicesScreen } from './devices/DevicesScreen'
@@ -516,17 +515,16 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     setProfileMode(profile)
     setProjectTab(PROJECT_TAB)
   }
-  // One chronological Undo / Redo over this board's part, the whole project (its boards, links, names), the board
-  // profile and the unwritten board settings.
-  const { undo: runUndo, redo: runRedo, canUndo, canRedo } = useUndoTimeline(
-    {
-      part: project,
-      whole,
-      profile: boardProfile,
-      settings: { recordSeq: boardSettings.editsRecordSeq, resetSeq: boardSettings.editsResetSeq, canUndo: boardSettings.canUndoEdits, canRedo: boardSettings.canRedoEdits, undo: boardSettings.undoEdits, redo: boardSettings.redoEdits },
-    },
-    profileEdit ? ['profile', 'part', 'whole', 'settings'] : ['part', 'whole', 'profile', 'settings'],
-  )
+  // One Undo / Redo, in the order the steps were made, over what the screens show: this board's part, the whole project
+  // (its boards, links, names), the board profile and the unwritten board settings. The board profile mode shows the
+  // profile, and of the project only which profile it is.
+  const undoStores = profileMode
+    ? [boardProfile, onlySteps(project, whole.histories.parts.get(id), (before, after) => before.profile !== after.profile)]
+    : [project, whole, boardProfile, boardSettings.unwritten]
+  const toUndo = nextUndo(undoStores)
+  const toRedo = nextRedo(undoStores)
+  const runUndo = () => toUndo?.undo()
+  const runRedo = () => toRedo?.redo()
   // Ctrl+Z / Ctrl+Y (and Ctrl+Shift+Z) undo and redo in the active workspace; native text fields keep their own undo.
   useEffect(() => {
     if (!active) return
@@ -539,7 +537,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [active, runUndo, runRedo])
+  })
   // A controller listed in Devices or Board profile is set on its Interfaces tab.
   const openInterface = (kind: ControllerKind) => { openTab(kind === 'uart' ? UART_TAB : kind === 'i2c' ? I2C_TAB : SPI_TAB) }
   const showView = (next: ViewName) => {
@@ -898,8 +896,10 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                   {mode === 'canvas' ? <SlidersHorizontal aria-hidden="true" /> : <Workflow aria-hidden="true" />}
                 </button>
               )}
-              <button aria-label="Undo" data-help="Undoes the last change (Ctrl+Z)." title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={runUndo}><Undo2 aria-hidden="true" /></button>
-              <button aria-label="Redo" data-help="Redoes the change that was undone (Ctrl+Y)." title="Redo (Ctrl+Y)" disabled={!canRedo} onClick={runRedo}><Redo2 aria-hidden="true" /></button>
+              <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
+                aria-label="Undo" data-help="Undoes the last change (Ctrl+Z)." title="Undo (Ctrl+Z)" disabled={!toUndo} onClick={runUndo}><Undo2 aria-hidden="true" /></button>
+              <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
+                aria-label="Redo" data-help="Redoes the change that was undone (Ctrl+Y)." title="Redo (Ctrl+Y)" disabled={!toRedo} onClick={runRedo}><Redo2 aria-hidden="true" /></button>
               {pageRead && (
                 <button aria-label="Read this page" data-help="Reads what this page shows from the board again." title={pageRead.disabled && state !== 'connected' ? 'Connect the board first' : 'Read this page from the board'} disabled={pageRead.disabled} onClick={pageRead.run}>
                   <RefreshCw aria-hidden="true" />

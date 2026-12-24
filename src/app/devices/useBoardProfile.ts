@@ -52,7 +52,6 @@ export function useBoardProfile(owner: PartState, onError?: (text: string) => vo
 
   // The profile's own undo: its states as edited here; another profile chosen, or the entry changed elsewhere, starts it again.
   const history = useTrackedHistory(project, (present) => changeProfileLibrary((l) => withEntry(l, { ...entryOf(l, bundled, entry.id), project: present })), entry.id)
-  const { recordSeq, resetSeq } = history
 
   const latest = useRef({ current, entry, onError, builtInEdits })
   latest.current = { current, entry, onError, builtInEdits }
@@ -130,7 +129,7 @@ export function useBoardProfile(owner: PartState, onError?: (text: string) => vo
     project, edit, editPart, load, entries, current, changed, select,
     /** The name of a profile's chip (`chipLabel`). */
     chipOf: (p: BoardProfile) => chipLabel(catalog, p.platform), create, setLocked, rename, remove, open: () => void open(),
-    undo, redo, canUndo: !current.locked && history.canUndo, canRedo: !current.locked && history.canRedo, recordSeq, resetSeq, board, bare, base,
+    undo, redo, undoAt: current.locked ? undefined : history.undoAt, redoAt: current.locked ? undefined : history.redoAt, board, bare, base,
   }
 }
 

@@ -1,4 +1,4 @@
-import { editEverywhere, editTracked, redoTracked, resetTracked, startTracked, undoTracked } from './history'
+import { editEverywhere, editTracked, redoTracked, startTracked, undoTracked } from './history'
 import type { TrackedHistory } from './history'
 import { renumberBoard, renumberInPart, withPart } from './projectFile'
 import type { BoardPart, ProjectFile } from './projectFile'
@@ -12,7 +12,6 @@ import type { BoardPart, ProjectFile } from './projectFile'
  *   / redoPart      one board's part reportWhole / reportPart            a fact (what a board says of itself): in every
  *   state, so no Undo takes it back
  *   renumber                            a board has another id, in every state of every history
- *   openHistory                         another project: every history starts again
  */
 
 export interface ProjectHistory {
@@ -36,20 +35,12 @@ const following = (whole: TrackedHistory<ProjectFile>, was: ReadonlyMap<number, 
     whole,
     parts: new Map(boards.map((b) => {
       const kept = was.get(b.id)
-      return [b.id, !kept ? startTracked(b.part) : kept.history.present === b.part ? kept : resetTracked(kept, b.part)]
+      return [b.id, kept?.history.present === b.part ? kept : startTracked(b.part)]
     })),
   }
 }
 
 export const startProject = (project: ProjectFile): ProjectHistory => following(startTracked(project), new Map())
-
-export const openHistory = (h: ProjectHistory, project: ProjectFile): ProjectHistory => ({
-  whole: resetTracked(h.whole, project),
-  parts: new Map(project.boards.map((b) => {
-    const was = h.parts.get(b.id)
-    return [b.id, was ? resetTracked(was, b.part) : startTracked(b.part)]
-  })),
-})
 
 const withPresent = (whole: TrackedHistory<ProjectFile>, present: ProjectFile): TrackedHistory<ProjectFile> =>
   present === whole.history.present ? whole : { ...whole, history: { ...whole.history, present } }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyPart, emptyProject } from './projectFile'
 import type { BoardPart, ProjectFile } from './projectFile'
-import { editPart, editWhole, isChanged, openHistory, projectOf, redoWhole, renumber, reportPart, reportWhole, startProject, undoPart, undoWhole } from './projectHistory'
+import { editPart, editWhole, isChanged, projectOf, redoWhole, renumber, reportPart, reportWhole, startProject, undoPart, undoWhole } from './projectHistory'
 
 const PWM = 'device_pca9685'
 const withDevice = (id: number, board?: number) => (part: BoardPart): BoardPart =>
@@ -79,13 +79,5 @@ describe('projectHistory', () => {
     expect(devices(projectOf(undoPart(h, 7)), 7)).toEqual([])
     expect(projectOf(undoWhole(h)).boards.map((b) => b.id)).toEqual([1, 7])
     expect(renumber(h, 7, 1)).toBe(h) // a board has that id
-  })
-
-  it('starts every history again for another project, and says so', () => {
-    const h = editPart(startProject(two()), 1, withDevice(10))
-    const other = openHistory(h, two())
-    expect(other.parts.get(1)!.history.past).toHaveLength(0)
-    expect(other.parts.get(1)!.resetSeq).toBeGreaterThan(h.parts.get(1)!.resetSeq)
-    expect(other.whole.resetSeq).toBeGreaterThan(h.whole.resetSeq)
   })
 })
