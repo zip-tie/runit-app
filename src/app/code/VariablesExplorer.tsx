@@ -78,7 +78,7 @@ export function VariablesExplorer({ code }: { code: CodeState }) {
         <TreeSlab
           icon={<span className="live-dyn-type">{node.type ?? '?'}</span>}
           label={node.name || `[${i}]`}
-          badges={<Badge size="compact" tone="success" className={`live-value ${node.changed ? 'is-changed' : ''}`} title="Live dynamic value on the board">{liveTreeSummary(node)}</Badge>}
+          badges={<Badge size="compact" tone="success" className={`live-value ${node.changed ? 'is-changed' : ''}`} title={`On the board now: ${liveTreeSummary(node)}`}>{liveTreeSummary(node)}</Badge>}
           disclosure={hasKids ? <TreeDisclosure open={open} onToggle={() => toggleDyn(key)} /> : undefined}
           isFolder={hasKids}
           title={`${node.name || `[${i}]`} (${node.type ?? 'unknown'})`}
@@ -128,7 +128,7 @@ export function VariablesExplorer({ code }: { code: CodeState }) {
               }}
               onCancel={() => setRenaming(undefined)} />
           ) : undefined}
-          badges={liveBadgeText !== undefined ? <Badge size="compact" tone="success" className={`live-value ${liveBadgeChanged ? 'is-changed' : ''}`} title="What the board holds now">{liveBadgeText}</Badge> : undefined}
+          badges={liveBadgeText !== undefined ? <Badge size="compact" tone="success" className={`live-value ${liveBadgeChanged ? 'is-changed' : ''}`} title={`On the board now: ${liveBadgeText}`}>{liveBadgeText}</Badge> : undefined}
           refSlot={v.kind === 'reference' ? <TargetPill variable={v} code={code} /> : undefined}
           disclosure={folder || hasDynKids ? <TreeDisclosure open={open} onToggle={() => code.toggle(v.id)} /> : undefined}
           actions={<TreeAction label={`Delete ${labelOf(code.tree, v)}`} onClick={() => code.remove(v.id)} />}
