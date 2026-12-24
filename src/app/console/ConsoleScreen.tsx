@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
 import { CircuitBoard, Cpu, ScrollText, SlidersHorizontal } from 'lucide-react'
 import { refKey } from '@backend'
 import type { ErrorEntry } from '@backend'
@@ -9,7 +10,8 @@ import type { ConsoleJumps, ConsoleLine, ConsoleState } from './useConsole'
 /*
  * The Console view: the board's logs and errors as they come. The left panel: what the feed shows (All, Errors, Logs: its tabs, as
  * every left panel has them), then the errors filed under what they are about (a device, a settings tab, the board); a choice there
- * shows only those. The screen is the feed, newest at the bottom (a UART's terminal is on the Interfaces tab).
+ * shows only those. Under them the board's counters (CountersSection.tsx). The screen is the feed, newest at the
+ * bottom (a UART's terminal is on the Interfaces tab).
  */
 
 /** What the feed shows. */
@@ -36,8 +38,10 @@ export const subjectOf = (entry: ErrorEntry, jumps: ConsoleJumps): Subject => {
 
 const SUBJECT_ICON = { device: Cpu, settings: SlidersHorizontal, board: CircuitBoard } as const
 
-/** The left panel: everything, then each thing the errors are about, with how many are unread. */
-export function ConsoleExplorer({ state, jumps, subject, onSubject }: { state: ConsoleState; jumps: ConsoleJumps; subject: string | undefined; onSubject: (key: string | undefined) => void }) {
+/** The left panel: everything, then each thing the errors are about, with how many are unread; `children` under them. */
+export function ConsoleExplorer({ state, jumps, subject, onSubject, children }: {
+  state: ConsoleState; jumps: ConsoleJumps; subject: string | undefined; onSubject: (key: string | undefined) => void; children?: ReactNode
+}) {
   const subjects = new Map<string, { subject: Subject; total: number; unread: number }>()
   for (const e of state.entries) {
     const s = subjectOf(e, jumps)
@@ -53,6 +57,7 @@ export function ConsoleExplorer({ state, jumps, subject, onSubject }: { state: C
         <TreeSlab key={s.key} icon={<DeviceTile size="small" icon={SUBJECT_ICON[s.kind]} />} label={s.name} selected={subject === s.key} isError={n > 0} onClick={() => onSubject(s.key)}
           badges={<Badge tone={n > 0 ? 'danger' : 'neutral'} size="compact" title={n > 0 ? `${n} of ${total} not read yet` : `${total} read`}>{n > 0 ? n : total}</Badge>} />
       ))}
+      {children}
     </div>
   )
 }

@@ -1,0 +1,8 @@
+/* The board's counters under the errors of the Console's left panel (CountersSection.tsx): values to read, not rows to choose. */
+.counters { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.counters-list { display: flex; flex-direction: column; margin: 0; padding: 0 6px; }
+.counters-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: var(--text-sm); }
+.counters-row + .counters-row { border-top: 1px solid var(--divider); }
+.counters-row dt { min-width: 0; overflow-wrap: anywhere; }
+.counters-row dd { flex: none; margin: 0; font-variant-numeric: tabular-nums; }
+.counters .ui-screen-note { padding: 0 6px; }
