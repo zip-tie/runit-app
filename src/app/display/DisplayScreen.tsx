@@ -20,6 +20,7 @@ import { useBusy } from '../useBusy'
 import { PresetField } from '../devices/PresetField'
 import { NEEDS_BOARD } from '../connection/needsBoard'
 import { DisplayPicture, useSimDisplay } from '../sim/DisplayPicture'
+import { noPictureText } from '../sim/simView'
 
 /** No device (`SYS_DEVICE_ID_NONE` in enums.json): an empty adapter's display, a screen with no touch. */
 const DEVICE_NONE = bundledEnums().device_id!.members.find((m) => m.name === 'SYS_DEVICE_ID_NONE')!.value
@@ -344,7 +345,7 @@ export function DisplayScreen({ devices, owner, profileMode = false, locked = fa
     <PageShell>
       <JsonLayoutRenderer
         nodes={workspaceSpec.screens.display as unknown as readonly LayoutNode[]}
-        flags={{ needsSpiBus: !screen && !bus, busNoPins: Boolean(screen && busNoPins), hasScreen: screen !== undefined, hasPicture: picture !== undefined }}
+        flags={{ needsSpiBus: !screen && !bus, busNoPins: Boolean(screen && busNoPins), hasScreen: screen !== undefined, hasPicture: picture !== undefined || Boolean(hardware && screen && devices.isPresent(screen.id)) }}
         slots={{
           'display-actions': () => (
             <ActionRow inline>
@@ -352,7 +353,7 @@ export function DisplayScreen({ devices, owner, profileMode = false, locked = fa
               <span title={switchTitle}><Switch label={screen ? 'On' : 'Off'} checked={screen !== undefined} disabled={locked || busy || screen?.system === true || (!screen && !bus)} onChange={toggle} /></span>
             </ActionRow>
           ),
-          'display-picture': () => (hardware && picture ? <DisplayPicture hardware={hardware} control={picture} /> : null),
+          'display-picture': () => (hardware && picture ? <DisplayPicture hardware={hardware} control={picture} /> : <ScreenNote>{noPictureText(true)}</ScreenNote>),
           'display-body': () =>
             screen ? (
               <>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bundledServiceCatalog, getRuntimeBundle, simDeviceType } from '@backend'
 import type { SimControl, SimDeviceSpec } from '@backend'
-import { simCategories, simDisplay, simPinControls, simRaw, simSections, simStep, simSummary, simText } from './simView'
+import { noPictureText, simCategories, simDisplay, simPinControls, simRaw, simSections, simStep, simSummary, simText } from './simView'
 
 const VOLTAGE: SimControl = { id: '21.voltage_1', device: 21, type: 0x44, name: 'Voltage 1', kind: 'input', unit: 'V', scale: 1000, min: 0, max: 26000, value: 10000, driven: false }
 const CURRENT: SimControl = { ...VOLTAGE, id: '21.current_1', name: 'Current 1', unit: 'A', value: 500 }
@@ -119,6 +119,11 @@ describe('the picture of a simulated display', () => {
     const controls = [VOLTAGE, PICTURE, { ...PICTURE, id: '33.picture', device: 33 }]
 
     expect([32, 33, 21].map((device) => simDisplay(controls, device)?.id)).toEqual(['32.picture', '33.picture', undefined])
+  })
+
+  it('says why there is none: no display on the board yet, or a simulation that sends no picture', () => {
+    expect(noPictureText(false)).toContain('no display yet')
+    expect(noPictureText(true)).toContain('run.py')
   })
 
   it('stands in the group its descriptor has', () => {
