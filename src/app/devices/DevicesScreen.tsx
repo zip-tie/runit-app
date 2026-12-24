@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeftRight, ListChecks, Lock, Play, Plus, RotateCcw } from 'lucide-react'
+import { ArrowLeftRight, ListChecks, Play, Plus, RotateCcw } from 'lucide-react'
 import { bundledEnums, frameRequest, onboardActions, PIN_REF_SIZE } from '@backend'
 import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, DeviceTile, EditableField, FormGrid, FormRow, PageShell, PaletteSearch, PanelHeader, RefPill, ScreenNote, TreeSlab, bestMatch, deviceIcon, matchesSearch, useErrorToast } from '@ui/components'
 import { JsonLayoutRenderer } from '@ui/framework'
@@ -15,7 +15,7 @@ import { LiveBadge } from './DevicesExplorer'
 import { StepList } from './StepList'
 import { boardNameOf } from '../boards/boards'
 import { PinLiveCell } from './PinLive'
-import { admittedSeverities, defaultsDeviceId, pinModeLabel, pinStartOf, baseConfig, devicePins, pinList, extraSettingCommands, isBuiltinType, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsChange, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, startSettings, stepCall, usedBy } from './devices'
+import { admittedSeverities, defaultsDeviceId, pinModeLabel, pinStartOf, baseConfig, devicePins, shownPins, extraSettingCommands, isBuiltinType, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsChange, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, startSettings, stepCall, usedBy } from './devices'
 import { POLICY } from '../project/references'
 import { isInterfaceType } from '../interfaces/interfaces'
 import type { DeviceInfo } from './devices'
@@ -233,34 +233,31 @@ function StartCard({ device, state }: { device: DeviceInfo; state: DevicesState 
 
 function PinsCard({ device, state }: { device: DeviceInfo; state: DevicesState }) {
   const errors = useErrors()
-  const pins = devicePins(device)
-  if (!pins) return null
-  // The board profile mode shows a pin's name in its own field: only what is reserved is noted there.
-  const notes = pinNotes(state.scope === 'board' ? { ...state.board, pinSetup: [] } : state.board, device.id)
+  if (!devicePins(device)) return null
+  // The board profile mode shows a pin's name in its own field: nothing is noted there.
+  const notes = state.scope === 'board' ? undefined : pinNotes(state.board, device.id)
   const users = usedBy(state.devices, device.id)
   return (
     <Card title="Pins">
       <div className="devices-pins">
-        {pinList(pins).map((pin) => {
+        {shownPins(state.board, state.devices, device).map((pin) => {
           const stepDevice = defaultsDeviceId(device)
           const mode = pinModeLabel(device.defaults, stepDevice, pin)
           const interrupt = pinStartOf(device.defaults, stepDevice, pin).interrupt
           const user = users.filter((u) => u.use.pin.pin === pin)
-          const note = notes.get(pin)
-          const kept = state.board.reservedPins.find((r) => r.device === device.id && r.pin === pin)
+          const note = notes?.get(pin)
           return (
             // A click on the row opens the pin's settings (mode, interrupt) in the right panel; the references and buttons in it keep their own action.
             <div key={pin} className={`devices-pin ${errors && errors.console.unread(`device:${device.id}/pin:${pin}`) > 0 ? 'has-error' : ''}`.trim()} data-key={`device:${device.id}/pin:${pin}`}
               onClick={(event) => { if (!(event.target as HTMLElement).closest('button, .ref-pill')) state.selectPin(device.id, pin) }}>
               <span className="devices-pin-name" title={pinHint(device, pin)}>{pinNumber(pin)}</span>
               {/* A pin another device uses is named by that use: the reference stands in place of the user's name. */}
-              {user.length > 0 || kept
+              {user.length > 0
                 ? (
                   <span className="devices-pin-uses">
                     {user.map((u) => (
                       <RefPill key={`${u.by.id}:${u.use.use}`} compact name={u.by.name} detail={u.use.use} icon={deviceIcon(u.by.type?.tags)} onJump={() => state.select({ kind: 'device', id: u.by.id })} />
                     ))}
-                    {kept && user.length === 0 && <RefPill compact name={kept.label} detail="Board" icon={Lock} title={kept.reason} />}
                   </span>
                 )
                 : <EditableField className="devices-pin-alias" value={device.pinAliases.get(pin) ?? ''} placeholder="Name…" maxLength={32} aria-label={`Name of pin ${pinNumber(pin)}`}
@@ -270,7 +267,7 @@ function PinsCard({ device, state }: { device: DeviceInfo; state: DevicesState }
                 {mode && <Badge tone="neutral" size="compact" title="Its mode at start (the pin's panel)">{mode}</Badge>}
                 {interrupt && <Badge tone="neutral" size="compact" title="An interrupt at start (the pin's panel)">interrupt</Badge>}
                 <PinLiveCell device={device} pin={pin} state={state} />
-                {note && user.length === 0 && !kept && <Badge tone="info" size="compact">{note}</Badge>}
+                {note && user.length === 0 && <Badge tone="info" size="compact">{note}</Badge>}
               </span>
             </div>
           )

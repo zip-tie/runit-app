@@ -145,7 +145,7 @@ function FieldControl({ field, value, onChange, context, missing, disabled, layo
     const choices = none
       ? [{ value: PIN_NONE.pin, label: 'None' }]
       : target && devicePins(target)
-      ? pinList(devicePins(target)).map((pin): Choice<number> => {
+      ? pinList(devicePins(target)).filter((pin) => pin === value || (target.board !== undefined && !target.remoteBoard) || !isReserved(target.remoteBoard ?? context.board, boardDeviceId(target), pin)).map((pin): Choice<number> => {
           const hint = pinHint(target, pin)
           // A pin the board does not name takes the type's name for it (a motor driver's channel: Bridge A (OUT1+OUT2)).
           const typeName = target.pinAliases.has(pin) ? undefined : devicePins(target)!.labels?.[pin]

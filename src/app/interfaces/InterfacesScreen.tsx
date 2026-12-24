@@ -219,7 +219,7 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
   const install = useInstall(props)
   const held = holder(devices.devices, project.project, controller)
   const on = () => turnOn(props, controller, install, RAW)
-  const pins = gpioPins(devices.devices).map((pin) => ({ value: pin, label: pinNumber(pin) }))
+  const pins = gpioPins(devices.devices, devices.board).map((pin) => ({ value: pin, label: pinNumber(pin) }))
 
   if (held.kind === 'console') return <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead="System console" />
 

@@ -493,6 +493,78 @@
       "pin": 46,
       "label": "ROM Strapping",
       "reason": "ESP32-S3 ROM boot log strap pin"
+    },
+    {
+      "device": 0,
+      "pin": 26,
+      "label": "PSRAM CS",
+      "reason": "Flash and PSRAM bus inside the ESP32-S3-WROOM-1U N16R8, not on a pad of the module"
+    },
+    {
+      "device": 0,
+      "pin": 27,
+      "label": "Flash / PSRAM HD",
+      "reason": "Flash and PSRAM bus inside the ESP32-S3-WROOM-1U N16R8, not on a pad of the module"
+    },
+    {
+      "device": 0,
+      "pin": 28,
+      "label": "Flash / PSRAM WP",
+      "reason": "Flash and PSRAM bus inside the ESP32-S3-WROOM-1U N16R8, not on a pad of the module"
+    },
+    {
+      "device": 0,
+      "pin": 29,
+      "label": "Flash CS",
+      "reason": "Flash and PSRAM bus inside the ESP32-S3-WROOM-1U N16R8, not on a pad of the module"
+    },
+    {
+      "device": 0,
+      "pin": 30,
+      "label": "Flash / PSRAM CLK",
+      "reason": "Flash and PSRAM bus inside the ESP32-S3-WROOM-1U N16R8, not on a pad of the module"
+    },
+    {
+      "device": 0,
+      "pin": 31,
+      "label": "Flash / PSRAM Q",
+      "reason": "Flash and PSRAM bus inside the ESP32-S3-WROOM-1U N16R8, not on a pad of the module"
+    },
+    {
+      "device": 0,
+      "pin": 32,
+      "label": "Flash / PSRAM D",
+      "reason": "Flash and PSRAM bus inside the ESP32-S3-WROOM-1U N16R8, not on a pad of the module"
+    },
+    {
+      "device": 0,
+      "pin": 33,
+      "label": "PSRAM D4",
+      "reason": "Octal PSRAM inside the ESP32-S3-WROOM-1U N16R8, not on a pad of the module"
+    },
+    {
+      "device": 0,
+      "pin": 34,
+      "label": "PSRAM D5",
+      "reason": "Octal PSRAM inside the ESP32-S3-WROOM-1U N16R8, not on a pad of the module"
+    },
+    {
+      "device": 0,
+      "pin": 35,
+      "label": "PSRAM D6",
+      "reason": "Octal PSRAM of the ESP32-S3-WROOM-1U N16R8, the module's pad must stay unconnected"
+    },
+    {
+      "device": 0,
+      "pin": 36,
+      "label": "PSRAM D7",
+      "reason": "Octal PSRAM of the ESP32-S3-WROOM-1U N16R8, the module's pad must stay unconnected"
+    },
+    {
+      "device": 0,
+      "pin": 37,
+      "label": "PSRAM DQS",
+      "reason": "Octal PSRAM of the ESP32-S3-WROOM-1U N16R8, the module's pad must stay unconnected"
     }
   ],
   "power": {

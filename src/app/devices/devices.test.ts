@@ -20,6 +20,7 @@ import {
   pinStartOf,
   renumberDevice,
   showPinMask,
+  shownPins,
   usedDevices,
   withPinStart,
   type DeviceInfo,
@@ -191,12 +192,26 @@ describe('devices', () => {
     expect(hexText(0x123, 0xffff)).toBe('0x0123')
   })
 
-  it('lists the GPIOs of the chip, none it lacks', () => {
-    const board = bundledBoard()
-    const pins = gpioPins(deviceList(boardView(emptyProject(), 1), bundledServiceCatalog(), board))
-    const type = [...bundledServiceCatalog().devices.values()].find((d) => d.builtin && d.platform === board.platform)!
-    expect(pins.length).toBe(type.pins!.count - (type.pins!.absent?.length ?? 0))
-    expect(pins.some((pin) => type.pins!.absent?.includes(pin))).toBe(false)
-    expect(gpioPins([])).toEqual([])
+  it('lists the GPIOs of the chip, none it lacks and none the board keeps for itself', () => {
+    const board: BoardDescriptor = { ...bundledBoard('pcb'), reservedPins: [{ device: 0, pin: 26, label: 'PSRAM CS' }] }
+
+    const pins = gpioPins(deviceList(boardView(emptyProject(), 1), bundledServiceCatalog(), board), board)
+
+    // The ESP32-S3 has GPIO 0..48 without 22..25.
+    expect(pins).toHaveLength(44)
+    expect([22, 23, 24, 25, 26].filter((pin) => pins.includes(pin))).toEqual([])
+    expect(gpioPins([], board)).toEqual([])
+  })
+
+  it('shows on a device card no pin the board keeps for itself, but for one a device uses', () => {
+    const board: BoardDescriptor = { ...bundledBoard('pcb'), reservedPins: [{ device: 0, pin: 9, label: 'TCA Interrupt' }, { device: 0, pin: 26, label: 'PSRAM CS' }] }
+    const devices = deviceList(boardView(emptyProject(), 1), bundledServiceCatalog(), board)
+
+    const pins = shownPins(board, devices, devices.find((d) => d.id === 0)!)
+
+    expect(pins).toContain(8)
+    // The expander's interrupt line.
+    expect(pins).toContain(9)
+    expect(pins).not.toContain(26)
   })
 })

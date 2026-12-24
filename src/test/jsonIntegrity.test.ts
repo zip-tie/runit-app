@@ -5,6 +5,7 @@ import type { LucideIcon } from 'lucide-react'
 import { describe, expect, it } from 'vitest'
 import { bundledEnums, bundledServiceCatalog, createDeviceCall, deviceCall, encodeFields } from '@backend'
 import { createEngine } from '@engine'
+import { bundledBoard } from '../app/devices/boardDescriptor'
 import { bundledProfiles } from '../app/devices/profileLibrary'
 import { asProfile, parseProfile } from '../app/project/projectFile'
 import { WIDGET_KINDS } from '../app/screens/screens'
@@ -103,6 +104,19 @@ describe('JSON integrity', () => {
         }
       })
     }
+
+    // ESP32-S3-WROOM-1U N16R8: GPIO 26..32 are the flash's and the memory's bus, 33..37 the octal memory's other lines.
+    it('runIT PCB r1 reserves the pins of its flash and octal PSRAM', () => {
+      const parsed = parseProfile(readFileSync(join(PROFILES_DIR, 'runit-board-r1.runit-board.json'), 'utf8'))
+      if (!parsed.ok) throw new Error(parsed.error)
+      const memoryPins = [26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37]
+
+      const inProfile = (parsed.profile.reservedPins ?? []).filter((r) => r.device === 0).map((r) => r.pin)
+      const inBoard = bundledBoard('pcb').reservedPins.filter((r) => r.device === 0).map((r) => r.pin)
+
+      expect(inProfile).toEqual(expect.arrayContaining(memoryPins))
+      expect(inBoard).toEqual(expect.arrayContaining(memoryPins))
+    })
   })
 
   describe('src/app/ui-specs/widgets.json', () => {
