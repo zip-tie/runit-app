@@ -131,16 +131,18 @@ export async function flashFirmware(req: FlashRequest): Promise<FlashResult> {
     },
   }
 
+  let loader: ESPLoader | undefined
   try {
     req.onProgress({ stage: 'Connecting to ESP bootloader…', fraction: 0.04 })
-    const loader = new ESPLoader({
+    loader = new ESPLoader({
       transport,
       baudrate: req.baudrate,
       romBaudrate: 115200,
       terminal,
     })
 
-    const detectedChip = await loader.main()
+    await loader.main() // its answer describes the chip, with the package and the revision
+    const detectedChip = loader.chip.CHIP_NAME
     req.onLog(`Detected chip: ${detectedChip}`)
 
     let fileArray: { data: Uint8Array; address: number; name: string }[] = []
@@ -219,6 +221,13 @@ export async function flashFirmware(req: FlashRequest): Promise<FlashResult> {
     req.onLog('Flash complete — board restarted.')
     req.onProgress({ stage: `Flashed ${imageLabel} successfully.`, fraction: 1 })
     return { chip: detectedChip, imageLabel }
+  } catch (err) {
+    try {
+      await loader?.after('hard_reset') // else the board stays in the bootloader
+    } catch {
+      // The board is unplugged.
+    }
+    throw err
   } finally {
     try {
       await transport.disconnect()
