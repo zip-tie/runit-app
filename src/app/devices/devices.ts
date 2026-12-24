@@ -584,6 +584,12 @@ export const usedBy = (devices: readonly DeviceInfo[], device: number): { readon
 /** A pin the board keeps for itself (board.json `reserved_pins`: the I2C buses, the strapping pins, the expander's lines): no command or reference takes it. */
 export const isReserved = (board: BoardDescriptor, device: number, pin: number): boolean => board.reservedPins.some((p) => p.device === device && p.pin === pin)
 
+/** The pins of a device its card lists: none the board keeps for itself, but for one a device of the view uses. */
+export const shownPins = (board: BoardDescriptor, devices: readonly DeviceInfo[], device: DeviceInfo): number[] => {
+  const used = new Set(usedBy(devices, device.id).map((u) => u.use.pin.pin))
+  return pinList(devicePins(device)).filter((pin) => used.has(pin) || !isReserved(board, device.id, pin))
+}
+
 /** What the board's profile says of a device's pins: the reserved ones (why) and the names of those its Run at start sets up. */
 export const pinNotes = (board: BoardDescriptor, device: number): ReadonlyMap<number, string> => {
   const notes = new Map<number, string>()
@@ -972,8 +978,11 @@ export const showAnswer = (command: CommandDef, side: Side, value: unknown, name
 /** Whether a device type is created automatically by firmware at boot (e.g. SoC GPIO: no CREATE frame, cannot be added). */
 export const isBuiltinType = (type: CatalogEntry | undefined): boolean => type?.builtin === true
 
-/** The numbers of the chip's own GPIOs: the pins of the device the firmware makes for it. */
-export const gpioPins = (devices: readonly DeviceInfo[]): number[] => pinList(devicePins(devices.find((d) => isBuiltinType(d.type))))
+/** The numbers of the chip's own GPIOs that the board does not keep for itself: the pins of the device the firmware makes for it. */
+export const gpioPins = (devices: readonly DeviceInfo[], board: BoardDescriptor): number[] => {
+  const chip = devices.find((d) => isBuiltinType(d.type))
+  return chip ? pinList(devicePins(chip)).filter((pin) => !isReserved(board, chip.id, pin)) : []
+}
 
 /** UI bounds and label for a numeric `WireField`, honoring `scale`, `unit`, `min`, `max`, `step` and `rawType`. */
 export const numericFieldSpec = (field: WireField | undefined, fallbackLabel: string): {
