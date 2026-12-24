@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createEngine, type Project } from '@engine'
 import type { ProjectScreens } from './screens'
-import { renderTemplate, twinAsks, twinPlan, twinScreens, twinSources, twinTrails, type TwinValues } from './twin'
+import { designScreens, designTrails, renderTemplate, templateParts, twinAsks, twinPlan, twinScreens, twinSources, twinTrails, type TwinValues } from './twin'
 
 describe('twin', () => {
   const engine = createEngine()
@@ -118,6 +118,32 @@ describe('twin', () => {
 
     expect(renderTemplate({ text: '{0}', slots: [{ source: { kind: 'variable', id: 'missing' } }] }, values, program, engine.catalog))
       .toBe('--')
+  })
+
+  it('draws a template in the design as the board does, a value it has none of by its name', () => {
+    const template = { text: '{0} V {1}', slots: [{ source: { kind: 'variable' as const, id: 'v_num' }, decimals: 2 }, { source: { kind: 'variable' as const, id: 'v_sec' } }] }
+    const values = makeValues({ 'variable:v_num': 7.8197 })
+    expect(templateParts(template, values, program, engine.catalog)).toEqual([{ text: '7.82' }, { text: ' V ' }, { text: 'sec', name: true }])
+    expect(renderTemplate(template, values, program, engine.catalog)).toBe('7.82 V --')
+    expect(templateParts(template, undefined, program, engine.catalog)[0]).toEqual({ text: 'temp', name: true })
+  })
+
+  it('gives the design of a watched program its values and chart points, not a place being edited', () => {
+    const num = { source: { kind: 'variable' as const, id: 'v_num' } }
+    const screens: ProjectScreens = {
+      objects: [
+        { id: 1, kind: 'screen', name: 'Main' },
+        { id: 2, kind: 'chart', name: 'C', parent: 1, points: 3, bindings: { value: num } },
+        { id: 3, kind: 'bar', name: 'B', parent: 1, x: 5, value: 1, bindings: { value: num, x: num } },
+        { id: 4, kind: 'screen', name: 'Second' },
+        { id: 5, kind: 'chart', name: 'D', parent: 4, points: 8, bindings: { value: num } },
+      ],
+    }
+    const drawn = designScreens(screens, 1, makeValues({ 'variable:v_num': 42 }, { 'variable:v_num': [1, 2, 3, 42] }))
+    expect(drawn.charts.get(2)).toEqual([2, 3, 42])
+    expect(drawn.screens.objects[2]).toMatchObject({ x: 5, value: 42 })
+    expect(designTrails(screens)).toEqual(new Map([['variable:v_num', 8]]))
+    expect(designTrails(undefined).size).toBe(0)
   })
 
   it('asks each board for the values of its program on the screen shown, as that program names them', () => {

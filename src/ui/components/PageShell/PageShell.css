@@ -1,6 +1,7 @@
 .ui-page-shell {
   height: 100%;
   overflow: auto;
+  scrollbar-gutter: stable; /* the cards keep their width when the page grows past the window */
   padding: 20px 20px 32px;
 }
 

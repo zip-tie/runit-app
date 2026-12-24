@@ -2,7 +2,7 @@
   position: fixed;
   top: 16px;
   left: 50%;
-  z-index: 80;
+  z-index: 1300; /* over a dialog (1100), the help (1000) and an open color dial (1200) */
   transform: translateX(-50%);
   display: flex;
   align-items: center;

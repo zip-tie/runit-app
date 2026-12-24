@@ -1,5 +1,5 @@
 import type { BlockInstance, ConcretePin, ObjectPath, ValueKind } from '@engine'
-import { deviceLine, formulaParts, formulaText, headerShows, headline, headlineText, pinsOf, sourceLabel } from '../blocks'
+import { chipLabel, deviceLine, formulaParts, formulaText, headerShows, headline, headlineText, pinsOf, settingOnPin, sourceLabel } from '../blocks'
 import type { BlockContext } from '../blocks'
 
 /*
@@ -309,11 +309,42 @@ export const blockRect = (at: Point, shape: { readonly width: number; readonly h
 
 export const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
-/** A spot near `wanted` where a block of this size covers none of `taken`: moved down past what it would cover. */
-export const freeSpot = (wanted: Point, size: { readonly width: number; readonly height: number }, taken: readonly Rect[]): Point => {
+/** What a block takes of the canvas with the chips docked on its sides: `width` in all, `left` of it before the block's own corner. */
+export interface Extent {
+  readonly left: number
+  readonly width: number
+  readonly height: number
+}
+
+/** A docked chip as Canvas.css draws it: at most so wide, its padding and border, its distance from the block. */
+const DOCKED_MAX = 135
+const DOCKED_EXTRA = 18
+const DOCKED_GAP = 7
+
+/** The room `block` takes: its shape and the chips on its pins (the variables that are not free chips, the settings shown on inputs), on the grid. */
+export const blockExtent = (ctx: BlockContext, block: BlockInstance, shape: BlockShape, layout: CanvasLayout, measure: Measure = measureText): Extent => {
+  const chip = (text: string) => Math.min(DOCKED_MAX, measure(text, '500 12px', 6.8) + DOCKED_EXTRA) + DOCKED_GAP
+  const variable = (path: ObjectPath) => (chipFor(layout, path) ? 0 : chip(chipLabel(sourceLabel(ctx, { kind: 'variable', path }))))
+  const input = (index: number) => {
+    const source = block.inputs[index]
+    if (source) return source.kind === 'variable' ? variable(source.path) : 0
+    const setting = settingOnPin(ctx, block, index)
+    return setting === undefined ? 0 : chip(setting)
+  }
+  const cells = (width: number) => Math.ceil(width / GRID) * GRID
+  const left = cells(Math.max(0, ...shape.inputs.map((pin) => input(pin.index)), ...block.enables.map((s) => (s.kind === 'variable' ? variable(s.path) : 0))))
+  const right = cells(Math.max(0, ...shape.outputs.map((pin) => { const to = block.outputs[pin.index]; return to ? variable(to.path) : 0 })))
+  return { left, width: left + shape.width + right, height: shape.height }
+}
+
+/** The rectangle of a block whose corner is at `at`, with its chips. */
+export const extentRect = (at: Point, extent: Extent): Rect => ({ x: at.x - extent.left, y: at.y, width: extent.width, height: extent.height })
+
+/** A spot near `wanted` where a block of this extent covers none of `taken`: moved down past what it would cover. */
+export const freeSpot = (wanted: Point, extent: Extent, taken: readonly Rect[]): Point => {
   let spot = snapPoint(wanted)
   for (let tries = 0; tries < 200; tries++) {
-    const here = { ...spot, ...size }
+    const here = extentRect(spot, extent)
     const hit = taken.find((rect) => overlaps(here, rect))
     if (!hit) break
     spot = { x: spot.x, y: snap(hit.y + hit.height + GRID) }
@@ -324,13 +355,13 @@ export const freeSpot = (wanted: Point, size: { readonly width: number; readonly
 /** Whether any of `moved` covers any of `taken`. */
 export const collides = (moved: readonly Rect[], taken: readonly Rect[]): boolean => moved.some((a) => taken.some((b) => overlaps(a, b)))
 
-/** The free spot nearest to `wanted` for a block of this size: beside, above or below what it would cover, a grid step clear of it. */
-export const nearestFreeSpot = (wanted: Point, size: { readonly width: number; readonly height: number }, taken: readonly Rect[]): Point => {
+/** The free spot nearest to `wanted` for a block of this extent: beside, above or below what it would cover, a grid step clear of it. */
+export const nearestFreeSpot = (wanted: Point, extent: Extent, taken: readonly Rect[]): Point => {
   const start = snapPoint(wanted)
-  const free = (p: Point): boolean => !taken.some((rect) => overlaps({ ...p, ...size }, rect))
+  const free = (p: Point): boolean => !taken.some((rect) => overlaps(extentRect(p, extent), rect))
   if (free(start)) return start
-  const xs = [start.x, ...taken.flatMap((r) => [snap(r.x - size.width - GRID), snap(r.x + r.width + GRID)])]
-  const ys = [start.y, ...taken.flatMap((r) => [snap(r.y - size.height - GRID), snap(r.y + r.height + GRID)])]
+  const xs = [start.x, ...taken.flatMap((r) => [snap(r.x - (extent.width - extent.left) - GRID), snap(r.x + r.width + extent.left + GRID)])]
+  const ys = [start.y, ...taken.flatMap((r) => [snap(r.y - extent.height - GRID), snap(r.y + r.height + GRID)])]
   let best: Point | undefined
   let bestDistance = Infinity
   for (const x of xs) for (const y of ys) {
@@ -340,10 +371,23 @@ export const nearestFreeSpot = (wanted: Point, size: { readonly width: number; r
   return best ?? start
 }
 
-/** Where a new block of this size lands when put at `wanted`: the free spot nearest to it, clear of every block placed. */
-export const landingSpot = (wanted: Point, size: { readonly width: number; readonly height: number }, layout: CanvasLayout,
-  blocks: readonly BlockInstance[], sizeOf: (b: BlockInstance) => { readonly width: number; readonly height: number }): Point =>
-  nearestFreeSpot(wanted, size, blocks.map((b) => ({ ...positionOf(layout, blocks, b.id), ...sizeOf(b) })))
+/** The view moved just enough to show `rect` (canvas units) inside a surface of `size` px, `margin` px clear of its edges; its start when it does not fit. */
+export const panInto = (view: Viewport, rect: Rect, size: { readonly width: number; readonly height: number }, margin = 24): Viewport => {
+  const shift = (from: number, length: number, room: number) =>
+    (from < margin || length > room - 2 * margin ? margin - from : Math.min(0, room - margin - (from + length)))
+  const at = canvasToScreen(view, rect)
+  const dx = shift(at.x, rect.width * view.zoom, size.width)
+  const dy = shift(at.y, rect.height * view.zoom, size.height)
+  return dx === 0 && dy === 0 ? view : { ...view, x: view.x + dx, y: view.y + dy }
+}
+
+/** The view that shows all of `rects` in the middle of a surface of `size` px, at 100 % at most; the origin when there are none. */
+export const fitView = (rects: readonly Rect[], size: { readonly width: number; readonly height: number }, margin = 40): Viewport => {
+  const box = rects.length ? union(rects) : { x: 0, y: 0, width: 0, height: 0 }
+  const room = (length: number, over: number) => (over > 0 ? Math.max(0, length - 2 * margin) / over : 1)
+  const zoom = Math.max(ZOOM_MIN, Math.min(1, room(size.width, box.width), room(size.height, box.height)))
+  return { zoom, x: Math.round(size.width / 2 - (box.x + box.width / 2) * zoom), y: Math.round(size.height / 2 - (box.y + box.height / 2) * zoom) }
+}
 
 /** The layout without these blocks. */
 export const withoutBlocks = (layout: CanvasLayout, ids: readonly string[]): CanvasLayout => ({

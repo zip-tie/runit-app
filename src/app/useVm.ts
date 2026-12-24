@@ -8,7 +8,7 @@ import { LiveValues, liveText } from './run/live'
 import type { LiveView, RunMode } from './run/live'
 import { screenBindingCalls, screenBindingsKey } from './screens/screenBindings'
 import type { BoundScreens, ScreenSource } from './screens/screenBindings'
-import { twinPlan } from './screens/twin'
+import { designTrails, twinPlan } from './screens/twin'
 
 /** How often the board sends how its program runs and its safe state, while connected (two watches, sys_watch.md). */
 const STATUS_EVERY_MS = 1000
@@ -148,6 +148,9 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
   /** The live view or the debug: what it asked for. */
   const watch = useRef<{ plan: WatchPlan; mode: RunMode } | undefined>(undefined)
   const values = useRef(new LiveValues(holdMs))
+  // The charts of this board's own screens keep their values' trails while the program is watched (the design view draws them).
+  const trailsKey = JSON.stringify([...designTrails(screens.find((s) => s.board === undefined)?.screens)])
+  useEffect(() => { values.current.keepTrails(new Map(JSON.parse(trailsKey) as [string, number][])) }, [trailsKey])
   /** The display's twin: its request, what it asked for of the program on the board, and what came. */
   const twinRequest = useRef(twin)
   twinRequest.current = twin
@@ -479,6 +482,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
         return value === undefined ? undefined : liveText(value)
       },
       tree: (key) => (watched ? cells.tree(key, now()) : undefined),
+      design: watched ? { value: (key) => cells.value(key), trail: (key) => cells.trail(key) } : undefined,
       screen: twinWatched ? { value: (key) => twinValues.current.value(key), trail: (key) => twinValues.current.trail(key) } : undefined,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

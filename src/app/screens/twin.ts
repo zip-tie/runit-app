@@ -2,7 +2,7 @@ import { bundledEnums } from '@backend'
 import type { Catalog, CompileResult, Project, WatchPlan } from '@engine'
 import type { LiveValue } from '../run/live'
 import type { TwinAsk } from './boardTwins'
-import { BIND_PROP_ENUM, defaultSlotDecimals, formatSlotSeconds, resolveSourceRef, screenSourceType, sourceLiveKey, TEMPLATE_DECIMALS_MAX, unmarked } from './screenBindings'
+import { BIND_PROP_ENUM, defaultSlotDecimals, formatSlotSeconds, resolveSourceRef, screenSourceLabel, screenSourceType, sourceLiveKey, TEMPLATE_DECIMALS_MAX, unmarked } from './screenBindings'
 import type { BindProp, OtherProgram, ScreenSource, TextTemplate } from './screenBindings'
 import { CHART_POINTS, screenLimits, screenOf } from './screens'
 import type { ProjectScreens, ScreenObject } from './screens'
@@ -14,7 +14,8 @@ import type { ProjectScreens, ScreenObject } from './screens'
  * `twinPlan`), and each widget property takes its value as the board would (`twinScreens`: a number rounded and cut to
  * the property's bytes, a colour past 0xFFFFFF or a font the board has not refused, a text template rendered as
  * `vm_screen_template.c` renders it). A chart's points are the trail of its value (`twinTrails`). What has no value yet
- * is drawn as designed. A value of another board's program comes from that board's telemetry (`twinAsks`,
+ * is drawn as designed. The design view of a watched program draws the same values with the same functions
+ * (`designScreens`, `templateParts`), but for the place and the size, which are being edited there. A value of another board's program comes from that board's telemetry (`twinAsks`,
  * boardTwins.ts).
  */
 
@@ -185,46 +186,66 @@ const boundChange = (o: ScreenObject, prop: BindProp, value: LiveValue | undefin
   }
 }
 
-/** A label's text template as the board renders it (`vm_screen_template_render`): a text whole, a number by its format, `--` without one. */
-export const renderTemplate = (template: TextTemplate, values: TwinValues, program: Project, catalog: Catalog, others: readonly OtherProgram[] = []): string => {
-  let out = ''
+/** A piece of a label's template as it is drawn: text, or the name of a value that has none yet (`name`). */
+export interface TemplatePart {
+  readonly text: string
+  readonly name?: boolean
+}
+
+/** A slot's value as the board renders it: a text whole, a number by its format; undefined without one. */
+const slotText = (slot: TextTemplate['slots'][number], values: TwinValues | undefined, program: Project, catalog: Catalog, others: readonly OtherProgram[]): string | undefined => {
+  const value = elementOf(values?.value(sourceLiveKey(slot.source)), slot.source.kind === 'variable' ? slot.source.idx ?? 0 : 0)
+  if (value instanceof Uint8Array) return textOf(value)
+  const x = numberOf(value)
+  if (x === undefined) return undefined
+  const format = slot.format ?? 'number'
+  if (format !== 'number') return formatSlotSeconds(x, format)
+  const type = screenSourceType(program, catalog, slot.source, others)
+  const wanted = slot.decimals ?? defaultSlotDecimals(type)
+  const decimals = type === 'f32'
+    ? Math.max(0, Math.min(TEMPLATE_DECIMALS_MAX, Number.isFinite(wanted) ? Math.trunc(wanted) : defaultSlotDecimals(type)))
+    : 0
+  return x.toFixed(decimals)
+}
+
+/** A label's template in pieces: its text, and each value as the board shows it, or its name while it has none. */
+export const templateParts = (template: TextTemplate, values: TwinValues | undefined, program: Project, catalog: Catalog, others: readonly OtherProgram[] = []): TemplatePart[] => {
+  const parts: TemplatePart[] = []
   let at = 0
   for (const m of template.text.matchAll(/\{(\d+)\}/g)) {
     const idx = m.index ?? 0
-    out += template.text.slice(at, idx)
+    if (idx > at) parts.push({ text: template.text.slice(at, idx) })
     at = idx + m[0].length
     const slot = template.slots[Number(m[1])]
     if (!slot) continue
-    const value = elementOf(values.value(sourceLiveKey(slot.source)), slot.source.kind === 'variable' ? slot.source.idx ?? 0 : 0)
-    if (value instanceof Uint8Array) { out += textOf(value); continue }
-    const x = numberOf(value)
-    const format = slot.format ?? 'number'
-    if (x === undefined || (format !== 'number' && Math.abs(x) > 1e15)) { out += '--'; continue }
-    const type = screenSourceType(program, catalog, slot.source, others)
-    const rawDecimals = slot.decimals ?? defaultSlotDecimals(type)
-    const decimals = type === 'f32'
-      ? Math.max(0, Math.min(TEMPLATE_DECIMALS_MAX, Number.isFinite(rawDecimals) ? Math.trunc(rawDecimals) : defaultSlotDecimals(type)))
-      : 0
-    out += format === 'number' ? x.toFixed(decimals) : formatSlotSeconds(x, format)
+    const text = slotText(slot, values, program, catalog, others)
+    parts.push(text === undefined ? { text: screenSourceLabel(program, catalog, slot.source, others), name: true } : { text })
   }
-  return fitText(out + template.text.slice(at), screenLimits().text)
+  if (at < template.text.length) parts.push({ text: template.text.slice(at) })
+  return parts
 }
 
-/** The design with the program's values in the widgets of screen `shown`, and each bound chart's points (newest last, at most its own). */
-export const twinScreens = (
-  s: ProjectScreens,
-  shown: number,
-  values: TwinValues,
-  program: Project,
-  catalog: Catalog,
-  others: readonly OtherProgram[] = [],
-): { readonly screens: ProjectScreens; readonly charts: ReadonlyMap<number, readonly number[]> } => {
+/** A label's text template as the board renders it (`vm_screen_template_render`): `--` for a value it has none of. */
+export const renderTemplate = (template: TextTemplate, values: TwinValues, program: Project, catalog: Catalog, others: readonly OtherProgram[] = []): string =>
+  fitText(templateParts(template, values, program, catalog, others).map((p) => (p.name ? '--' : p.text)).join(''), screenLimits().text)
+
+/** The properties a gesture in the design view edits: there they stay as designed. */
+const PLACE: readonly BindProp[] = ['x', 'y', 'w', 'h']
+
+export interface DrawnScreens {
+  readonly screens: ProjectScreens
+  readonly charts: ReadonlyMap<number, readonly number[]>
+}
+
+/** The bound properties `take` lets through, with the program's values, in the widgets of screen `shown`; each bound chart's points (newest last, at most its own). */
+const withValues = (s: ProjectScreens, shown: number, values: TwinValues, take: (prop: BindProp) => boolean): DrawnScreens => {
   const inside = new Set(widgetsOf(s, shown).map((o) => o.id))
   const charts = new Map<number, number[]>()
   const objects = s.objects.map((o) => {
     if (!inside.has(o.id)) return o
     let next: ScreenObject = o
     for (const [prop, source] of boundProps(o)) {
+      if (!take(prop)) continue
       const idx = source.kind === 'variable' ? source.idx ?? 0 : 0
       next = { ...next, ...boundChange(next, prop, elementOf(values.value(sourceLiveKey(source)), idx)) }
       if (o.kind === 'chart' && prop === 'value') {
@@ -232,8 +253,36 @@ export const twinScreens = (
         charts.set(o.id, points.slice(-chartPoints(next)))
       }
     }
-    if (templated(o)) next = { ...next, text: renderTemplate(o.textTemplate, values, program, catalog, others) }
     return next
   })
   return { screens: { ...s, objects }, charts }
+}
+
+/** The design view of a watched program: what its values make of the widgets, their place and size as designed. */
+export const designScreens = (s: ProjectScreens, shown: number, values: TwinValues): DrawnScreens =>
+  withValues(s, shown, values, (prop) => !PLACE.includes(prop))
+
+/** The charts' points of every screen of a design (`twinTrails`): what the design view of a watched program keeps. */
+export const designTrails = (s: ProjectScreens | undefined): Map<string, number> => {
+  const out = new Map<string, number>()
+  for (const screen of s?.objects.filter((o) => o.kind === 'screen') ?? []) {
+    for (const [key, points] of twinTrails(s!, screen.id)) out.set(key, Math.max(out.get(key) ?? 0, points))
+  }
+  return out
+}
+
+/** The design with the program's values in the widgets of screen `shown`, a templated label's text rendered; each bound chart's points. */
+export const twinScreens = (
+  s: ProjectScreens,
+  shown: number,
+  values: TwinValues,
+  program: Project,
+  catalog: Catalog,
+  others: readonly OtherProgram[] = [],
+): DrawnScreens => {
+  const drawn = withValues(s, shown, values, () => true)
+  const inside = new Set(widgetsOf(s, shown).map((o) => o.id))
+  const objects = drawn.screens.objects.map((o) =>
+    (inside.has(o.id) && templated(o) ? { ...o, text: renderTemplate(o.textTemplate, values, program, catalog, others) } : o))
+  return { ...drawn, screens: { ...s, objects } }
 }

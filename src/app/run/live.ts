@@ -276,6 +276,8 @@ export interface LiveView {
   readonly text: (key: string) => string | undefined
   /** Live dynamic/pointer object tree hanging off a Reference variable or pointer block output (`MQTT_RECV`). */
   readonly tree: (key: string) => LiveTreeNode | undefined
+  /** The watched program's values, as the Screens view's design draws them; undefined while none is watched. */
+  readonly design: TwinValues | undefined
   /**
    * The display's twin while the Screens view follows it and the app knows the program on the board (`useVm`'s `twin`): the
    * values bound on the screen the board shows and a chart's points; undefined otherwise.
@@ -283,7 +285,7 @@ export interface LiveView {
   readonly screen: TwinValues | undefined
 }
 
-const NO_LIVE: LiveView = { mode: undefined, dropped: 0, next: undefined, active: () => false, changed: () => false, flag: () => undefined, text: () => undefined, tree: () => undefined, screen: undefined }
+const NO_LIVE: LiveView = { mode: undefined, dropped: 0, next: undefined, active: () => false, changed: () => false, flag: () => undefined, text: () => undefined, tree: () => undefined, design: undefined, screen: undefined }
 
 export const LiveContext = createContext<LiveView>(NO_LIVE)
 

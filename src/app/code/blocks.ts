@@ -464,3 +464,13 @@ export const blockDiagnostics = (diagnostics: readonly Diagnostic[], id: string)
 /** The block an error's target is about (`programRefs`: `{ kind: 'block', block }`). */
 export const isBlockTarget = (target: unknown, id: string): boolean =>
   typeof target === 'object' && target !== null && (target as { kind?: unknown }).kind === 'block' && (target as { block?: unknown }).block === id
+
+/** What an unwired input that stands for a setting shows on it: the setting's value (`#1`, `Low`); undefined for any other input. */
+export const settingOnPin = (ctx: BlockContext, block: BlockInstance, index: number): string | undefined => {
+  const type = ctx.catalog.get(block.type)
+  const pin = pinsOf(ctx.catalog, block)?.inputs[index]?.pin
+  const id = pin?.field ?? pin?.overrides
+  if (!type || id === undefined) return undefined
+  const field = [...type.fields, ...(variantOf(type, block.variant)?.fields ?? [])].find((f) => f.id === id)
+  return field && (field.fixed ?? block.values?.[field.id] ?? field.default) !== undefined ? fieldText(ctx, block, field) : undefined
+}

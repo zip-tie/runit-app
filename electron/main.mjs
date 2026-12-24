@@ -1,9 +1,10 @@
-import { app, BrowserWindow, ipcMain, session } from 'electron'
+import { app, BrowserWindow, ipcMain, screen, session } from 'electron'
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createSimBoard } from './simBoard.mjs'
+import { minimumSize } from './windowSize.mjs'
 
 /*
  * The desktop app: the same page as in the browser, in Electron's Chromium. What it adds is the board chooser. Electron has no
@@ -24,14 +25,22 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
 // Allow Web Bluetooth's watchAdvertisements() and getDevices() so reconnecting after a board reset works cleanly.
 app.commandLine.appendSwitch('enable-experimental-web-platform-features')
 
+const START_ZOOM = 1.3
+/** The window's least size at this zoom: below it the page's toolbars are cut. */
+const leastSize = (zoom, display = screen.getPrimaryDisplay()) => {
+  const { width, height } = minimumSize(zoom, display.workAreaSize)
+  return { minWidth: width, minHeight: height }
+}
+
 const createWindow = () => {
   const window = new BrowserWindow({
     width: 1400,
     height: 900,
+    ...leastSize(START_ZOOM),
     backgroundColor: '#1f1f1f',
     icon: at('./icon.png'),
     autoHideMenuBar: true,
-    webPreferences: { preload: at('./preload.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false, zoomFactor: 1.3 },
+    webPreferences: { preload: at('./preload.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false, zoomFactor: START_ZOOM },
   })
 
   // Ctrl + / Ctrl = zoom in, Ctrl - out, Ctrl 0 back to the start scale (the default menu's zoom needs Shift for the plus).
@@ -41,7 +50,7 @@ const createWindow = () => {
     let next = null
     if (input.key === '+' || input.key === '=') next = zoom + 0.1
     else if (input.key === '-' || input.key === '_') next = zoom - 0.1
-    else if (input.key === '0') next = 1.3
+    else if (input.key === '0') next = START_ZOOM
     if (next === null) return
     event.preventDefault()
     setZoom(next)
@@ -51,6 +60,8 @@ const createWindow = () => {
     if (typeof factor !== 'number' || !Number.isFinite(factor)) return
     const next = Math.min(3, Math.max(0.5, Math.round(factor * 100) / 100))
     window.webContents.setZoomFactor(next)
+    const { minWidth, minHeight } = leastSize(next, screen.getDisplayMatching(window.getBounds()))
+    window.setMinimumSize(minWidth, minHeight)
     window.webContents.send('zoom:changed', next)
   }
 

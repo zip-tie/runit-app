@@ -6,7 +6,6 @@ import { resolveIcon } from '@ui/framework'
 import workspaceSpec from './ui-specs/workspace.json'
 import { usePersistedChoice, usePersistedFlag } from '@ui/hooks/useStorage'
 import { DetailsPanel, ExplorerPanel, MainScreen, PanelToggle, ResizeHandle, WorkspaceShell } from '@ui/layout/WorkspaceLayout'
-import { barWidth } from '@ui/layout/panelWidth'
 import { usePanels } from '@ui/layout/usePanels'
 import { ConnectionPanel } from './connection/ConnectionPanel'
 import type { LinkedRow } from './connection/ConnectionPanel'
@@ -706,7 +705,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     setDebugOpen(false)
     setConnectionOpen(true)
     panels.setRightOpen(true)
-    panels.widenRight()
+    frame.widenRight()
   }
   // The bug button: its panel opens in the right panel (a second press closes it, back to what was there).
   const openDebug = () => {
@@ -714,7 +713,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     setConnectionOpen(false)
     setDebugOpen(true)
     panels.setRightOpen(true)
-    panels.widenRight()
+    frame.widenRight()
   }
   // Which board the app shows: with two boards the button switches between them, with more it lists them. Its colour:
   // the shown board's link (on the connected board, its links with every other one). The list opens under the button,
@@ -762,7 +761,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const [mode, setMode] = [codeMode, setCodeMode]
 
   // The right toolbar. Open header: the safe stop, Run (Pause while the program runs), the eye, the bug, Write, the console and the
-  // connection; outside the Code view of the program's buttons only Pause, while it runs. Collapsed: the corner of the header is always
+  // connection; outside the Code view of the program's buttons only Run / Pause, always in its place. Collapsed: the corner of the header is always
   // the connection; the column under it is Run / Pause, the eye, the bug, Write and the console, and the safe stop at its foot. The safe
   // stop is always there: a device moves without a program too, driven from its panel. Write sends the project to the board from every view; Read (into the project) stands before it in Devices and Project.
   const runButtons = (
@@ -772,8 +771,9 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
           title={vm.stale ? 'Pause the program: it changed, Run then loads the new one' : vm.real ? 'Pause the program on the board' : 'Pause (a simulation)'} onClick={() => void vm.stop()}>
           <Pause aria-hidden="true" />
         </button>
-      ) : view === 'Code' && (
-        <button className={vm.canRun ? 'status-ok' : ''} aria-label="Run" data-help="Loads the program into the board and runs it; while it runs, this is Stop." disabled={!vm.canRun}
+      ) : (
+        <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
+          className={vm.canRun ? 'status-ok' : ''} aria-label="Run" data-help="Loads the program into the board and runs it; while it runs, this is Stop." disabled={!vm.canRun}
           title={!vm.canRun ? 'Connect the board to run the program' : 'Load the program into the board and run it'} onClick={() => void vm.run('run')}>
           <Play aria-hidden="true" />
         </button>
@@ -800,9 +800,18 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
       </button>
     </>
   )
-  // The right header's buttons in a row (the collapse toggle, the safe stop, runButtons, the console, the boards, the
-  // link): the open panel is never narrower than they are.
-  const headerButtons = 2 + (profileMode ? (view === 'Devices' || view === 'Project' ? 2 : 1) : view === 'Code' ? 4 : (vm.running ? 1 : 0) + (view === 'Devices' || view === 'Project' ? 2 : 1)) + 1 + (choices.length > 0 ? 1 : 0) + 1
+  // The right header's buttons in a row: the collapse toggle, the safe stop, runButtons, the console, the boards, the link.
+  const shownRunButtons = profileMode ? (view === 'Devices' || view === 'Project' ? 2 : 1) : view === 'Code' ? 4 : 2
+  const frame = panels.fit({
+    leftButtons: leftViews(profileMode).length + 1,
+    rightButtons: 4 + shownRunButtons + (choices.length > 0 ? 1 : 0),
+    pills: (behind ? 1 : 0) + (profileMode ? 1 : 0),
+  })
+  /** Opens the left panel; where the window has no room for both, the right one closes for it. */
+  const openLeft = () => {
+    if (!frame.leftFits) closeDetails()
+    panels.setLeftOpen(true)
+  }
   const safeStopButton = (
     <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
       className="status-lost safe-stop" aria-label="Safe stop" title={vm.canSafeStop ? 'Safe stop: the board stops the program and switches off everything' : 'Connect the board first'} disabled={!vm.canSafeStop} onClick={() => void vm.safeStop()}>
@@ -823,22 +832,22 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   )
   // The Console's tab, on the right beside Run: its red dot blinks while an error is not read.
   const consoleButton = (
-    <ViewButton name="Console" selected={leftView === 'Console'} unread={board.unread()} onSelect={() => { setView('Console'); panels.setLeftOpen(true) }} />
+    <ViewButton name="Console" selected={leftView === 'Console'} unread={board.unread()} onSelect={() => { setView('Console'); openLeft() }} />
   )
 
   return (
     <ConsoleContext.Provider value={{ console: board, jumps }}>
     <LiveContext.Provider value={live}>
     <WorkspaceShell hidden={!active} className={`theme-${theme} ${panels.resizing ? 'is-resizing' : ''} ${behind ? 'is-remote' : ''} ${profileMode ? 'is-profile' : ''}`}>
-      <ExplorerPanel open={panels.leftOpen} width={panels.left} minWidth={barWidth(leftViews(profileMode).length + 1)}>
+      <ExplorerPanel open={frame.leftShown} width={frame.left}>
         <div className="side-panel-header left-strip">
-          {panels.leftOpen && <ViewTabs view={leftView} onView={showView} profile={profileMode} />}
-          <PanelToggle label={panels.leftOpen ? 'Collapse left panel' : 'Expand left panel'} onToggle={() => panels.setLeftOpen(!panels.leftOpen)}
-            onDrag={(x) => { if (!panels.leftOpen) panels.setLeftOpen(true); panels.dragLeft(x) }} onStart={() => panels.setResizing(true)} onEnd={() => panels.setResizing(false)}>
+          {frame.leftShown && <ViewTabs view={leftView} onView={showView} profile={profileMode} />}
+          <PanelToggle label={frame.leftShown ? 'Collapse left panel' : 'Expand left panel'} onToggle={() => (frame.leftShown ? panels.setLeftOpen(false) : openLeft())}
+            onDrag={(x) => { if (!frame.leftShown) openLeft(); frame.dragLeft(x) }} onStart={() => panels.setResizing(true)} onEnd={() => panels.setResizing(false)}>
             <PanelLeft aria-hidden="true" />
           </PanelToggle>
         </div>
-        {panels.leftOpen
+        {frame.leftShown
           ? (
             <div className="side-panel-body" onPointerDownCapture={() => setCentre(undefined)}>
               {leftView === 'Project'
@@ -881,11 +890,11 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                 )}
             </div>
           )
-          : <div className="side-panel-icons"><ViewTabs view={leftView} onView={(next) => { showView(next); panels.setLeftOpen(true) }} profile={profileMode} /></div>}
+          : <div className="side-panel-icons"><ViewTabs view={leftView} onView={(next) => { showView(next); openLeft() }} profile={profileMode} /></div>}
       </ExplorerPanel>
 
-      {panels.leftOpen && (
-        <ResizeHandle side="left" label="Resize left panel" width={panels.left} onStart={() => panels.setResizing(true)} onEnd={() => panels.setResizing(false)} onResize={panels.dragLeft} />
+      {frame.leftShown && (
+        <ResizeHandle side="left" label="Resize left panel" width={frame.left} onStart={() => panels.setResizing(true)} onEnd={() => panels.setResizing(false)} onResize={frame.dragLeft} />
       )}
 
       <div className="center-column">
@@ -1078,15 +1087,15 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
       </div>
 
       {panels.rightOpen && (
-        <ResizeHandle side="right" label="Resize right panel" width={panels.right} onStart={() => panels.setResizing(true)} onEnd={() => panels.setResizing(false)} onResize={panels.dragRight} />
+        <ResizeHandle side="right" label="Resize right panel" width={frame.right} onStart={() => panels.setResizing(true)} onEnd={() => panels.setResizing(false)} onResize={frame.dragRight} />
       )}
 
-      <DetailsPanel open={panels.rightOpen} className={vm.safe ? 'is-safe-state' : undefined} style={panels.rightOpen ? { width: panels.right, minWidth: barWidth(headerButtons) } : undefined}>
+      <DetailsPanel open={panels.rightOpen} className={vm.safe ? 'is-safe-state' : undefined} style={panels.rightOpen ? { width: frame.right } : undefined}>
         <div className="side-panel-header right-header">
           {panels.rightOpen
             ? (
               <>
-                <PanelToggle label="Collapse right panel" onToggle={closeDetails} onDrag={panels.dragRight} onStart={() => panels.setResizing(true)} onEnd={() => panels.setResizing(false)}>
+                <PanelToggle label="Collapse right panel" onToggle={closeDetails} onDrag={frame.dragRight} onStart={() => panels.setResizing(true)} onEnd={() => panels.setResizing(false)}>
                   <PanelRight aria-hidden="true" />
                 </PanelToggle>
                 <div className="header-icons">{safeStopButton}{runButtons}{consoleButton}{boardsButton}{linkButton}</div>
@@ -1115,7 +1124,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               {connectionOpen && <ConnectionPanel main={main} {...(connected.board !== undefined && connectedName ? { own: { board: connected.board, name: connectedName } } : {})} linked={linkedRows} shown={id} onShow={onShow} auto={auto} onAuto={onAuto} nameOf={direct ? devices.nameOf : () => undefined} />}
             </div>
           )
-          : <div className="side-panel-icons">{vm.safe && <SafeStateButton safe={vm.safe} onOpen={() => { setDebugOpen(false); setConnectionOpen(true); panels.setRightOpen(true) }} />}{boardsButton}{runButtons}{consoleButton}<PowerLive onBoard={onBoard} layout="column" services={devices.services} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} /><div className="safe-stop-dock">{safeStopButton}</div></div>}
+          : <div className="side-panel-icons">{boardsButton}{runButtons}{consoleButton}<PowerLive onBoard={onBoard} layout="column" services={devices.services} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} /><div className="safe-stop-dock">{vm.safe && <SafeStateButton safe={vm.safe} onOpen={() => { setDebugOpen(false); setConnectionOpen(true); panels.setRightOpen(true) }} />}{safeStopButton}</div></div>}
       </DetailsPanel>
       <HelpOverlay on={help} />
     </WorkspaceShell>
