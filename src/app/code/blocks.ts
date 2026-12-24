@@ -1,6 +1,7 @@
 import { blockTitle } from '@engine/model'
 import { HOLE } from './formulaNames'
-import { childrenOf, concretePins, formatPath, formatSteps, pointerTarget, resolvePath, resolvePointer, variantOf } from '@engine'
+import type { FormulaSource } from './formulaNames'
+import { childrenOf, concretePins, draftForVariable, flattenVariables, formatPath, formatSteps, pointerTarget, resolvePath, resolvePointer, toPath, variantOf } from '@engine'
 import type { BlockInstance, BlockType, Catalog, ConcretePin, ConcretePins, Diagnostic, ExpressionLanguage, Field, FieldValue, PathStep, Project, Resolution, Source, ValueKind, Variable, Variant } from '@engine'
 
 /*
@@ -259,6 +260,36 @@ export const fits = (pin: ConcretePin | undefined, side: PinTarget['side'], sent
   // A cell names an element of a folder: only a variable path can.
   if (pin.pin.value === 'cell') return source.kind === 'variable'
   return sent !== 'object'
+}
+
+/**
+ * What the formula of `block` can read by a typed name: every variable but the folders, and the outputs of the other blocks that
+ * give a value or point at an object. A path behind the name goes into a list, a reference or a message.
+ */
+export const formulaSources = (ctx: Pick<BlockContext, 'catalog' | 'project'>, block: string): FormulaSource[] => {
+  const { variables: tree, blocks } = ctx.project
+  const variables = flattenVariables(tree).flatMap((v): FormulaSource[] => {
+    const draft = v.kind === 'folder' ? undefined : draftForVariable(tree, v.id)
+    const path = draft && toPath(draft)
+    if (!path) return []
+    const at = (steps: readonly PathStep[]) => {
+      const source: Source = { kind: 'variable', path: { root: path.root, steps: [...path.steps, ...steps] } }
+      return resolvePath(tree, source.path).ok ? { source, label: sourceLabel(ctx, source) } : undefined
+    }
+    return [{ name: v.name, label: formatPath(tree, path), source: { kind: 'variable', path }, at }]
+  })
+  const outputs = blocks.filter((b) => b.id !== block).flatMap((b) => (pinsOf(ctx.catalog, b)?.outputs ?? []).flatMap((p): FormulaSource[] => {
+    const source = blockSource(b.id, p.index)
+    // An output that writes a variable is read by that variable's name.
+    if (b.outputs[p.index] || sentBy(ctx, source) === 'object') return []
+    const label = sourceLabel(ctx, source)
+    const at = (steps: readonly PathStep[]) => {
+      const inside = withField(source, steps)
+      return resolvePointer({ tree, blocks, typeOf: (x) => ctx.catalog.get(x.type) }, inside)?.ok ? { source: inside, label: sourceLabel(ctx, inside) } : undefined
+    }
+    return [{ name: label, label, source, ...(sentBy(ctx, source) === 'pointer' ? { at } : {}) }]
+  }))
+  return [...variables, ...outputs]
 }
 
 /* ---- the header ---- */

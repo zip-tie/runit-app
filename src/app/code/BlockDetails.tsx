@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Link2, Minus, Plus, Search, X } from 'lucide-react'
 import { draftForVariable, flattenVariables, formatSteps, outputKey, toPath, variantOf } from '@engine'
 import type { BlockInstance, BlockType, Field, FieldValue, ObjectPath, PathStep, Source } from '@engine'
@@ -10,11 +10,10 @@ import { devicePins, pinChoiceLabel, pinHint, pinNumber } from '../devices/devic
 import { childStep, liveTreeSummary, useLive } from '../run/live'
 import type { LiveTreeNode } from '../run/live'
 import { findMqttChannelsByTopic, mqttChannelLabel, mqttTopicError } from '../settings/mqttChannels'
-import { blockDiagnostics, connect, disconnect, groupCount, isBlockTarget, messageSource, pinsOf, pointerOptions, sourceLabel, withField, withGroupCount } from './blocks'
+import { blockDiagnostics, connect, connectWithFlow, disconnect, formulaSources, groupCount, isBlockTarget, messageSource, pinsOf, pointerOptions, sourceLabel, withField, withGroupCount } from './blocks'
 import type { PinTarget } from './blocks'
 import { MessageField } from './MessageField'
 import { ExpressionEditor } from './ExpressionEditor'
-import type { FormulaVariable } from './ExpressionEditor'
 import { pathOf } from './variables'
 import { PathEditor, pinLead } from './PathEditor'
 import { blockPinChoices, deviceChoicesFor, eventChoicesFor, eventPinChoices } from './useBlocks'
@@ -315,6 +314,8 @@ const settingFields = (type: BlockType, block: BlockInstance): Field[] => {
 export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: CodeState }) {
   const block = blocks.selected
   const live = useLive()
+  const context = blocks.ctx
+  const sources = useMemo(() => (block && context.language(block.type) ? formulaSources(context, block.id) : []), [context, block?.id, block?.type])
   const [active, setActive] = useState<PinTarget>()
   // The link picker open on a setting's link button: the pin it wires, the button, the pin's name.
   const [linking, setLinking] = useState<{ target: PinTarget; anchor: HTMLElement; title: string }>()
@@ -359,8 +360,6 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
   const general = diagnostics.filter((d) => !d.where.field && !d.where.pin && !(type.integration !== 'core' && d.code.startsWith('device')))
   // A setting that has an input pin is edited on that pin's row (Pins): the choice is the input's constant until a variable is wired.
   const fields = settingFields(type, block)
-  // The variables a name typed in the formula can find: every one but the folders, by its own name and its path.
-  const formulaVariables: FormulaVariable[] = language ? flattenVariables(tree).filter((v) => v.kind !== 'folder').map((v) => ({ id: v.id, name: v.name, label: pathOf(tree, v.id) ?? v.name })) : []
   // What the link picker offers: every variable but the folders, by its path (a key is the variable's id).
   const linkChoices: LinkChoice[] = linking ? flattenVariables(tree).filter((v) => v.kind !== 'folder')
     .map((v) => ({ key: v.id, label: pathOf(tree, v.id) ?? v.name, group: 'Variables', ...(v.kind === 'value' ? { type: v.type } : {}) })) : []
@@ -471,15 +470,11 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
                 // The tree's pick is used up, as on the canvas: the next click in the formula edits it.
                 if (!dropped) code.select(undefined)
               }}
-              variables={formulaVariables}
-              onLinkVariables={(links, text, needed) => change((b) => {
+              sources={sources}
+              onLinkSources={(links, text, needed) => change((b) => {
                 let next = withGroupCount(type, b, 'inputs', Math.max(needed, groupCount(type, b, 'inputs')?.count ?? 0))
                 if (text !== undefined) next = { ...next, editor: { text } }
-                for (const link of links) {
-                  const draft = draftForVariable(tree, link.id)
-                  const path = draft && toPath(draft)
-                  if (path) next = connect(next, { block: b.id, side: 'in', index: link.pin }, { kind: 'variable', path })
-                }
+                for (const link of links) next = connectWithFlow(ctx.project.blocks, next, { block: b.id, side: 'in', index: link.pin }, link.source)
                 return next
               })} />
           </Card>
