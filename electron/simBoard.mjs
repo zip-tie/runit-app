@@ -7,7 +7,7 @@ import path from 'node:path'
 /*
  * The simulated board: the firmware in Espressif's QEMU, as runit-esp builds it for its tests (`tests/qemu`). The build's
  * twin.json says all of it: the emulator, its arguments, the parts of the flash. QEMU connects to a TCP port for each of the
- * board's two serial lines: the console and the simulated hardware's. The flash is a file of this app's: a start writes the
+ * board's two serial lines: the console and the simulated hardware's, which tells on QEMU's own output instead. The flash is a file of this app's: a start writes the
  * firmware into it anew and leaves the rest, so what the board stored is there again.
  */
 
@@ -60,7 +60,7 @@ export const createSimBoard = ({ buildDir, flashFile, onData, onClosed }) => {
     const [console_, hardware] = await Promise.all([listen(), listen()])
     const put = { flash: flashFile, efuse: path.join(buildDir, twin.efuse), console: console_.port, hardware: hardware.port }
     const args = twin.args.map((arg) => arg.replace(/\{(\w+)\}/g, (_, name) => String(put[name])))
-    const qemu = spawn(twin.qemu, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })
+    const qemu = spawn(twin.qemu, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
     const board = { qemu, lines: undefined }
     // The board's clock runs on while a busy computer keeps the emulator waiting, and its watchdogs then report what is no fault.
     try { if (qemu.pid) os.setPriority(qemu.pid, os.constants.priority.PRIORITY_ABOVE_NORMAL) } catch { /* as it was started */ }
@@ -85,10 +85,10 @@ export const createSimBoard = ({ buildDir, flashFile, onData, onClosed }) => {
       console_.close()
       hardware.close()
     }
-    for (const [name, socket] of Object.entries(board.lines)) {
-      socket.on('data', (bytes) => { if (on === board) onData(name, new Uint8Array(bytes)) })
-      socket.on('error', () => undefined) // QEMU's end is told by its exit
-    }
+    const pass = (name) => (bytes) => { if (on === board) onData(name, new Uint8Array(bytes)) }
+    board.lines.console.on('data', pass('console'))
+    qemu.stdout.on('data', pass('hardware'))
+    for (const socket of Object.values(board.lines)) socket.on('error', () => undefined) // QEMU's end is told by its exit
     qemu.once('exit', (code) => {
       if (on !== board) return
       on = undefined
