@@ -9,7 +9,7 @@ import type { DescriptorFile } from './catalog/services'
 /*
  * Central runtime descriptor bundle for `runit-app`.
  *
- * By default every descriptor (enums, limits, firmware, errors, services, contracts, devices, providers, blocks, boards)
+ * By default every descriptor (enums, limits, firmware, errors, services, contracts, devices, providers, blocks, simulation, boards)
  * comes synchronously from Vite's `@generated/` bundle. Calling `setRuntimeBundle()` — or `initRuntimeBundle()` before
  * React mounts — swaps in an external `descriptors/` folder (e.g. via Electron IPC `descriptors:load` when
  * `RUNIT_DESCRIPTORS_DIR` or a sibling `descriptors/` folder is present) so descriptors can be updated without rebuilding.
@@ -26,6 +26,7 @@ export interface RuntimeBundlePayload {
   readonly devices?: readonly DescriptorFile[]
   readonly providers?: readonly DescriptorFile[]
   readonly blocks?: readonly DescriptorFile[]
+  readonly simulation?: readonly DescriptorFile[]
   readonly boards?: Readonly<Record<string, unknown>>
 }
 
@@ -40,6 +41,8 @@ export interface ActiveBundle {
   readonly devices: readonly DescriptorFile[]
   readonly providers: readonly DescriptorFile[]
   readonly blocks: readonly DescriptorFile[]
+  /** How the simulated board's hardware is shown (sim/simDevices.ts). */
+  readonly simulation: readonly DescriptorFile[]
   readonly boards: Readonly<Record<string, unknown>>
 }
 
@@ -70,6 +73,7 @@ let activeBundle: ActiveBundle = {
   devices: descriptorFiles(import.meta.glob('@generated/devices/device_*.json', { eager: true, import: 'default' })),
   providers: descriptorFiles(import.meta.glob('@generated/providers/provider_*.json', { eager: true, import: 'default' })),
   blocks: descriptorFiles(import.meta.glob('@generated/blocks/block_*.json', { eager: true, import: 'default' })),
+  simulation: descriptorFiles(import.meta.glob('@generated/simulation/sim_*.json', { eager: true, import: 'default' })),
   boards: boardFiles(import.meta.glob('@generated/common/board*.json', { eager: true, import: 'default' })),
 }
 
@@ -92,10 +96,11 @@ export const setRuntimeBundle = (payload: RuntimeBundlePayload): void => {
   const devices = payload.devices ?? activeBundle.devices
   const providers = payload.providers ?? activeBundle.providers
   const blocks = payload.blocks ?? activeBundle.blocks
+  const simulation = payload.simulation ?? activeBundle.simulation
   const boards = payload.boards ?? activeBundle.boards
   const errors = payload.errors ?? activeBundle.errors
 
-  activeBundle = { source: payload.source, enums, limits, firmware, errors, services, contracts, devices, providers, blocks, boards }
+  activeBundle = { source: payload.source, enums, limits, firmware, errors, services, contracts, devices, providers, blocks, simulation, boards }
 
   const vmService = services.find((s) => s.source.endsWith('contract_vm.json'))
   setEngineBundle({
@@ -190,6 +195,7 @@ export const packRuntimeBundle = async (bundle: ActiveBundle = activeBundle): Pr
   addList('devices', bundle.devices)
   addList('providers', bundle.providers)
   addList('blocks', bundle.blocks)
+  addList('simulation', bundle.simulation)
   const raw = new TextEncoder().encode(JSON.stringify(docs))
   return streamTransform(raw, new CompressionStream('gzip'))
 }
@@ -206,6 +212,8 @@ export const unpackRuntimeBundle = async (gzipBytes: Uint8Array, source = 'packe
       .filter((k) => k.startsWith(prefix) && k.endsWith('.json'))
       .sort()
       .map((k) => ({ source: `${source}/${k}`, json: docs[k] }))
+  // The pack a board stores has none: the active ones stay.
+  const simulation = pickFolder('simulation/')
   const boards: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(docs)) {
     if (k.startsWith('common/board') && k.endsWith('.json')) boards[k.slice('common/'.length)] = v
@@ -221,6 +229,7 @@ export const unpackRuntimeBundle = async (gzipBytes: Uint8Array, source = 'packe
     devices: pickFolder('devices/'),
     providers: pickFolder('providers/'),
     blocks: pickFolder('blocks/'),
+    ...(simulation.length > 0 ? { simulation } : {}),
     ...(Object.keys(boards).length > 0 ? { boards } : {}),
   }
 }

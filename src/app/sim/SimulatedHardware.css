@@ -1,11 +1,24 @@
-/* The simulated board's hardware: one line a control, its name, then the value to set or to see in one column. */
-.sim-hardware { display: flex; flex-direction: column; gap: 14px; }
-.sim-device { display: flex; flex-direction: column; gap: 6px; }
-.sim-device h4 { margin: 0; font-size: var(--text-sm); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-.sim-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 28px; align-items: center; gap: 8px; min-height: 32px; }
+/* The simulated board's hardware: the devices by category, a card for each group of a device's controls, one line a control: its name,
+   then the value to set or to see in one column. */
+.sim-hardware { display: flex; flex-direction: column; gap: 16px; }
+.sim-category { display: flex; flex-direction: column; gap: 4px; }
+.sim-category > h4 { margin: 0 0 2px; font-size: var(--text-sm); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.shell .sim-fold-row.ui-button { justify-content: flex-start; gap: 8px; padding: 0 10px 0 8px; font-size: var(--text-md); }
+.sim-fold-name { flex: none; max-width: 65%; overflow: hidden; text-overflow: ellipsis; }
+.sim-fold-summary { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; text-align: right; text-overflow: ellipsis; }
+.sim-groups { display: flex; flex-direction: column; gap: 8px; }
+.sim-fold > .sim-groups { padding: 8px 0 10px; }
+.sim-group.ui-card { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; }
+.sim-group.ui-card > h3 { margin: 0 0 2px; font-size: var(--text-md); }
+.sim-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 22px; align-items: center; column-gap: 8px; min-height: 32px; }
 .sim-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* What uses the pin: under the whole row, close to its name. */
+.sim-about { grid-column: 1 / -1; margin-top: -6px; overflow: hidden; color: var(--muted); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
 .sim-unit { color: var(--muted); font-size: var(--text-sm); }
 .sim-value, .sim-switch { grid-column: 2 / -1; }
+/* The slider is under the whole row; the field above it has the value. */
+.sim-slider { grid-column: 1 / -1; }
+.sim-slider .slider-value { display: none; }
 /* The switch's track starts on the values' left edge, in a field's height. */
 .sim-switch .switch { height: 32px; margin-left: -11px; padding-block: 0; }
 .sim-value { font-family: var(--font-mono); font-size: var(--text-sm); }

@@ -231,6 +231,7 @@ const createWindow = () => {
       devices: readFolder(path.join(dir, 'devices'), 'device_'),
       providers: readFolder(path.join(dir, 'providers'), 'provider_'),
       blocks: readFolder(path.join(dir, 'blocks'), 'block_'),
+      simulation: readFolder(path.join(dir, 'simulation'), 'sim_'),
       ...(Object.keys(boards).length > 0 ? { boards } : {}),
     }
   }

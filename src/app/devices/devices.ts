@@ -567,8 +567,14 @@ export const pinNamer = (devices: readonly DeviceInfo[]): PinNamer => (device, p
 
 /** A pin in a list of pins: `#n`, then the use that names it when another device has it (`#8 Motor driver 2 · Nsleep pin`), else its alias. */
 export const pinChoiceLabel = (devices: readonly DeviceInfo[], device: number, pin: number): string => {
+  const about = pinAbout(devices, device, pin)
+  return about ? `${pinNumber(pin)} ${about}` : pinNumber(pin)
+}
+
+/** The project's word for a pin beside its number: the device that uses it and what for, else its alias. */
+export const pinAbout = (devices: readonly DeviceInfo[], device: number, pin: number): string | undefined => {
   const user = usedBy(devices, device).find((u) => u.use.pin.pin === pin)
-  return user ? `${pinNumber(pin)} ${user.by.name} · ${user.use.use}` : pinNamer(devices)(device, pin)
+  return user ? `${user.by.name} · ${user.use.use}` : devices.find((x) => x.id === device)?.pinAliases.get(pin)
 }
 
 /**

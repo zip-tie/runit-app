@@ -25,7 +25,7 @@ import { DevicesScreen } from './devices/DevicesScreen'
 import { DeviceLifecycleButtons, DeviceTestPanel, PinPanel } from './devices/DeviceTestPanel'
 import { useDevices } from './devices/useDevices'
 import type { DeviceSelection } from './devices/useDevices'
-import { deviceList, isBuiltinType, remoteDeviceOf } from './devices/devices'
+import { deviceList, isBuiltinType, pinAbout, remoteDeviceOf } from './devices/devices'
 import { storedBoard, useBoardProfile } from './devices/useBoardProfile'
 import type { PartState } from './devices/useBoardProfile'
 import { useProfileLibrary, useProfilesStored } from './devices/profileStore'
@@ -272,10 +272,6 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const { link, state } = conn
   /** The app is connected to this board itself. */
   const direct = connected.board === id
-  // The simulated board's hardware beside the device or the pin it belongs to.
-  const simulated = (device: number, pin?: number) => (direct && main.hardware
-    ? { above: <SimulatedHardware hardware={main.hardware} nameOf={devices.nameOf} device={device} {...(pin !== undefined ? { pin } : {})} /> }
-    : {})
   /** Another board is connected: this one is told apart from it. */
   const behind = connected.board !== undefined && !direct
   /** It runs a power manager: read from the connected board; a linked one is taken to. */
@@ -336,6 +332,11 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   if (link !== away) link.deviceRoute = (device) => routeOf(project.project.devices, link, reach, device)
   const routes = routesKey(project.project.devices, reach)
   const devices = useDevices({ link, linkState: state, project, view: project.project, profile: boardProfile, remoteContext, routes, ...(direct ? { onWriting: remotes.setWriting } : {}), onError: showError, tag: projectTag, connection })
+  const pinWord = useCallback((device: number, pin: number) => pinAbout(devices.devices, device, pin), [devices.devices])
+  // The simulated board's hardware beside the device or the pin it belongs to.
+  const simulated = (device: number, pin?: number) => (direct && main.hardware
+    ? { above: <SimulatedHardware hardware={main.hardware} nameOf={devices.nameOf} pinAbout={pinWord} device={device} {...(pin !== undefined ? { pin } : {})} /> }
+    : {})
   const validateProgram = useCallback(
     () => projectDiagnostics(code.engine.catalog, project.project, devices.devices, devices.live),
     [code.engine.catalog, project.project, devices.devices, devices.live],
@@ -853,7 +854,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                 {...(state !== 'connected' ? { why: 'Connect the board to debug the program.' } : {})}
                 onStart={() => void vm.run('debug', runSettings.slow, runSettings.stepping, runSettings.stepMs)} onStepping={(how) => void vm.control(how === 'continuous' ? 'normal' : how === 'loop' ? 'scan' : 'block')}
                 onNext={() => void vm.control(vm.stepping === 'step' ? 'next' : 'once')} onRewind={() => void vm.control('restart')} onSlow={(f) => void vm.slowTo(f, runSettings.stepMs)} onStepMs={(ms) => void vm.slowTo(runSettings.slow, ms)} />}
-              {connectionOpen && <ConnectionPanel main={main} {...(connected.board !== undefined && connectedName ? { own: { board: connected.board, name: connectedName } } : {})} linked={linkedRows} shown={id} onShow={onShow} auto={auto} onAuto={onAuto} nameOf={direct ? devices.nameOf : () => undefined} />}
+              {connectionOpen && <ConnectionPanel main={main} {...(connected.board !== undefined && connectedName ? { own: { board: connected.board, name: connectedName } } : {})} linked={linkedRows} shown={id} onShow={onShow} auto={auto} onAuto={onAuto} nameOf={direct ? devices.nameOf : () => undefined} pinAbout={direct ? pinWord : () => undefined} />}
             </div>
           )
           : <div className="side-panel-icons">{boardsButton}{runButtons}{consoleButton}<PowerLive onBoard={onBoard} layout="column" services={devices.services} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} /><div className="safe-stop-dock">{vm.safe && <SafeStateButton safe={vm.safe} onOpen={() => { setDebugOpen(false); setConnectionOpen(true); panels.setRightOpen(true) }} />}{safeStopButton}</div></div>}
