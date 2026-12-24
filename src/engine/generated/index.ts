@@ -1,13 +1,8 @@
 import type { GeneratedInput } from '../catalog/fromGenerated'
 import type { WireDefinitions } from '../wire/format/definitions'
-import { getEngineBundle, setEngineBundle } from './bundle'
-import type { EngineBundle } from './bundle'
-import { firmwareConst, firmwareField, firmwareString, firmwareStruct, getFirmware, setFirmware } from './firmware'
-import type { ExprOpSpec, FirmwareSpec, LvglSpec, ObjWidthSpec, StructDef, StructField, StructFieldType } from './firmware'
+import { getEngineBundle } from './bundle'
 import { frameHeadFromGenerated, frameMaxFromGenerated, limitsFromGenerated } from './limits'
-import type { GeneratedLimits } from './limits'
 import { wireDefinitions } from './wire'
-import type { EnumTables, VmContract } from './wire'
 
 /*
  * The one place the engine touches generated/ (the bundle `runit-esp/tools/descriptors/generate_bundle.py` copies from
@@ -16,16 +11,12 @@ import type { EnumTables, VmContract } from './wire'
  */
 
 export type { ContractCommand, EnumMember, EnumTable, EnumTables, VmContract } from './wire'
-export { enumValue, wireDefinitions } from './wire'
-export { frameHeadFromGenerated, frameMaxFromGenerated, limitsFromGenerated } from './limits'
+export { enumValue } from './wire'
 export type { GeneratedLimits } from './limits'
 export { firmwareConst, firmwareField, firmwareString, firmwareStruct, getFirmware, setFirmware } from './firmware'
 export type { ExprOpSpec, FirmwareSpec, LvglSpec, ObjWidthSpec, StructDef, StructField, StructFieldType } from './firmware'
 export { getEngineBundle, setEngineBundle } from './bundle'
 export type { EngineBundle } from './bundle'
-
-/** The firmware's enums as generated/common/enums.json publishes them. */
-export const generatedEnums = getEngineBundle().enums
 
 /** The wire numbers of the active firmware descriptors; undefined without a VM: the engine then checks a program but builds no frames. */
 export const loadWireDefinitions = (): WireDefinitions | undefined => {
