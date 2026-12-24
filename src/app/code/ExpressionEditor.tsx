@@ -2,14 +2,15 @@ import { searchScore } from '@ui/components'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Calculator, Delete, Plus } from 'lucide-react'
 import type { ExpressionLanguage } from '@engine'
+import { HOLE, inputNames, readShown, shownName, SLOT, withoutMarks } from './formulaNames'
 import expressionSyntaxSpec from '../../engine/expression/expression_syntax.json'
 import './ExpressionEditor.css'
 
 /*
  * The formula of an expression block (`expr`, `expr_bit`): typed, or put together on the keypad (touch). Checked as it is typed
  * with the block's own language (the engine's: the opcodes of that block's machine); applied on Enter and on leaving the field,
- * and only when it is valid. What the block keeps is the text with its inputs as `in0`, `in1` …; the field writes a wired input
- * as what it reads (a variable's path, another block's output), so the user reads names. A variable dropped on the field, or
+ * and only when it is valid. What the block keeps is the text with its inputs as `in0`, `in1` …; the field writes each as
+ * what it reads (a variable's path, another block's output) and one with no wire as `?` (formulaNames.ts). A variable dropped on the field, or
  * the one selected in the tree (its button, or a click in the field), takes a free input (or a new one) and lands in the formula
  * at the caret. A variable's name typed in the formula is found: the variables that fit the word at the caret are offered under
  * the field, and a name left in the formula becomes an input of that variable when the formula is applied.
@@ -80,23 +81,11 @@ export function ExpressionEditor({ language, text: stored, inputCount, maxInputs
     }
   }, [stored, editing])
 
-  // How the text names input `pin`: what it reads, when that is one word the formula cannot mistake for something else.
   const functionNames = useMemo(() => new Set(language.functions.map((f) => f.name.toLowerCase())), [language])
-  const aliases = new Map<number, string>()
-  for (let pin = 0; pin < inputCount; pin++) {
-    const label = inputLabel(pin) ?? ''
-    const word = label.toLowerCase()
-    if (label && !/\s/.test(label) && !/^in\d+$/.test(word) && !functionNames.has(word) && !(word in language.constants) && ![...aliases.values()].includes(label)) aliases.set(pin, label)
-  }
-  const aliasOf = (pin: number) => aliases.get(pin) ?? `in${pin}`
-  /** Text as shown (names) back to the formula (`in` numbers). */
-  const fromNamed = (text: string): string => {
-    if (!aliases.size) return text
-    const list = [...aliases.entries()].sort((a, b) => b[1].length - a[1].length)
-    const pattern = new RegExp(`(?<![\\p{L}\\p{N}_])(${list.map(([, alias]) => alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}\\p{N}_\\[])`, 'gu')
-    return text.replace(pattern, (match) => `in${list.find(([, alias]) => alias === match)![0]}`)
-  }
-  const named = (message: string) => message.replace(/\bin(\d+)\b/gi, (_, pin: string) => aliasOf(Number(pin)))
+  const aliases = inputNames(language, inputCount, inputLabel)
+  const aliasOf = (pin: number) => aliases.get(pin) ?? HOLE
+  /** Text as shown (names) back to the formula (`in` numbers), with input `pin` where its `SLOT` is. */
+  const fromNamed = (text: string, pin?: number): string => readShown(language, aliases, text, draft, maxInputs).replace(SLOT, `in${pin}`)
 
   const result = useMemo(() => (draft.trim() ? language.compile(draft, maxInputs) : undefined), [draft, language, maxInputs])
   const error = result && !result.ok ? result.error : undefined
@@ -131,7 +120,7 @@ export function ExpressionEditor({ language, text: stored, inputCount, maxInputs
   }
   /** The variable a typed word names: by its path, else by its own name when only one variable has it. */
   const variableNamed = (word: string): FormulaVariable | undefined => {
-    const lower = word.toLowerCase()
+    const lower = withoutMarks(word).toLowerCase()
     const byLabel = variables.find((v) => v.label.toLowerCase() === lower)
     if (byLabel) return byLabel
     const byName = variables.filter((v) => v.name.toLowerCase() === lower)
@@ -178,6 +167,8 @@ export function ExpressionEditor({ language, text: stored, inputCount, maxInputs
   const segments: { text: string; kind: CharClass; error: boolean }[] = []
   const inErrorAt = (at: number) => !!error && at >= error.from && at < Math.max(error.to, error.from + 1)
   let cursor = 0
+  /** Where the first input with no wire stands in the shown text: what is typed or pressed first goes in its place. */
+  let firstHole: number | undefined
   const push = (text: string, kind: CharClass, err: boolean) => {
     const last = segments.at(-1)
     if (last && last.kind === kind && last.error === err) last.text += text
@@ -185,7 +176,8 @@ export function ExpressionEditor({ language, text: stored, inputCount, maxInputs
   }
   for (const token of tokens.tokens) {
     for (let at = cursor; at < token.from; at++) push(draft[at]!, 'plain', inErrorAt(at))
-    push(token.kind === 'input' ? aliasOf(inputOf(token.text)) : token.text, classOf(token.kind, token.text), inErrorAt(token.from))
+    if (token.kind === 'input' && firstHole === undefined && !aliases.has(inputOf(token.text))) firstHole = segments.reduce((sum, s) => sum + s.text.length, 0)
+    push(token.kind === 'input' ? aliasOf(inputOf(token.text)) : withoutMarks(token.text), classOf(token.kind, token.text), inErrorAt(token.from))
     cursor = token.to
   }
   for (let at = cursor; at < draft.length; at++) push(draft[at]!, tokens.error && at >= tokens.error.from ? 'bad' : 'plain', inErrorAt(at))
@@ -210,8 +202,8 @@ export function ExpressionEditor({ language, text: stored, inputCount, maxInputs
     const at = editing && field.current ? field.current.selectionStart ?? shown.length : shown.length
     const before = shown.slice(0, at)
     const after = shown.slice(at)
-    const piece = `${before && !/[\s(,]$/.test(before) ? ' ' : ''}in${pin}${after && !/^[\s),]/.test(after) ? ' ' : ''}`
-    const next = fromNamed(before) + piece + fromNamed(after)
+    const piece = `${before && !/[\s(,]$/.test(before) ? ' ' : ''}${SLOT}${after && !/^[\s),]/.test(after) ? ' ' : ''}`
+    const next = fromNamed(before + piece + after, pin)
     setDraft(next)
     const to = kept(next, pin + 1)
     onLink(pin, to.text, to.needed, dropped)
@@ -220,7 +212,7 @@ export function ExpressionEditor({ language, text: stored, inputCount, maxInputs
   // The variables that fit the word before the caret (by name or path, the best first: `searchScore`); none when it names one exactly.
   const fragment = editing ? WORD_BEFORE.exec(shown.slice(0, caret))?.[0] ?? '' : ''
   const lowerFragment = fragment.toLowerCase()
-  const suggestions = !fragment || !onLinkVariables || /^in\d+$/i.test(fragment) || [...aliases.values()].includes(fragment) ? [] : variables
+  const suggestions = !fragment || !onLinkVariables || [...aliases.values()].includes(fragment) ? [] : variables
     .map((v) => ({ v, score: Math.max(searchScore(v.name, fragment), searchScore(v.label, fragment)) }))
     .filter(({ v, score }) => score > 0 && (v.name.toLowerCase() !== lowerFragment || variables.filter((o) => o.name === v.name).length > 1))
     .sort((a, b) => b.score - a.score || a.v.label.localeCompare(b.v.label))
@@ -233,9 +225,9 @@ export function ExpressionEditor({ language, text: stored, inputCount, maxInputs
     const wiredPin = Array.from({ length: inputCount }, (_, i) => i).find((i) => inputLabel(i) === variable.label)
     const pin = wiredPin ?? freePins(fromNamed(before + after), 1)[0]
     if (pin === undefined) return setNote(`All ${maxInputs} inputs are in use: take one off to add another variable.`)
-    const next = `${fromNamed(before)}in${pin}${fromNamed(after)}`
+    const next = fromNamed(before + SLOT + after, pin)
     setDraft(next)
-    const at = before.length + variable.label.length
+    const at = before.length + (aliases.get(pin) ?? shownName(language, variable.label)).length
     setCaret(at)
     requestAnimationFrame(() => {
       field.current?.focus()
@@ -266,10 +258,17 @@ export function ExpressionEditor({ language, text: stored, inputCount, maxInputs
     },
   }
 
+  // Opened, the field has its first input with no wire selected, to type over it, or the caret at the end.
+  const opened = useRef({ from: 0, to: 0 })
+  opened.current = firstHole === undefined ? { from: shown.length, to: shown.length } : { from: firstHole, to: firstHole + HOLE.length }
+  useEffect(() => {
+    if (editing) field.current?.setSelectionRange(opened.current.from, opened.current.to)
+  }, [editing])
+
   // Keypad editing keeps the field's caret and selection.
   const edit = (change: (text: string, start: number, end: number) => { text: string; caret: number }) => {
     const el = field.current
-    const next = change(shown, el?.selectionStart ?? shown.length, el?.selectionEnd ?? shown.length)
+    const next = change(shown, el?.selectionStart ?? firstHole ?? shown.length, el?.selectionEnd ?? (firstHole === undefined ? shown.length : firstHole + HOLE.length))
     setDraft(fromNamed(next.text))
     setEditing(true)
     requestAnimationFrame(() => {
@@ -285,11 +284,11 @@ export function ExpressionEditor({ language, text: stored, inputCount, maxInputs
     if (add.endsWith(' ') && after.startsWith(' ')) add = add.trimEnd()
     return { text: before + add + after, caret: before.length + add.length }
   })
+  /** The input whose name ends at `at`: it goes at once, not letter by letter. */
+  const nameBefore = (text: string, at: number) => [...aliases.values()].sort((a, b) => b.length - a.length).find((name) => text.slice(0, at).endsWith(name) && !/[\p{L}\p{N}_.]$/u.test(text.slice(0, at - name.length)))
   const backspace = () => edit((text, start, end) => {
     if (start !== end) return { text: text.slice(0, start) + text.slice(end), caret: start }
-    // A whole input name or function name at once.
-    const alias = [...aliases.values()].sort((a, b) => b.length - a.length).find((a) => text.slice(0, start).endsWith(a))
-    const from = alias ? start - alias.length : Math.max(0, start - 1)
+    const from = start - (nameBefore(text, start)?.length ?? Math.min(1, start))
     return { text: text.slice(0, from) + text.slice(start), caret: from }
   })
   const move = (by: number) => {
@@ -335,7 +334,7 @@ export function ExpressionEditor({ language, text: stored, inputCount, maxInputs
               if (token.kind === 'input') {
                 const pin = inputOf(token.text)
                 const label = inputLabel(pin)
-                out.push(<span key={token.from} className={`expr-target ${label ? '' : 'is-unwired'}`} title={label ? `in${pin}: ${label}` : 'Not wired: drop a variable here, or pick one in the tree and click'}>{label ?? '?'}</span>)
+                out.push(<span key={token.from} className={`expr-target ${label ? '' : 'is-unwired'}`} title={label ?? 'Not wired: drop a variable here, or pick one in the tree and click'}>{label ?? HOLE}</span>)
               } else out.push(<span key={token.from} className={`expr-tok-${classOf(token.kind, token.text)}`}>{token.text}</span>)
               at = token.to
             }
@@ -363,6 +362,9 @@ export function ExpressionEditor({ language, text: stored, inputCount, maxInputs
                 event.preventDefault()
                 apply()
                 if (!draft.trim() || (result?.ok && !pending.length)) setEditing(false)
+              } else if (event.key === 'Backspace' && event.currentTarget.selectionStart === event.currentTarget.selectionEnd && nameBefore(shown, event.currentTarget.selectionStart)) {
+                event.preventDefault()
+                backspace()
               } else if (event.key === 'Escape') {
                 setDraft(stored)
                 setEditing(false)
@@ -385,7 +387,7 @@ export function ExpressionEditor({ language, text: stored, inputCount, maxInputs
         </div>
       )}
       <div className={`expr-status ${error && !pendingOnly ? 'is-error' : ''}`} role="status">
-        {error && !pendingOnly && <><AlertCircle aria-hidden="true" /><span>{named(error.message)}</span></>}
+        {error && !pendingOnly && <><AlertCircle aria-hidden="true" /><span>{withoutMarks(error.message)}</span></>}
         {pendingOnly && <span className="expr-muted">{[...new Set(pending.map((p) => p.variable.label))].join(', ')}: {pending.length > 1 ? 'variables, they become inputs' : 'a variable, it becomes an input'} on Enter or when you leave the field.</span>}
         {!draft.trim() && <span className="expr-muted">Type variables by their names, numbers and functions{onLink ? '; or drop a variable from the tree, or pick it there and click here.' : '.'}</span>}
       </div>

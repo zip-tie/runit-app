@@ -160,7 +160,7 @@ export const parse = (text: string, flavor: Flavor, functions: ReadonlyMap<strin
       }
       if (fn) fail(`'${t.text}' is a function: write ${t.text}(…).`, t)
       const close = [...functions.keys(), ...Object.keys(syntax.constants)].map((name) => [name, edit(lower, name)] as const).sort((a, b) => a[1] - b[1])[0]
-      fail(`Unknown name '${t.text}'.${close && close[1] <= 2 ? ` Did you mean '${close[0]}'?` : ''} Inputs are in0, in1, ...`, t)
+      fail(`Unknown name '${t.text}'.${close && close[1] <= 2 ? ` Did you mean '${close[0]}'?` : ''}`, t)
     }
     return fail(t.kind === 'end' ? 'The formula ends too soon.' : `Unexpected '${t.text}'.`, t)
   }
