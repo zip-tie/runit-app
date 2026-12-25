@@ -219,6 +219,11 @@ export class LiveValues {
     return walk(startId, '', 0, new Set())
   }
 
+  /** Whether an object of the plan has no value here: the board sends one again only when it changes, or is asked for all of them. */
+  lacks(plan: Pick<WatchPlan, 'ids'>): boolean {
+    return plan.ids.some((id) => !this.byId.has(id))
+  }
+
   value(key: string): LiveValue | undefined {
     return this.cells.get(key)?.value
   }

@@ -283,7 +283,8 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
 
   /**
    * SUBSCRIBE what the live view and the twin ask for together (the board keeps one list), when it differs from the last one
-   * sent or `again`. The twin's objects are those of the program the board runs (`stream`).
+   * sent, when one of the two has not every value yet (it begins on objects the other one follows already), or `again`: the board
+   * then sends all of them once. The twin's objects are those of the program the board runs (`stream`).
    */
   const subscribe = useCallback(async (again = false) => {
     const request = twinRequest.current
@@ -292,7 +293,8 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     twinValues.current.keepTrails(request?.trails ?? new Map())
     const ids = [...new Set([...(watch.current?.plan.ids ?? []), ...(twinWatch.current?.ids ?? [])])].slice(0, engine.limits.subscribeMax)
     const key = ids.join(',')
-    if (!again && key === (subscribed.current ?? '')) return
+    const lacking = (watch.current !== undefined && values.current.lacks(watch.current.plan)) || (twinWatch.current !== undefined && twinValues.current.lacks(twinWatch.current))
+    if (!again && !lacking && key === (subscribed.current ?? '')) return
     subscribed.current = key
     await send(engine.subscribe(ids), 'VM SUBSCRIBE')
   }, [engine, send])
