@@ -112,6 +112,9 @@ interface LoadedProgram {
 export const isStale = (now: LoadedProgram, loaded: LoadedProgram | undefined, stored: Project | undefined): boolean =>
   loaded ? loaded.program !== now.program || loaded.bindingsKey !== now.bindingsKey : stored !== undefined && stored !== now.program
 
+/** Whether `program` was edited since the program `loaded` was put on the board: what is watched is of blocks that are others now. */
+export const isEdited = (program: Project, loaded: Pick<LoadedProgram, 'program'> | undefined): boolean => loaded !== undefined && loaded.program !== program
+
 /**
  * The program compiled for the board (`compileForBoard`), so what one way of starting it loads another can watch. Throws one line
  * for the user when it does not compile or the project's own checks (`extra`) find a mistake.
@@ -427,6 +430,18 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
       setMine({ program, result })
     })
   }, [link, connected, real, board, loaded, program, screens, bindingsKey, act, exec, engine, send, services, stopWatching, subscribe, validate])
+  /** Ends the live view or the debug; the board's program goes on as it is, and the twin keeps its values. */
+  const endWatch = useCallback(async () => {
+    watch.current = undefined
+    values.current.clear()
+    tick()
+    await subscribe()
+  }, [subscribe, tick])
+  // An edit of the program ends them: the board still runs the program as it was loaded. How it steps and its speed stay, so
+  // that an edit never moves what the board drives.
+  useEffect(() => {
+    if (watch.current && isEdited(program, loaded)) void endWatch().catch(() => undefined)
+  }, [program, loaded, endWatch])
   /**
    * The eye. On the running program this session loaded, unchanged since: watch it as it runs, by asking for its telemetry
    * (`SUBSCRIBE`), nothing loaded again; pressed again, stop watching (an empty subscription) and let it run. Otherwise (nothing
@@ -434,12 +449,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
    */
   const watchLive = useCallback(() => {
     if (!connected) return
-    if (watch.current?.mode === 'live') {
-      watch.current = undefined
-      values.current.clear()
-      tick()
-      return act(() => subscribe())
-    }
+    if (watch.current?.mode === 'live') return act(endWatch)
     if (!(running && loaded !== undefined && loaded.program === program && loaded.bindingsKey === bindingsKey && real)) return run('live')
     return act(async () => {
       const result = compileChecked(engine, program, validate?.())
@@ -452,7 +462,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
       watch.current = { plan: engine.watch(result), mode: 'live' }
       await subscribe()
     })
-  }, [connected, running, loaded, program, real, run, act, engine, subscribe, tick, validate])
+  }, [connected, running, loaded, program, real, run, act, engine, endWatch, subscribe, validate])
   /** Debug controls on the started program: change how it steps (`normal`, `scan`, `block`), go on by one pass (`once`) or one block (`next`), back to the start (`restart`). */
   const control = useCallback((command: Extract<ExecCommand, 'normal' | 'scan' | 'block' | 'once' | 'next' | 'restart'>) => (real ? act(async (proceed) => {
     // The VM is still on its way to the next stop when the command is answered: ask again shortly for which block it parks before.

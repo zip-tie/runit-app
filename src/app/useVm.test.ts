@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bundledEnums } from '@backend'
 import { createEngine } from '@engine'
 import type { Project } from '@engine'
-import { canPause, compileChecked, isStale, SafeStops, statusRuns } from './useVm'
+import { canPause, compileChecked, isEdited, isStale, SafeStops, statusRuns } from './useVm'
 
 describe('useVm helpers', () => {
   it('classifies VM run modes via statusRuns() from published enums', () => {
@@ -51,5 +51,13 @@ describe('useVm helpers', () => {
     expect(isStale(now, undefined, after)).toBe(false)
     expect(isStale(now, undefined, before)).toBe(true)
     expect(isStale(now, undefined, undefined)).toBe(false)
+  })
+
+  it('tells an edit of the program that was loaded, not of the screens it sets', () => {
+    const [before, after]: Project[] = [{ variables: [], blocks: [] }, { variables: [], blocks: [] }]
+    expect(isEdited(before!, { program: before! })).toBe(false)
+    expect(isEdited(after!, { program: before! })).toBe(true)
+    // Nothing is loaded, or it is on its way.
+    expect(isEdited(after!, undefined)).toBe(false)
   })
 })
