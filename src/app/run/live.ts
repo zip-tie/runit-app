@@ -17,6 +17,12 @@ export type RunMode = 'run' | 'live' | 'debug'
 
 export type LiveValue = TelemetryValue['value']
 
+/** A value and when it came (the app's clock, ms). */
+export interface TimedValue {
+  readonly at: number
+  readonly value: LiveValue
+}
+
 /** One node in a live dynamic/pointer object tree reconstructed from VM telemetry (`ADD_OBJECTS` + `DATA`). */
 export interface LiveTreeNode {
   readonly id: number
@@ -102,6 +108,8 @@ const sameValue = (a: LiveValue, b: LiveValue): boolean => {
   return false
 }
 
+const NO_HISTORY: readonly TimedValue[] = []
+
 export class LiveValues {
   private cells = new Map<string, Cell>()
   /** Object metadata by wire ID (program arena objects + dynamic heap objects announced via `ADD_OBJECTS`). */
@@ -112,7 +120,7 @@ export class LiveValues {
   private keyToId = new Map<string, number>()
   /** The keys whose every value is kept (`keepTrails`), each the most it keeps, and what they keep. */
   private trailMax: ReadonlyMap<string, number> = new Map()
-  private trails = new Map<string, LiveValue[]>()
+  private trails = new Map<string, TimedValue[]>()
 
   constructor(public holdMs: number) {}
 
@@ -152,7 +160,7 @@ export class LiveValues {
         const most = this.trailMax.get(key)
         if (most !== undefined) {
           const trail = this.trails.get(key) ?? []
-          trail.push(value)
+          trail.push({ at: now, value })
           if (trail.length > most) trail.splice(0, trail.length - most)
           this.trails.set(key, trail)
           changed = true
@@ -223,7 +231,12 @@ export class LiveValues {
 
   /** The values `key` took since its trail was kept, newest last. */
   trail(key: string): readonly LiveValue[] {
-    return this.trails.get(key) ?? []
+    return this.history(key).map((v) => v.value)
+  }
+
+  /** The same with when each came. */
+  history(key: string): readonly TimedValue[] {
+    return this.trails.get(key) ?? NO_HISTORY
   }
 
   /** A flag that is true now, or was within the hold time: a block that acted. */
@@ -296,9 +309,11 @@ export interface LiveView {
    * values bound on the screen the board shows and a chart's points; undefined otherwise.
    */
   readonly screen: TwinValues | undefined
+  /** The values a source kept for a chart took (`TwinRequest` `trails`), with when each came. */
+  readonly history: (key: string) => readonly TimedValue[]
 }
 
-const NO_LIVE: LiveView = { mode: undefined, dropped: 0, next: undefined, active: () => false, changed: () => false, flag: () => undefined, text: () => undefined, tree: () => undefined, design: undefined, screen: undefined }
+const NO_LIVE: LiveView = { mode: undefined, dropped: 0, next: undefined, active: () => false, changed: () => false, flag: () => undefined, text: () => undefined, tree: () => undefined, design: undefined, screen: undefined, history: () => NO_HISTORY }
 
 export const LiveContext = createContext<LiveView>(NO_LIVE)
 

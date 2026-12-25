@@ -6,7 +6,9 @@ directories:
 files:
   - dist/**
   - electron/main.mjs
+  - electron/restApi.mjs
   - electron/simBoard.mjs
+  - electron/windowSize.mjs
   - electron/preload.cjs
   - electron/icon.png
   - package.json

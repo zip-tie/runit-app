@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "kind": "remote-widget",
+  "id": "vslider",
+  "label": "Vertical slider",
+  "icon": "sliders-vertical",
+  "help": "a value in its range, dragged up and down",
+  "size": {
+    "w": 3,
+    "h": 6,
+    "minW": 2,
+    "minH": 4
+  },
+  "channels": [
+    {
+      "id": "value",
+      "label": "Value",
+      "dir": "control",
+      "kind": "level",
+      "spring": "spring"
+    }
+  ],
+  "props": [
+    {
+      "id": "caption",
+      "label": "Caption",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "id": "unit",
+      "label": "Unit",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "id": "color",
+      "label": "Colour",
+      "type": "color",
+      "default": "#0e86d4"
+    },
+    {
+      "id": "spring",
+      "label": "Back to the start when let go",
+      "type": "switch",
+      "default": false
+    }
+  ],
+  "html": "<div class=\"card\"><span class=\"read\"><span class=\"now\" data-text=\"value\"></span><span class=\"unit\" data-prop=\"unit\"></span></span><div class=\"track\" data-drag=\"value:up\"><div class=\"rail\"></div><div class=\"fill\"></div><div class=\"knob\"></div></div><span class=\"caption\" data-prop=\"caption\"></span></div>",
+  "css": ".card { display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; width: 100%; height: 100%; padding: 10px 14px; border: 1px solid var(--divider); border-radius: 12px; background: var(--panel); } .head { display: flex; flex: none; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; line-height: 1.2; } .caption { overflow: hidden; min-width: 0; line-height: 1.4; color: var(--muted); font-size: var(--text-md); text-overflow: ellipsis; white-space: nowrap; } .now { font-variant-numeric: tabular-nums; } .read { flex: none; margin-left: auto; font-size: var(--text-md); font-weight: 600; } .unit { margin-left: 3px; color: var(--muted); font-weight: 400; } .unit:empty { display: none; } .track { position: relative; flex: 1; min-height: 20px; } .rail, .fill { position: absolute; border-radius: 4px; } .rail { background: color-mix(in srgb, var(--active) 12%, transparent); } .fill { background: var(--p-color); } .knob { position: absolute; box-sizing: border-box; width: 20px; height: 20px; border: 5px solid var(--p-color); border-radius: 50%; background: var(--on-accent); transform: translate(-50%, -50%); transition: box-shadow 120ms; } :host([data-held-value]) .knob { box-shadow: 0 0 0 6px color-mix(in srgb, var(--p-color) 25%, transparent); }.card { align-items: center; padding: 10px 6px; } .read { margin: 0; } .caption { flex: none; max-width: 100%; } .caption:empty { display: none; } .track { width: 100%; margin: 10px 0; } .rail, .fill { left: calc(50% - 4px); bottom: -10px; width: 8px; } .rail { top: -10px; } .fill { height: calc(var(--value) * 100% + 10px); } .knob { left: 50%; top: calc(100% - var(--value) * 100%); }"
+}

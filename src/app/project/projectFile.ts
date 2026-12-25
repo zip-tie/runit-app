@@ -6,6 +6,8 @@ import type { BleBoardLink, BridgeWire, FieldValues, LinkTarget } from '@backend
 import { EMPTY_LAYOUT, readLayout } from '../code/canvas/layout'
 import type { CanvasLayout } from '../code/canvas/layout'
 import type { BoardPower } from '../devices/boardDescriptor'
+import { readPanel } from '../pilot/panel'
+import type { RemotePanel } from '../pilot/panel'
 import { renumberSources } from '../screens/screenBindings'
 import { readScreens, saysSomething } from '../screens/screens'
 import type { ProjectScreens } from '../screens/screens'
@@ -208,6 +210,8 @@ export interface BoardPart {
    * devices (the render adapter started on the display, the screens made, the start screen shown). Absent: none.
    */
   readonly screens?: ProjectScreens
+  /** The Remote view's panel of controls and displays (pilot/panel.ts). The app's own, like the canvas. Absent: none. */
+  readonly remote?: RemotePanel
   /** Whether Write saves the compiled VM program to start automatically at boot (default: true). */
   readonly autorun?: boolean
   /** The Wi-Fi this board joins (Project: Wi-Fi / MQTT). Absent: none set. */
@@ -344,7 +348,7 @@ export const renumberBoard = (project: ProjectFile, from: number, to: number): P
 const PROFILE_PARTS: Readonly<Record<keyof BoardProfile, boolean>> = {
   name: true, devices: true, pinAliases: true, reservedPins: true, power: true, platform: true,
   program: false, boardDefaults: false, actions: false, providerNames: false, settings: false, canvas: false, powerDisplay: false,
-  powerManager: false, screens: false, autorun: false, wifi: false, profile: false,
+  powerManager: false, screens: false, remote: false, autorun: false, wifi: false, profile: false,
 }
 
 /**
@@ -515,6 +519,7 @@ const readPart = (data: Record<string, unknown>): ReadPart => {
     // A display that is not readable is left out: the board's default stands in.
     ...(Array.isArray(data.powerDisplay) && data.powerDisplay.every((r) => isObject(r) && typeof r.name === 'string' && isObject(r.read)) ? { powerDisplay: data.powerDisplay as unknown as PowerReading[] } : {}),
     ...((() => { const screens = readScreens(data.screens); return screens && saysSomething(screens) ? { screens } : {} })()),
+    ...((() => { const remote = readPanel(data.remote); return remote ? { remote } : {} })()),
     ...(typeof data.autorun === 'boolean' ? { autorun: data.autorun } : {}),
     ...(data.powerManager === true ? { powerManager: true } : {}),
     ...(wifi ? { wifi } : {}),

@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createRestApi } from './restApi.mjs'
 import { createSimBoard } from './simBoard.mjs'
 import { minimumSize } from './windowSize.mjs'
 
@@ -26,6 +27,9 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
 app.commandLine.appendSwitch('enable-experimental-web-platform-features')
 
 const START_ZOOM = 1.3
+/** How long the page has to answer a REST request, ms: to load and run a program takes longer. */
+const REST_ANSWER_MS = 10_000
+const REST_RUN_MS = 60_000
 /** The window's least size at this zoom: below it the page's toolbars are cut. */
 const leastSize = (zoom, display = screen.getPrimaryDisplay()) => {
   const { width, height } = minimumSize(zoom, display.workAreaSize)
@@ -236,6 +240,43 @@ const createWindow = () => {
     }
   }
   ipcMain.handle('descriptors:load', (event) => (own(event) ? loadExternalDescriptors() : null))
+  // The user's own widgets of the Remote view; a file that is not JSON goes to the page as none, which says so (widgetLibrary.ts).
+  const loadRemoteWidgets = () => {
+    const dir = path.join(app.getPath('userData'), 'remote-widgets')
+    if (!fs.existsSync(dir)) return []
+    return fs.readdirSync(dir).filter((name) => name.startsWith('widget_') && name.endsWith('.json')).sort().map((name) => {
+      try {
+        return { source: name, json: JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) }
+      } catch {
+        return { source: name, json: null }
+      }
+    })
+  }
+  ipcMain.handle('remote-widgets:load', (event) => (own(event) ? loadRemoteWidgets() : []))
+
+  // The REST API (restApi.mjs): the page turns it on, and answers what it is asked; one that does not is not waited for.
+  const restAsked = new Map()
+  let nextAsk = 1
+  const askPage = (op, args) => new Promise((resolve) => {
+    const id = nextAsk++
+    const answered = (reply) => {
+      clearTimeout(timer)
+      restAsked.delete(id)
+      resolve(reply)
+    }
+    const timer = setTimeout(() => answered({ ok: false, status: 504, error: 'The app did not answer in time.' }), op === 'run' ? REST_RUN_MS : REST_ANSWER_MS)
+    restAsked.set(id, answered)
+    sendToWindow('rest:ask', id, op, args)
+  })
+  const restApi = createRestApi(askPage)
+  ipcMain.handle('rest:start', (event, port) => {
+    if (!own(event)) return Promise.reject(new Error('Invalid sender'))
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return Promise.reject(new Error('The port must be 1..65535'))
+    return restApi.start(port)
+  })
+  ipcMain.on('rest:stop', (event) => { if (own(event)) restApi.stop() })
+  ipcMain.on('rest:changed', (event, values) => { if (own(event)) restApi.changed(values) })
+  ipcMain.on('rest:answer', (event, id, reply) => { if (own(event)) restAsked.get(id)?.(reply) })
 
   // Closing the window lets the page say goodbye to the board first (SYS BYE, then the link dropped: the board drops it
   // too and advertises at once); a page that does not answer in time is closed anyway.
@@ -279,6 +320,10 @@ const createWindow = () => {
     ipcMain.removeHandler('mqtt:write')
     ipcMain.removeAllListeners('mqtt:close')
     ipcMain.removeHandler('descriptors:load')
+    ipcMain.removeHandler('remote-widgets:load')
+    restApi.stop()
+    ipcMain.removeHandler('rest:start')
+    for (const channel of ['rest:stop', 'rest:changed', 'rest:answer']) ipcMain.removeAllListeners(channel)
     for (const channel of ['sim:start', 'sim:stop', 'sim:write']) ipcMain.removeHandler(channel)
   })
 

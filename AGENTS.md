@@ -12,6 +12,7 @@ Web and Electron desktop app for runIT (React, TypeScript, Vite). Follow root `A
   - `src/app/` — screens and state wiring.
 - **Project mistakes are diagnostics, never exceptions.**
 - **The simulated board** (Connection, "Simulated"; desktop app run from the workspace) is the real firmware in QEMU: `electron/simBoard.mjs` starts the build of `runit-esp/tests/qemu` (made by `python tests/qemu/run.py` in `runit-esp/`), the transport is `src/backend/transport/simPlatform.ts`. The board describes its simulated hardware itself (`runit-esp/tests/qemu/README.md`): the app knows no chip. Use it to check a screen that needs a board.
+- **The Remote view** (`src/app/pilot/`): its widgets are data, one `widgets/widget_*.json` each (channels, props, HTML, CSS; `widgetLibrary.ts` says what the HTML may have, never a script), and the user's own in `<userData>/remote-widgets/`. Everything that reads or writes the running program's variables from outside it goes through `remoteApi.ts` (by name or id, `WriteQueue`), and is written only to a program this session loaded (`useVm` `program`). The REST API is a second way into it, off until the user turns it on: `electron/restApi.mjs` serves HTTP on 127.0.0.1, the page answers (`restAnswers.ts`, `useRestBoard.ts`); `docs/remote-api.md` says what it takes.
 - **Board profile is static hardware config only** (`PROFILE_PARTS` / `asProfile` in `src/app/project/projectFile.ts`): devices, pins, power hardware and start commands — never program, runtime settings, links or actions.
 
 ## UI and theme rules

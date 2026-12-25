@@ -118,12 +118,12 @@ const linksOfBoard = (view: BoardView) => view.links.filter((l) => l.from === vi
 
 /**
  * What a Write puts on the board of `view`, as text: while it is the text of the last Write, there is nothing to write.
- * The canvas and the Live power display are the app's own and the aliases nothing uses stay off the board. Of the other
+ * The canvas, the Live power display and the remote's panel are the app's own and the aliases nothing uses stay off the board. Of the other
  * boards it has the links this one makes, the kind of link each alias goes over and the values of this program their
  * screens show.
  */
 export const writtenText = (view: BoardView): string => {
-  const { canvas: _canvas, powerDisplay: _display, id: _id, name: _name, ble: _ble, boards: _boards, links: _links, ...part } = view
+  const { canvas: _canvas, powerDisplay: _display, remote: _remote, id: _id, name: _name, ble: _ble, boards: _boards, links: _links, ...part } = view
   const used = usedDevices(view)
   const kept = view.devices.filter((d) => d.board === undefined || used.has(d.id))
   return JSON.stringify({

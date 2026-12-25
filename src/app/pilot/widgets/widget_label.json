@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "kind": "remote-widget",
+  "id": "label",
+  "label": "Label",
+  "icon": "type",
+  "help": "a text on the panel",
+  "size": {
+    "w": 5,
+    "h": 1,
+    "minW": 1,
+    "minH": 1
+  },
+  "channels": [],
+  "props": [
+    {
+      "id": "caption",
+      "label": "Caption",
+      "type": "text",
+      "default": "Label"
+    },
+    {
+      "id": "size",
+      "label": "Size",
+      "type": "choice",
+      "default": "md",
+      "options": [
+        {
+          "value": "sm",
+          "label": "Small"
+        },
+        {
+          "value": "md",
+          "label": "Medium"
+        },
+        {
+          "value": "xl",
+          "label": "Large"
+        }
+      ]
+    }
+  ],
+  "html": "<div class=\"label\"><span data-prop=\"caption\"></span></div>",
+  "css": ".label { display: flex; align-items: center; width: 100%; height: 100%; font-size: var(--text-lg); font-weight: 600; line-height: 1; white-space: nowrap; } :host([data-p-size=sm]) .label { color: var(--muted); font-size: var(--text-md); font-weight: 400; } :host([data-p-size=xl]) .label { font-size: calc(var(--text-xl) * 1.3); }"
+}

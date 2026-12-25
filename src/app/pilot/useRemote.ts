@@ -1,0 +1,251 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { errorText } from '@backend'
+import type { Project, VariableWrite } from '@engine'
+import { desktop } from '../desktop'
+import type { BoardProject } from '../project/useProject'
+import { isTextInputTarget } from '../project/undoOrder'
+import { liveText } from '../run/live'
+import type { LiveView, TimedValue } from '../run/live'
+import { sourceLiveKey } from '../screens/screenBindings'
+import type { ScreenSource } from '../screens/screenBindings'
+import { STEP_MS_BOARD } from '../useVm'
+import type { TwinRequest } from '../useVm'
+import { Drive } from './drive'
+import { padName, readPad } from './inputs'
+import { addWidget, channelKey, EMPTY_PANEL, propOf, removeWidget, restOf, springs, updateWidget, usualRange } from './panel'
+import type { RemotePanel, RemoteWidget } from './panel'
+import { given, placeOf, remoteById, valueAt, WriteQueue } from './remoteApi'
+import { bundledWidgetFiles, widgetLibrary } from './widgetLibrary'
+import type { WidgetDef, WidgetLibrary } from './widgetLibrary'
+
+/** The time a chart shows that says none, s, and the most values the board sends of one in a second: one a pass. */
+const CHART_SECONDS = 10
+const PASSES_A_SECOND = Math.ceil(1000 / STEP_MS_BOARD)
+/** The panel shows a control where the user left it this long, ms: the board's answer is on its way. */
+const ANSWER_MS = 500
+
+/** The widgets the app has: its own and, in the desktop app, those of the user's folder. */
+export function useWidgetLibrary(): WidgetLibrary {
+  const [own, setOwn] = useState<readonly { readonly source: string; readonly json: unknown }[]>([])
+  useEffect(() => { void desktop?.remoteWidgets?.load().then(setOwn, () => undefined) }, [])
+  return useMemo(() => widgetLibrary([...bundledWidgetFiles, ...own]), [own])
+}
+
+/** The element of an array a source reads; undefined: its whole value. */
+const elementOf = (source: ScreenSource): number | undefined => (source.kind === 'variable' ? source.idx : undefined)
+
+/**
+ * The Remote view's panel: the project's widgets, the selected one, the edits (each an undo step), whether the user drives, and what
+ * the panel asks of the program on the board while the view is `visible` (`request`, joined to the display twin's).
+ */
+export function useRemotePanel(project: BoardProject, library: WidgetLibrary, visible: boolean, written: Project | undefined) {
+  const panel = project.project.remote ?? EMPTY_PANEL
+  const [selectedId, select] = useState<number | undefined>()
+  const [driving, setDriving] = useState(false)
+  const selected = panel.widgets.find((w) => w.id === selectedId)
+  const { edit: editPart } = project
+  const edit = useCallback((change: (panel: RemotePanel) => RemotePanel, key?: string) => editPart((part) => {
+    const before = part.remote ?? EMPTY_PANEL
+    const after = change(before)
+    return after === before ? part : { ...part, remote: after }
+  }, key), [editPart])
+  const add = (def: WidgetDef, at?: { readonly x: number; readonly y: number }) => {
+    const { id } = addWidget(panel, def, at)
+    edit((p) => addWidget(p, def, at).panel)
+    select(id)
+  }
+  const remove = (id: number) => { edit((p) => removeWidget(p, id)); if (selectedId === id) select(undefined) }
+  const update = (id: number, change: (widget: RemoteWidget) => RemoteWidget, key?: string) => edit((p) => updateWidget(p, id, change), key)
+
+  const request = useMemo<TwinRequest | undefined>(() => {
+    if (!visible) return undefined
+    const trails = new Map<string, number>()
+    for (const w of panel.widgets) {
+      const def = library.widgets.get(w.type)
+      for (const c of def?.channels ?? []) {
+        const bound = c.kind === 'line' ? w.bind[c.id] : undefined
+        if (!bound) continue
+        const key = sourceLiveKey(bound.source)
+        trails.set(key, Math.max(trails.get(key) ?? 0, Number(propOf(w, def!, 'seconds') ?? CHART_SECONDS) * PASSES_A_SECOND))
+      }
+    }
+    return { sources: panel.widgets.flatMap((w) => Object.values(w.bind).map((b) => b.source)), trails, ...(written ? { written } : {}) }
+  }, [visible, panel, library, written])
+
+  return { panel, library, selected, selectedId: selected?.id, select, visible, driving: driving && visible, setDriving, edit, add, remove, update, request }
+}
+
+export type RemotePanelState = ReturnType<typeof useRemotePanel>
+
+/** What a channel shows. */
+export interface ChannelState {
+  /** 0 to 1; undefined: no value yet. */
+  readonly place: number | undefined
+  readonly on: boolean
+  /** The user has hold of it. */
+  readonly held: boolean
+  readonly text: string
+  /** The values at its ends. */
+  readonly from: string
+  readonly to: string
+  /** Of a line: what it is bound to, and its values with when each came, as they are when it is drawn. */
+  readonly line?: { readonly name: string; readonly history: () => readonly TimedValue[] }
+}
+
+/** What the page does with a widget's control. */
+export interface ControlHands {
+  readonly touch: (key: string, place: number) => void
+  readonly letGo: (key: string) => void
+  readonly flip: (key: string) => void
+}
+
+const textOf = (value: ReturnType<typeof given>): string =>
+  value === undefined ? '—' : typeof value === 'string' ? value : liveText(value as number | boolean | number[] | boolean[])
+
+/** What the drive needs of the VM (`useVm`). */
+export interface RemoteVm {
+  readonly running: boolean
+  readonly busy: boolean
+  /** The program on the board that `write` writes to; undefined when it is not certain. */
+  readonly program: Project | undefined
+  readonly write: (writes: readonly VariableWrite[]) => Promise<void>
+  /** Runs the project's program, `fresh`: loaded again whatever is there. */
+  readonly start: (fresh: boolean) => Promise<void> | undefined
+}
+
+/**
+ * The drive: while it is on, the pointer, the keys and the gamepad move the panel's controls and each goes to the variable it is
+ * bound to. `toggle` starts it, with the project's `program` loaded and run first when it is not the one that runs (`why`: what is
+ * missing for it). It ends when the program does, or the view is left; what is sprung goes to its rest then, as when the window
+ * loses the focus.
+ */
+export function useRemoteDrive(state: RemotePanelState, vm: RemoteVm, program: Project, live: LiveView, connected: boolean) {
+  const { panel, library, driving, setDriving, visible } = state
+  const values = live.screen
+  const [problem, setProblem] = useState<string | undefined>()
+  const [pad, setPad] = useState<string | undefined>()
+  const [, redraw] = useState(0)
+  const why = !connected ? 'Connect the board first' : panel.widgets.length === 0 ? 'Put a widget on the panel first' : vm.busy && !driving ? 'Wait for the last command to end' : undefined
+  const known = vm.program === program
+  const ready = connected && vm.running && known && panel.widgets.length > 0
+  /** Drive was pressed, the program is on its way to the board. */
+  const [starting, setStarting] = useState(false)
+
+  const latest = useRef({ panel, vm })
+  latest.current = { panel, vm }
+  const queue = useMemo(() => new WriteQueue((writes) => latest.current.vm.write(writes)), [])
+  /** When the user last moved a control. */
+  const moved = useRef(new Map<string, number>())
+
+  const drive = useMemo(() => new Drive((key, place) => {
+    moved.current.set(key, performance.now())
+    redraw((n) => n + 1)
+    const { panel: now, vm: board } = latest.current
+    const [widget, channel] = [Number(key.slice(0, key.indexOf('.'))), key.slice(key.indexOf('.') + 1)]
+    const binding = now.widgets.find((w) => w.id === widget)?.bind[channel]
+    if (!binding || binding.source.kind !== 'variable' || !board.program) return
+    const variable = remoteById(board.program, binding.source.id, binding.source.idx)
+    if (!variable) return setProblem('A variable of the panel is no longer in the program: choose another one.')
+    if (!variable.writable) return setProblem(`${variable.name} is read only on the board.`)
+    queue.write([{ variable: variable.id, value: valueAt(variable.type, place, binding), ...(variable.element === undefined ? {} : { element: variable.element }) }])
+      .then(() => setProblem(undefined), (failure) => setProblem(errorText(failure)))
+  }), [queue])
+
+  const controls = useMemo(() => panel.widgets.flatMap((w) => {
+    const def = library.widgets.get(w.type)
+    return (def?.channels ?? []).filter((c) => c.dir === 'control').map((c) => ({ key: channelKey(w.id, c.id), kind: c.kind, spring: springs(w, def!, c), input: w.input[c.id] ?? {} }))
+  }), [panel, library])
+  useEffect(() => drive.configure(controls), [drive, controls])
+
+  const toggle = () => {
+    if (driving) return setDriving(false)
+    if (ready) return setDriving(true)
+    setStarting(true)
+    // The program is loaded unless this session did and it only waits: what is written to must be what is there.
+    void Promise.resolve(vm.start(!known)).finally(() => setStarting(false))
+  }
+  useEffect(() => {
+    if (!starting || !ready || !visible) return
+    setStarting(false)
+    setDriving(true)
+  }, [starting, ready, visible, setDriving])
+  // The drive ends with what it needs.
+  useEffect(() => { if (driving && !ready) setDriving(false) }, [driving, ready, setDriving])
+  useEffect(() => {
+    if (!driving) return
+    setProblem(undefined)
+    const down = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || isTextInputTarget(event.target)) return
+      if (!drive.keyDown(event.code)) return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    const up = (event: KeyboardEvent) => drive.keyUp(event.code)
+    const release = () => drive.release()
+    window.addEventListener('keydown', down, true)
+    window.addEventListener('keyup', up, true)
+    window.addEventListener('blur', release)
+    let last = performance.now()
+    let frame = requestAnimationFrame(function step(now) {
+      drive.tick(Math.min(100, now - last), readPad())
+      last = now
+      frame = requestAnimationFrame(step)
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('keydown', down, true)
+      window.removeEventListener('keyup', up, true)
+      window.removeEventListener('blur', release)
+      drive.release()
+    }
+  }, [driving, drive])
+
+  useEffect(() => {
+    const look = () => setPad(padName())
+    look()
+    window.addEventListener('gamepadconnected', look)
+    window.addEventListener('gamepaddisconnected', look)
+    return () => { window.removeEventListener('gamepadconnected', look); window.removeEventListener('gamepaddisconnected', look) }
+  }, [])
+
+  const boardPlace = (w: RemoteWidget, channel: string): number | undefined => {
+    const b = w.bind[channel]
+    return b && placeOf(given({ element: elementOf(b.source) ?? 0 }, values?.value(sourceLiveKey(b.source))), b)
+  }
+  // A control nobody holds goes on from what the board has.
+  useEffect(() => {
+    const now = performance.now()
+    for (const w of panel.widgets) for (const c of library.widgets.get(w.type)?.channels ?? []) {
+      const key = channelKey(w.id, c.id)
+      const place = c.dir === 'control' && now - (moved.current.get(key) ?? -Infinity) > ANSWER_MS ? boardPlace(w, c.id) : undefined
+      if (place !== undefined) drive.follow(key, place)
+    }
+  })
+
+  /** What the channels of a widget show: the user's hand while it is on a control (and until the board answered), else the board's value. */
+  const shown = (w: RemoteWidget, def: WidgetDef): Record<string, ChannelState> => Object.fromEntries(def.channels.map((c) => {
+    const key = channelKey(w.id, c.id)
+    const binding = w.bind[c.id]
+    const mine = c.dir === 'control' && driving && (drive.held(key) || performance.now() - (moved.current.get(key) ?? -Infinity) < ANSWER_MS) ? drive.place(key) : undefined
+    const element = binding && elementOf(binding.source)
+    const raw = binding && values?.value(sourceLiveKey(binding.source))
+    const value = raw === undefined ? undefined : given(element === undefined ? {} : { element }, raw)
+    const place = mine ?? (binding && boardPlace(w, c.id)) ?? (c.dir === 'control' ? drive.place(key) ?? restOf(c.kind) : undefined)
+    const text = mine !== undefined && binding ? textOf(Number((binding.from + (binding.to - binding.from) * mine).toPrecision(5))) : textOf(value)
+    const { from, to } = binding ?? usualRange(c.kind)
+    const now = { place, held: driving && drive.held(key), text, from: String(from), to: String(to) }
+    if (c.kind !== 'line' || !binding) return [c.id, { ...now, on: (place ?? 0) >= 0.5 }]
+    const { source } = binding
+    const name = (source.kind === 'variable' ? remoteById(program, source.id, source.idx)?.name : undefined) ?? c.label
+    const history = () => {
+      const all = live.history(sourceLiveKey(source))
+      return element === undefined ? all : all.flatMap(({ at, value: whole }) => { const one = given({ element }, whole); return typeof one === 'number' || typeof one === 'boolean' ? [{ at, value: one }] : [] })
+    }
+    return [c.id, { ...now, on: false, line: { name, history } }]
+  }))
+
+  const hands: ControlHands = { touch: (key, place) => drive.touch(key, place), letGo: (key) => drive.letGo(key), flip: (key) => drive.flip(key) }
+  return { why, starting, toggle, problem, pad, shown, hands }
+}
+
+export type RemoteDriveState = ReturnType<typeof useRemoteDrive>

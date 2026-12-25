@@ -8,12 +8,15 @@ import './App.css'
 import { initRuntimeBundle } from '@backend'
 import { App } from './App'
 import { AppPrefsProvider } from './appSettings/AppPrefs'
+import { RestApiProvider } from './pilot/RestApi'
 
 void initRuntimeBundle().finally(() => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <AppPrefsProvider>
-        <App />
+        <RestApiProvider>
+          <App />
+        </RestApiProvider>
       </AppPrefsProvider>
     </StrictMode>,
   )

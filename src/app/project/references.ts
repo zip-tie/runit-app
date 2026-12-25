@@ -107,10 +107,10 @@ export const freshId = (from: number, to: number, taken: ReadonlySet<number>, na
 }
 
 /**
- * Whether something names a variable or a block by its id: a block, a chip on the canvas, a value on a screen of this
- * board or of another one.
+ * Whether something names a variable or a block by its id: a block, a chip on the canvas, a widget of the remote, a
+ * value on a screen of this board or of another one.
  */
-export const mentions = (view: Pick<BoardView, 'program' | 'canvas' | 'screens' | 'boards'>): ((id: string) => boolean) => {
-  const text = JSON.stringify([view.program, view.canvas, view.screens, view.boards.map((b) => b.part.screens)])
+export const mentions = (view: Pick<BoardView, 'program' | 'canvas' | 'screens' | 'remote' | 'boards'>): ((id: string) => boolean) => {
+  const text = JSON.stringify([view.program, view.canvas, view.screens, view.remote, view.boards.map((b) => b.part.screens)])
   return (id) => text.includes(JSON.stringify(id))
 }

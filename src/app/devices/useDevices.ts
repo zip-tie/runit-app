@@ -94,6 +94,8 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
   const [here, setHere] = useState<ReadonlyMap<number, InstalledDevice> | undefined>()
   const [ops, setOps] = useState<DeviceOps | undefined>()
   const [busy, setBusy] = useState<SyncProgress | undefined>()
+  /** How many times this session wrote the project to the board, one under way too. */
+  const [writes, setWrites] = useState(0)
   const [note, setNote] = useState<DevicesNote | undefined>()
   // The state this session put pins in with live commands (`device/pin` -> a kind, or null after a reset): the board cannot be asked,
   // so a command's pin list follows it (pinStateOf). A board restart or a lost link forgets it: the boot and the start commands set the pins again.
@@ -407,6 +409,7 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
     const other = await otherBoardProfile(link, catalog, profile.project, profile.base)
     if (other) throw new Error(`The board holds another profile (${other.name}), so nothing was written. On the Project page: Write the project's profile, or Use the board's.`)
     onWriting?.(true)
+    setWrites((n) => n + 1)
     let text: string
     try {
       text = await writeToBoard(link, catalog, board, view!, tag!, setBusy)
@@ -495,7 +498,7 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
     scope, project: project.project, view, locked: scope === 'board' && Boolean(profile.current.locked), catalog, board, services, lifecycle, connected, devices, selection, select, selectPin, clearPin, pinSelection, selectedDevice,
     live, ops, probe, isPresent, isInstalled, install, uninstall, nameOf, pinName, explain, interpreter, setPinAlias, pinKinds, setPinKind, resetPinKinds,
     updateDevice, addDevice, removeDevice, setDefaults, addAction, updateAction, removeAction,
-    write: () => void write(), read: () => void read(), pending, problems, writtenProgram, busy, note: shownNote, mismatch, takeBoardProfile,
+    write: () => void write(), read: () => void read(), pending, problems, writtenProgram, writes, busy, note: shownNote, mismatch, takeBoardProfile,
   }
 }
 
