@@ -5,13 +5,13 @@ import type { ValueVariable, Variable } from '@engine'
 import { MenuOption, OptionMenu, RefPill, TypeBadge, TypeLead, leadOf } from '@ui/components'
 import { useErrors } from '../console/useConsole'
 import type { CodeState } from './useCode'
-import { NUMBER_TYPES, TYPE_LABEL, pathOf, retype } from './variables'
+import { LEAD_TYPES, TYPE_LABEL, pathOf, retype } from './variables'
 
-/** The room the list of number types needs under its lead, px; with less the list opens over it. */
-const TYPE_MENU_HEIGHT = 150
+/** The room the list of types needs under its lead, px; with less the list opens over it. */
+const TYPE_MENU_HEIGHT = 200
 
-/** A number's lead: a click lists the number types, a choice changes the variable's. The list is fixed to the window: the panel clips what leaves it. */
-function NumberLead({ variable, code }: { variable: ValueVariable; code: CodeState }) {
+/** A number's or a text's lead: a click lists the types (`LEAD_TYPES`), a choice changes the variable's. The list is fixed to the window: the panel clips what leaves it. */
+function TypeMenuLead({ variable, code }: { variable: ValueVariable; code: CodeState }) {
   const [menu, setMenu] = useState<{ readonly left: number; readonly top?: number; readonly bottom?: number }>()
   const root = useRef<HTMLSpanElement>(null)
   const close = () => setMenu(undefined)
@@ -26,15 +26,15 @@ function NumberLead({ variable, code }: { variable: ValueVariable; code: CodeSta
     }
   }, [menu])
   return (
-    <span ref={root} className="number-lead">
-      <TypeLead kind="number" title={`${TYPE_LABEL[variable.type]}: choose the number type`} open={menu !== undefined} onOpen={(lead) => {
+    <span ref={root} className="type-menu-lead">
+      <TypeLead kind={leadOf(variable.type)} title={`${TYPE_LABEL[variable.type]}: choose the type`} open={menu !== undefined} onOpen={(lead) => {
         const at = lead.getBoundingClientRect()
         const below = window.innerHeight - at.bottom
         setMenu(menu ? undefined : { left: at.left, ...(below < TYPE_MENU_HEIGHT ? { bottom: window.innerHeight - at.top + 4 } : { top: at.bottom + 4 }) })
       }} />
       {menu && (
-        <OptionMenu className="number-type-menu" style={menu} aria-label={`Number type of ${variable.name}`} onCancel={close}>
-          {NUMBER_TYPES.map((type) => (
+        <OptionMenu className="type-menu" style={menu} aria-label={`Type of ${variable.name}`} onCancel={close}>
+          {LEAD_TYPES.map((type) => (
             <MenuOption key={type} selected={type === variable.type} autoFocus={type === variable.type} onChoose={() => {
               close()
               if (type !== variable.type) code.update(variable.id, retype(variable, type))
@@ -48,11 +48,11 @@ function NumberLead({ variable, code }: { variable: ValueVariable; code: CodeSta
   )
 }
 
-/** A variable's lead square: the kind, a number's type (a click lists the others) and a single boolean's initial value (a click flips it). */
+/** A variable's lead square: the kind, a number's or a text's type (a click lists the others) and a single boolean's initial value (a click flips it). */
 export function VariableLead({ variable, code }: { variable: Variable; code: CodeState }) {
   if (variable.kind !== 'value') return <TypeLead kind={variable.kind} />
-  if (leadOf(variable.type) === 'number') return <NumberLead variable={variable} code={code} />
-  if (variable.type !== 'bool' || variable.count !== 1) return <TypeLead kind={leadOf(variable.type)} />
+  if (variable.type !== 'bool') return <TypeMenuLead variable={variable} code={code} />
+  if (variable.count !== 1) return <TypeLead kind="bool" />
   const on = variable.initial === true || (Array.isArray(variable.initial) && variable.initial[0] === true)
   return <TypeLead kind="bool" value={on} onToggle={() => code.update(variable.id, { initial: !on })} />
 }

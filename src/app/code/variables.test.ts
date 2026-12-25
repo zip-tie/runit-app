@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { flattenVariables } from '@engine'
 import type { ValueVariable, Variable } from '@engine'
-import { newArray, newVariable, newVariableId, retype } from './variables'
+import { LEAD_TYPES, newArray, newVariable, newVariableId, retype } from './variables'
 
 describe('the id of a new variable', () => {
   const tree: Variable[] = [{ kind: 'value', id: 'var1', name: 'speed', type: 'f32', count: 1 }]
@@ -29,6 +29,10 @@ describe('another type for a variable', () => {
 
   it('drops one that does not fit: a fraction, too large, below zero', () => {
     expect([retype(number('f32', 2.5), 'i32'), retype(number('u32', 300), 'u8'), retype(number('i32', [1, -1], 2), 'u32')].map((v) => v.initial)).toEqual([undefined, undefined, undefined])
+  })
+
+  it('is offered under the lead for numbers and text: from each to any other and back', () => {
+    expect(LEAD_TYPES).toEqual(['u8', 'u32', 'i32', 'f32', 'str'])
   })
 
   it('drops the initial value between a number and text or a boolean', () => {

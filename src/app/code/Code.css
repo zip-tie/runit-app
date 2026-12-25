@@ -14,10 +14,10 @@
 .code-explorer .tree-slab-badges { flex-shrink: 1; min-width: 0; }
 .code-explorer .tree-slab-badges .live-value { display: block; flex: 0 1 auto; min-width: 0; line-height: 18px; }
 
-/* The number types a click on a number's lead lists: the name, the engine's type at the right edge. */
-.number-lead { display: inline-flex; flex: none; }
-.number-type-menu { position: fixed; z-index: 30; min-width: 130px; padding: 4px; }
-.shell .number-type-menu .option-menu-option { justify-content: space-between; font-size: var(--text-sm); }
+/* The types a click on a number's or a text's lead lists: the name, the engine's type at the right edge. */
+.type-menu-lead { display: inline-flex; flex: none; }
+.type-menu { position: fixed; z-index: 30; min-width: 130px; padding: 4px; }
+.shell .type-menu .option-menu-option { justify-content: space-between; font-size: var(--text-sm); }
 
 /* Centre: one entry per variable, a folder's entries inside it under a guide line. */
 .code-editor { display: flex; flex-direction: column; gap: 6px; height: 100%; overflow: auto; padding: 16px 20px 32px; }
