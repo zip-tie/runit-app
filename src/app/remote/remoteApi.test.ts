@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Project, VariableWrite } from '@engine'
-import { accept, findRemote, given, placeOf, remoteById, remoteVariables, valueAt, WRITE_TRIES, WriteQueue } from './remoteApi'
+import { accept, findRemote, given, placeOf, remoteById, remoteVariables, typed, valueAt, WRITE_TRIES, WriteQueue } from './remoteApi'
 
 const PROGRAM: Project = {
   blocks: [],
@@ -42,6 +42,12 @@ describe('a value for a variable', () => {
     const refused = [take('motor.speed', 1.5), take('motor.speed', '5'), take('on', 1), take('text', 'abcde'), take('motor.gains', [1, 2, 3, 4]), take('fixed', 1), take('guarded', 1), take('motor.gains[0]', NaN)]
     expect(refused.every((r) => !r.ok)).toBe(true)
     expect(take('fixed', 1)).toEqual({ ok: false, error: 'fixed is read only.' })
+  })
+
+  it('is what the user means by what they type', () => {
+    expect([typed('f32', ' 1,5 '), typed('i32', '-3'), typed('bool', 'On'), typed('bool', '0'), typed('str', ' 5 ')]).toEqual([1.5, -3, true, false, ' 5 '])
+    const refused = [['motor.speed', 'fast'], ['motor.speed', ''], ['on', 'maybe']].map(([name, text]) => take(name!, typed(findRemote(PROGRAM, name!)!.type, text!)))
+    expect(refused.map((r) => r.ok)).toEqual([false, false, false])
   })
 
   it('comes back as JSON has it', () => {

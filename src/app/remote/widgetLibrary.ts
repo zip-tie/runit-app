@@ -7,6 +7,8 @@
  *   data-inset="0.18"          with data-drag: how far from its edges the ends of the travel are, as part of its size
  *   data-toggle="on"           a press flips the channel
  *   data-hold="on"             the channel is on while the element is pressed
+ *   data-entry="value"         a field for the channel's value: Enter sends what is typed, leaving it or Esc puts the board's back
+ *   data-choice="value:list"   a list of values with names, which the prop `list` has (`Off=0, Low=50`): the one picked is sent
  *   data-text="value"          the element's text is the channel's value; `value:from`, `value:to`: the value at that end of its range
  *   data-prop="caption"        the element's text is the prop's
  *   data-chart="a b"           on a canvas: the channels' values over time, a line each (chart.ts), by the props `seconds` (the time it
@@ -20,7 +22,7 @@
 
 const KIND = 'remote-widget'
 
-/** `axis` rests in its middle, `level` at its start; `flag` is off or on; `text` shows a value as it is, `line` a number over time. */
+/** `axis` rests in its middle, `level` at its start; `flag` is off or on; `text` is a value as it is, shown or entered, `line` a number over time. */
 export type ChannelKind = 'axis' | 'level' | 'flag' | 'text' | 'line'
 
 export interface WidgetChannel {
@@ -63,7 +65,7 @@ export type ReadWidget = { readonly ok: true; readonly widget: WidgetDef } | { r
 const ID = /^[a-z][a-z0-9_-]*$/
 const TAGS = new Set(['div', 'span', 'p', 'b', 'i', 'svg', 'g', 'path', 'circle', 'rect', 'line', 'text', 'canvas'])
 const ATTRIBUTES = new Set(['class', 'viewBox', 'preserveAspectRatio', 'd', 'cx', 'cy', 'r', 'x', 'y', 'x1', 'x2', 'y1', 'y2', 'rx', 'ry', 'width', 'height', 'pathLength', 'transform',
-  'data-drag', 'data-inset', 'data-toggle', 'data-hold', 'data-text', 'data-prop', 'data-chart'])
+  'data-drag', 'data-inset', 'data-toggle', 'data-hold', 'data-entry', 'data-choice', 'data-text', 'data-prop', 'data-chart'])
 const TOKEN = /<(\/?)([a-zA-Z]+)((?:\s+[a-zA-Z][a-zA-Z0-9-]*="[^"<>]*")*)\s*(\/?)>|[^<>]+/y
 
 /** What the HTML has that a widget may not; undefined when it is fine. */
@@ -92,7 +94,7 @@ const DEFAULT_TYPE = { text: 'string', number: 'number', switch: 'boolean', colo
 
 const isChannel = (c: unknown): c is WidgetChannel => isObject(c) && isText(c.id) && ID.test(c.id) && isText(c.label)
   && (c.dir === 'control' || c.dir === 'show') && ['axis', 'level', 'flag', 'text', 'line'].includes(c.kind as string)
-  && !(c.dir === 'control' && (c.kind === 'text' || c.kind === 'line')) && ['undefined', 'boolean', 'string'].includes(typeof c.spring)
+  && !(c.dir === 'control' && c.kind === 'line') && ['undefined', 'boolean', 'string'].includes(typeof c.spring)
 
 const isProp = (p: unknown): p is WidgetProp => isObject(p) && isText(p.id) && ID.test(p.id) && isText(p.label)
   && typeof p.type === 'string' && p.type in DEFAULT_TYPE && typeof p.default === DEFAULT_TYPE[p.type as WidgetProp['type']]
@@ -100,6 +102,21 @@ const isProp = (p: unknown): p is WidgetProp => isObject(p) && isText(p.id) && I
 
 /** The channels an attribute names: `x:right y:up`, `on`. */
 export const channelsNamed = (attribute: string): string[] => attribute.split(/\s+/).filter(Boolean).map((part) => part.split(':')[0]!)
+
+/** The values a list names, as its prop has them: `Off=0, Low=50`; one without a name is its own. */
+export const choicesOf = (list: string): readonly { readonly name: string; readonly value: string }[] => list.split(',').flatMap((part) => {
+  const at = part.lastIndexOf('=')
+  const value = part.slice(at + 1).trim()
+  const name = at < 0 ? value : part.slice(0, at).trim()
+  return value === '' ? [] : [{ name: name || value, value }]
+})
+
+/** Which of the choices the board's value is (`text`: as the widget shows it), by its number for one; -1: none. */
+export const choiceAt = (choices: ReturnType<typeof choicesOf>, text: string): number => {
+  const same = choices.findIndex((c) => c.value === text)
+  // The value is shown in five digits.
+  return same >= 0 || text.trim() === '' ? same : choices.findIndex((c) => Math.abs(Number(c.value) - Number(text)) <= Math.abs(Number(text)) * 1e-4)
+}
 
 /** A widget file as a widget, or why it is none. */
 export const readWidget = (json: unknown): ReadWidget => {
@@ -117,9 +134,13 @@ export const readWidget = (json: unknown): ReadWidget => {
   if (spring) return no(`channel ${spring.id} springs by a switch it does not have`)
   const problem = markupProblem(html) ?? styleProblem(css)
   if (problem) return no(problem)
-  for (const [, action, value] of html.matchAll(/data-(drag|toggle|hold|text|chart|prop)="([^"]*)"/g)) {
+  for (const [, action, value] of html.matchAll(/data-(drag|toggle|hold|entry|choice|text|chart|prop)="([^"]*)"/g)) {
     const unknown = channelsNamed(value!).find((name) => !(action === 'prop' ? props.some((p) => p.id === name) : ids.includes(name)))
     if (unknown) return no(`data-${action} names ${unknown}, which it does not have`)
+    if (action !== 'entry' && action !== 'choice') continue
+    const [id, list] = value!.split(':')
+    if (!channels.some((c) => c.id === id && c.dir === 'control' && c.kind === 'text')) return no(`data-${action} names ${id}, which is no control of kind text`)
+    if (action === 'choice' && !props.some((p) => p.id === list && p.type === 'text')) return no('data-choice names no text prop with its list')
   }
   return { ok: true, widget: { id, label, icon, help, size: size as unknown as WidgetDef['size'], channels, props, html, css } }
 }

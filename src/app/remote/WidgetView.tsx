@@ -3,8 +3,9 @@ import { drawChart } from './chart'
 import type { ChartLook } from './chart'
 import { channelKey, propOf } from './panel'
 import type { RemoteWidget } from './panel'
+import { NO_VALUE } from './useRemote'
 import type { ChannelState, ControlHands } from './useRemote'
-import { channelsNamed } from './widgetLibrary'
+import { channelsNamed, choiceAt, choicesOf } from './widgetLibrary'
 import type { WidgetDef } from './widgetLibrary'
 
 /** The room between a control's edge and the ends of its travel, as part of its size: `data-inset`. */
@@ -19,11 +20,18 @@ const placeIn = (el: Element, way: string, event: PointerEvent): number => {
   return way === 'left' || way === 'up' ? 1 - place : place
 }
 
+/** The fields the app puts into a widget (`data-entry`, `data-choice`), before the widget's own CSS. */
+const FIELD_CSS = `:is([data-entry], [data-choice]) > * { box-sizing: border-box; width: 100%; min-width: 0; padding: 4px 8px; border: 1px solid var(--divider); border-radius: 8px; outline: none; background: var(--background); color: inherit; font: inherit; }
+[data-entry] > *:focus, [data-choice] > *:focus { border-color: var(--accent); } [data-choice] option { background: var(--panel); color: var(--active); font-size: var(--text-md); }`
+
 /** The theme's colours and text as a canvas takes them. */
 const chartLook = (el: HTMLElement): ChartLook => {
   const of = getComputedStyle(el)
   return { grid: of.getPropertyValue('--divider'), text: of.getPropertyValue('--muted'), strong: of.getPropertyValue('--active'), font: of.fontFamily, textSize: Number.parseFloat(of.getPropertyValue('--text-sm')) }
 }
+
+/** The value a field shows; empty while there is none. */
+const textIn = (state: ChannelState | undefined): string => (state === undefined || state.text === NO_VALUE ? '' : state.text)
 
 /**
  * One widget of the panel, drawn from its library entry (widgetLibrary.ts) in a shadow root, so its CSS stays its own; the theme's
@@ -40,7 +48,7 @@ export function WidgetView({ widget, def, state, hands }: { widget: RemoteWidget
   useLayoutEffect(() => {
     const root = host.current!.shadowRoot ?? host.current!.attachShadow({ mode: 'open' })
     const sheet = new CSSStyleSheet()
-    sheet.replaceSync(`:host { display: block; width: 100%; height: 100%; color: var(--active); font-family: var(--font-sans); user-select: none; -webkit-user-select: none; } [data-drag], [data-toggle], [data-hold] { cursor: pointer; touch-action: none; } ${def.css}`)
+    sheet.replaceSync(`:host { display: block; width: 100%; height: 100%; color: var(--active); font-family: var(--font-sans); user-select: none; -webkit-user-select: none; } [data-drag], [data-toggle], [data-hold] { cursor: pointer; touch-action: none; } ${FIELD_CSS} ${def.css}`)
     root.adoptedStyleSheets = [sheet]
     root.innerHTML = def.html
     const key = (channel: string) => channelKey(widget.id, channel)
@@ -71,6 +79,27 @@ export function WidgetView({ widget, def, state, hands }: { widget: RemoteWidget
       press(el, () => act.current?.touch(channel, 1), undefined, () => act.current?.letGo(channel))
     }
     for (const el of root.querySelectorAll('[data-toggle]')) press(el, () => act.current?.flip(key(el.getAttribute('data-toggle')!)), undefined, () => undefined)
+
+    for (const el of root.querySelectorAll('[data-entry]')) {
+      const channel = el.getAttribute('data-entry')!
+      const field = document.createElement('input')
+      field.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') act.current?.enter(key(channel), field.value)
+        // Done with it: the keys drive again.
+        if (event.key === 'Enter' || event.key === 'Escape') field.blur()
+      })
+      field.addEventListener('blur', () => { field.value = textIn(latest.current.state[channel]) })
+      el.replaceChildren(field)
+    }
+    for (const el of root.querySelectorAll('[data-choice]')) {
+      const [channel] = el.getAttribute('data-choice')!.split(':')
+      const field = document.createElement('select')
+      field.addEventListener('change', () => {
+        act.current?.enter(key(channel!), field.value)
+        field.blur()
+      })
+      el.replaceChildren(field)
+    }
 
     // A chart moves on with the time, whether a value came or not.
     const charts = [...root.querySelectorAll<HTMLCanvasElement>('canvas[data-chart]')].map((canvas) => {
@@ -112,6 +141,21 @@ export function WidgetView({ widget, def, state, hands }: { widget: RemoteWidget
     for (const at of root.querySelectorAll('[data-text]')) {
       const [channel, part = 'text'] = at.getAttribute('data-text')!.split(':') as [string, ('from' | 'to' | 'text')?]
       at.textContent = state[channel]?.[part] ?? ''
+    }
+    for (const at of root.querySelectorAll('[data-entry]')) {
+      const field = at.firstElementChild as HTMLInputElement
+      field.disabled = !hands
+      if (root.activeElement !== field) field.value = textIn(state[at.getAttribute('data-entry')!])
+    }
+    for (const at of root.querySelectorAll('[data-choice]')) {
+      const [channel, list] = at.getAttribute('data-choice')!.split(':') as [string, string]
+      const field = at.firstElementChild as HTMLSelectElement
+      const choices = choicesOf(String(propOf(widget, def, list) ?? ''))
+      if (choices.length !== field.options.length || choices.some((c, i) => field.options[i]!.value !== c.value || field.options[i]!.text !== c.name)) {
+        field.replaceChildren(...choices.map((c) => new Option(c.name, c.value)))
+      }
+      field.disabled = !hands
+      if (root.activeElement !== field) field.selectedIndex = choiceAt(choices, textIn(state[channel]))
     }
     for (const at of root.querySelectorAll('[data-prop]')) at.textContent = String(propOf(widget, def, at.getAttribute('data-prop')!) ?? '')
   })

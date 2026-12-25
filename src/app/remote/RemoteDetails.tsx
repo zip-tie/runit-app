@@ -23,7 +23,7 @@ interface SourceChoice extends LinkChoice { readonly source: ScreenSource }
 /** What a channel can be bound to: a control writes a variable, so only one the app may write; a display reads block outputs too. */
 const choicesFor = (program: Project, catalog: Catalog, channel: WidgetChannel): SourceChoice[] =>
   listScreenSources(program, catalog, []).filter(({ source, type }) => {
-    if (type === 'str') return channel.kind === 'text'
+    if (type === 'str' && channel.kind !== 'text') return false
     if (channel.dir === 'show') return true
     const variable = source.kind === 'variable' ? findVariable(program.variables, source.id) : undefined
     return variable?.kind === 'value' && isWritable(variable)
@@ -104,7 +104,7 @@ export function RemoteDetails({ state, widget, def, program, catalog }: { state:
           const input = widget.input[c.id] ?? {}
           const setInput = (next: ChannelInput | undefined, key?: string) => update((w) => ({ ...w, input: withEntry(w.input, c.id, next) }), key)
           return (
-            <Card key={c.id} title={c.label} help={c.dir === 'control' ? 'The variable this control writes while the panel is in control, the values at its ends, and the keys and the gamepad input that move it.' : 'The value this shows.'}>
+            <Card key={c.id} title={c.label} help={c.dir === 'show' ? 'The value this shows.' : c.kind === 'text' ? 'The variable this writes while the panel is in control.' : 'The variable this control writes while the panel is in control, the values at its ends, and the keys and the gamepad inputs that move it.'}>
               <FormRow label={c.dir === 'control' ? 'Writes' : 'Shows'}>
                 <BindField label={c.label} bound={binding && (gone ? 'Missing' : screenSourceLabel(program, catalog, binding.source, []))} choices={choices.get(c.id)!}
                   onPick={(source) => update((w) => ({ ...w, bind: { ...w.bind, [c.id]: { ...range, ...w.bind[c.id], source } } }))}
@@ -117,8 +117,8 @@ export function RemoteDetails({ state, widget, def, program, catalog }: { state:
                   <FormRow label={c.kind === 'flag' ? 'On' : 'Highest'}><NumberField aria-label={`${c.label}: value at its end`} value={binding?.to ?? range.to} disabled={!binding} onCommit={(to) => set({ to })} /></FormRow>
                 </FormGrid>
               )}
-              {c.dir === 'control' && <InputFields rows={rowsOf(c, spring)} input={input} onChange={setInput} />}
-              {c.dir === 'control' && c.kind !== 'flag' && (
+              {c.dir === 'control' && c.kind !== 'text' && <InputFields rows={rowsOf(c, spring)} input={input} onChange={setInput} />}
+              {c.dir === 'control' && c.kind !== 'flag' && c.kind !== 'text' && (
                 <DisclosureSection label="Advanced">
                   <TuneFields spring={spring} tune={input.tune ?? {}} onChange={(tune) => setInput(withInput(input, 'tune', tune), `remote-tune:${widget.id}.${c.id}`)} />
                 </DisclosureSection>

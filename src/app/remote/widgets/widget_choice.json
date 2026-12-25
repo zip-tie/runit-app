@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "kind": "remote-widget",
+  "id": "choice",
+  "label": "Choice",
+  "icon": "list",
+  "help": "one of a list of values with names",
+  "size": {
+    "w": 5,
+    "h": 3,
+    "minW": 3,
+    "minH": 2
+  },
+  "channels": [
+    {
+      "id": "value",
+      "label": "Value",
+      "dir": "control",
+      "kind": "text"
+    }
+  ],
+  "props": [
+    {
+      "id": "caption",
+      "label": "Caption",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "id": "list",
+      "label": "Values: name=value, …",
+      "type": "text",
+      "default": "Off=0, Low=50, High=100"
+    }
+  ],
+  "html": "<div class=\"card\"><span class=\"caption\" data-prop=\"caption\"></span><div class=\"field\" data-choice=\"value:list\"></div></div>",
+  "css": ".card { display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; width: 100%; height: 100%; padding: 10px 14px; border: 1px solid var(--divider); border-radius: 12px; background: var(--panel); } .head { display: flex; flex: none; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; line-height: 1.2; } .caption { overflow: hidden; min-width: 0; line-height: 1.4; color: var(--muted); font-size: var(--text-md); text-overflow: ellipsis; white-space: nowrap; } .now { font-variant-numeric: tabular-nums; } .read { flex: none; margin-left: auto; font-size: var(--text-md); font-weight: 600; } .unit { margin-left: 3px; color: var(--muted); font-weight: 400; } .unit:empty { display: none; } .card { justify-content: center; gap: 2px; padding: 6px 14px; } .caption:empty { display: none; } .line { overflow: hidden; font-size: calc(var(--text-xl) * 1.25); font-weight: 600; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; } .unit { font-size: var(--text-md); } .field { flex: none; width: 100%; min-width: 0; font-size: var(--text-lg); } .card { gap: 4px; } .row { display: flex; align-items: center; gap: 6px; }"
+}

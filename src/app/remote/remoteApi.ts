@@ -83,6 +83,14 @@ export const accept = (variable: RemoteVariable, value: unknown): Accepted => {
   return yes((list.length === 1 ? list[0] : list) as Value)
 }
 
+/** What a user typed as the value they mean, for `accept`: a number with a comma or a point, a bool by its words. */
+export const typed = (type: ValueType, text: string): unknown => {
+  if (type === 'str') return text
+  const word = text.trim().toLowerCase()
+  if (type === 'bool') return ['true', 'on', '1'].includes(word) ? true : ['false', 'off', '0'].includes(word) ? false : text
+  return word === '' ? text : Number(word.replace(',', '.'))
+}
+
 /** The board's value of a variable (or its element) as JSON has it; undefined while there is none. */
 export const given = (variable: Pick<RemoteVariable, 'element'>, value: LiveValue | undefined): RemoteValue | undefined => {
   if (value === undefined) return undefined

@@ -3,7 +3,7 @@ import { errorText } from '@backend'
 import type { Project, VariableWrite } from '@engine'
 import { desktop } from '../desktop'
 import type { BoardProject } from '../project/useProject'
-import { isTextInputTarget } from '../project/undoOrder'
+import { isTyping } from '../project/undoOrder'
 import { liveText } from '../run/live'
 import type { LiveView, TimedValue } from '../run/live'
 import { sourceLiveKey } from '../screens/screenBindings'
@@ -16,7 +16,7 @@ import { LinkGuard } from './linkGuard'
 import type { GuardedLink } from './linkGuard'
 import { addWidget, channelKey, EMPTY_PANEL, propOf, removeWidget, restOf, springs, updateWidget, usualRange } from './panel'
 import type { RemotePanel, RemoteWidget } from './panel'
-import { given, placeOf, remoteById, valueAt, WriteQueue } from './remoteApi'
+import { accept, given, placeOf, remoteById, typed, valueAt, WriteQueue } from './remoteApi'
 import { RemoteWriter } from './remoteWriter'
 import { bundledWidgetFiles, widgetLibrary } from './widgetLibrary'
 import type { WidgetDef, WidgetLibrary } from './widgetLibrary'
@@ -104,10 +104,15 @@ export interface ControlHands {
   readonly touch: (key: string, place: number) => void
   readonly letGo: (key: string) => void
   readonly flip: (key: string) => void
+  /** The user typed or picked a value. */
+  readonly enter: (key: string, text: string) => void
 }
 
+/** Stands for a value that is not there yet. */
+export const NO_VALUE = '—'
+
 const textOf = (value: ReturnType<typeof given>): string =>
-  value === undefined ? '—' : typeof value === 'string' ? value : liveText(value as number | boolean | number[] | boolean[])
+  value === undefined ? NO_VALUE : typeof value === 'string' ? value : liveText(value as number | boolean | number[] | boolean[])
 
 /** The writes of the panel and of the remote API to the program that runs (`program`: the one they are for; undefined: none): `write` of `useVm`. */
 export function useRemoteWriter(write: (writes: readonly VariableWrite[]) => Promise<void>, program: Project | undefined): RemoteWriter {
@@ -153,6 +158,21 @@ export function useRemoteDrive(state: RemotePanelState, vm: RemoteVm, writer: Re
   /** When the user last moved a control. */
   const moved = useRef(new Map<string, number>())
 
+  /** The variable a control writes, with its binding; undefined, with the problem said, when it cannot. */
+  const boundTo = useCallback((key: string) => {
+    const { panel: now, vm: board } = latest.current
+    const [widget, channel] = [Number(key.slice(0, key.indexOf('.'))), key.slice(key.indexOf('.') + 1)]
+    const binding = now.widgets.find((w) => w.id === widget)?.bind[channel]
+    if (!binding || binding.source.kind !== 'variable' || !board.program) return undefined
+    const variable = remoteById(board.program, binding.source.id, binding.source.idx)
+    if (variable?.writable) return { variable, binding }
+    setProblem(variable ? `${variable.name} is read only on the board.` : 'A variable of the panel is no longer in the program: choose another one.')
+    return undefined
+  }, [])
+  const send = useCallback((write: VariableWrite) => {
+    writer.write([write]).then(() => setProblem(undefined), (failure) => setProblem(errorText(failure)))
+  }, [writer])
+
   const drive = useMemo(() => new Drive((key, place) => {
     if (key === STOP_KEY) {
       if (place === 1) void latest.current.vm.safeStop()
@@ -160,20 +180,27 @@ export function useRemoteDrive(state: RemotePanelState, vm: RemoteVm, writer: Re
     }
     moved.current.set(key, performance.now())
     redraw((n) => n + 1)
-    const { panel: now, vm: board } = latest.current
-    const [widget, channel] = [Number(key.slice(0, key.indexOf('.'))), key.slice(key.indexOf('.') + 1)]
-    const binding = now.widgets.find((w) => w.id === widget)?.bind[channel]
-    if (!binding || binding.source.kind !== 'variable' || !board.program) return
-    const variable = remoteById(board.program, binding.source.id, binding.source.idx)
-    if (!variable) return setProblem('A variable of the panel is no longer in the program: choose another one.')
-    if (!variable.writable) return setProblem(`${variable.name} is read only on the board.`)
-    writer.write([{ variable: variable.id, value: valueAt(variable.type, place, binding), ...(variable.element === undefined ? {} : { element: variable.element }) }])
-      .then(() => setProblem(undefined), (failure) => setProblem(errorText(failure)))
-  }), [writer])
+    const bound = boundTo(key)
+    if (!bound) return
+    const { variable, binding } = bound
+    send({ variable: variable.id, value: valueAt(variable.type, place, binding), ...(variable.element === undefined ? {} : { element: variable.element }) })
+  }), [boundTo, send])
+
+  /** What the user entered last, by channel, shown until the board's value is there. */
+  const entered = useRef(new Map<string, string>())
+  const enter = (key: string, text: string) => {
+    const bound = boundTo(key)
+    if (!bound) return
+    const taken = accept(bound.variable, typed(bound.variable.type, text))
+    if (!taken.ok) return setProblem(taken.error)
+    moved.current.set(key, performance.now())
+    entered.current.set(key, text)
+    send(taken.write)
+  }
 
   const controls = useMemo(() => [...(panel.stop ? [{ key: STOP_KEY, kind: 'flag' as const, spring: true, input: panel.stop }] : []), ...panel.widgets.flatMap((w) => {
     const def = library.widgets.get(w.type)
-    return (def?.channels ?? []).filter((c) => c.dir === 'control').map((c) => ({ key: channelKey(w.id, c.id), kind: c.kind, spring: springs(w, def!, c), input: w.input[c.id] ?? {} }))
+    return (def?.channels ?? []).filter((c) => c.dir === 'control' && c.kind !== 'text').map((c) => ({ key: channelKey(w.id, c.id), kind: c.kind, spring: springs(w, def!, c), input: w.input[c.id] ?? {} }))
   })], [panel, library])
   useEffect(() => drive.configure(controls), [drive, controls])
 
@@ -195,7 +222,7 @@ export function useRemoteDrive(state: RemotePanelState, vm: RemoteVm, writer: Re
     if (!driving) return
     setProblem(undefined)
     const down = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey || isTextInputTarget(event.target)) return
+      if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event)) return
       if (!drive.keyDown(event.code)) return
       event.preventDefault()
       event.stopPropagation()
@@ -262,7 +289,8 @@ export function useRemoteDrive(state: RemotePanelState, vm: RemoteVm, writer: Re
     const place = mine ?? (binding && boardPlace(w, c.id)) ?? (c.dir === 'control' ? drive.place(key) ?? restOf(c.kind) : undefined)
     const text = mine !== undefined && binding ? textOf(Number((binding.from + (binding.to - binding.from) * mine).toPrecision(5))) : textOf(value)
     const { from, to } = binding ?? usualRange(c.kind)
-    const now = { place, held: driving && drive.held(key), text, from: String(from), to: String(to) }
+    const typedNow = c.dir === 'control' && c.kind === 'text' && performance.now() - (moved.current.get(key) ?? -Infinity) < ANSWER_MS ? entered.current.get(key) : undefined
+    const now = { place, held: driving && drive.held(key), text: typedNow ?? text, from: String(from), to: String(to) }
     if (c.kind !== 'line' || !binding) return [c.id, { ...now, on: (place ?? 0) >= 0.5 }]
     const { source } = binding
     const name = (source.kind === 'variable' ? remoteById(program, source.id, source.idx)?.name : undefined) ?? c.label
@@ -273,7 +301,7 @@ export function useRemoteDrive(state: RemotePanelState, vm: RemoteVm, writer: Re
     return [c.id, { ...now, on: false, line: { name, history } }]
   }))
 
-  const hands: ControlHands = { touch: (key, place) => drive.touch(key, place), letGo: (key) => drive.letGo(key), flip: (key) => drive.flip(key) }
+  const hands: ControlHands = { touch: (key, place) => drive.touch(key, place), letGo: (key) => drive.letGo(key), flip: (key) => drive.flip(key), enter }
   return { why, starting, toggle, problem, pad, shown, hands }
 }
 

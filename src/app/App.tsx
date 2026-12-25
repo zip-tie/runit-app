@@ -18,7 +18,7 @@ import { DEFAULT_PROJECT_MQTT, linksOf, withBoardEntry } from './project/project
 import type { BoardLink, BoardPart } from './project/projectFile'
 import { useBoardView, useProject } from './project/useProject'
 import type { ProjectState } from './project/useProject'
-import { isTextInputTarget, nextRedo, nextUndo, onlySteps } from './project/undoOrder'
+import { isTyping, nextRedo, nextUndo, onlySteps } from './project/undoOrder'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { DevicesExplorer } from './devices/DevicesExplorer'
 import { DevicesScreen } from './devices/DevicesScreen'
@@ -489,7 +489,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     if (!active) return
     const onKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return
-      if (isTextInputTarget(event.target)) return
+      if (isTyping(event)) return
       const key = event.key.toLowerCase()
       if (key === 'z' && !event.shiftKey) { event.preventDefault(); runUndo() }
       else if (key === 'y' || (key === 'z' && event.shiftKey)) { event.preventDefault(); runRedo() }
