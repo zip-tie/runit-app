@@ -94,6 +94,8 @@ export interface Pin {
   readonly elementOf?: string
   /** With elementOf: the output holding the element's position (iterate: Index); over an array of numbers the pointer reads Array[position]. */
   readonly position?: string
+  /** With elementOf: while this boolean field is on the pointer walks every base item of nested arrays, `position` its place in the innermost one (iterate: Every base item). */
+  readonly flat?: { readonly field: string; readonly position: string }
 }
 
 /** A run of pins the user adds and removes (the inputs of an expression, the cases of a switch). */

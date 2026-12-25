@@ -246,7 +246,7 @@ export const sentBy = (ctx: Pick<BlockContext, 'catalog' | 'project'>, source: S
   if (source.kind === 'eno') return 'bool'
   if (source.kind === 'output') {
     const pointer = resolvePointer(pointersOf(ctx), source)
-    if (pointer) return pointer.ok && (source.steps?.length || pointer.target.element !== null) ? sentOfTarget(pointer) : 'pointer'
+    if (pointer) return pointer.ok && (source.steps?.length || pointer.target.element !== null || pointer.target.type === 'str') ? sentOfTarget(pointer) : 'pointer'
     const block = ctx.project.blocks.find((b) => b.id === source.block)
     const pin = block && pinsOf(ctx.catalog, block)?.outputs[source.pin]
     return pin ? sentOfKind(pin.pin.value) : 'number'
@@ -284,13 +284,14 @@ export const formulaSources = (ctx: Pick<BlockContext, 'catalog' | 'project'>, b
   const outputs = blocks.filter((b) => b.id !== block).flatMap((b) => (pinsOf(ctx.catalog, b)?.outputs ?? []).flatMap((p): FormulaSource[] => {
     const source = blockSource(b.id, p.index)
     // An output that writes a variable is read by that variable's name.
-    if (b.outputs[p.index] || sentBy(ctx, source) === 'object') return []
+    const sent = sentBy(ctx, source)
+    if (b.outputs[p.index] || sent === 'object' || sent === 'text') return []
     const label = sourceLabel(ctx, source)
     const at = (steps: readonly PathStep[]) => {
       const inside = withField(source, steps)
       return resolvePointer({ tree, blocks, typeOf: (x) => ctx.catalog.get(x.type) }, inside)?.ok ? { source: inside, label: sourceLabel(ctx, inside) } : undefined
     }
-    return [{ name: label, label, source, ...(sentBy(ctx, source) === 'pointer' ? { at } : {}) }]
+    return [{ name: label, label, source, ...(sent === 'pointer' ? { at } : {}) }]
   }))
   return [...variables, ...outputs]
 }

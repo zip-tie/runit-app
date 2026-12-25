@@ -1,7 +1,7 @@
 import type { BlockType } from '../../catalog/types'
 import { childrenOf, isOpen, resolveInside, resolvePath } from '../paths/paths'
 import type { Resolution, Target } from '../paths/paths'
-import type { FolderVariable, Variable } from '../variables/variables'
+import type { FolderVariable, ValueVariable, Variable } from '../variables/variables'
 import { concretePins } from './pins'
 import type { BlockInstance, Source } from './program'
 
@@ -18,6 +18,8 @@ import type { BlockInstance, Source } from './program'
  *   reads; a path into it is checked against all of them, as a path past a run-time position is (`resolveInside`).
  * - Over an array of numbers there is no object to link: the pointer reads as the array at the output the descriptor names
  *   in `position` (Array[Index]), one number, with no path into it.
+ * - While its `flat` field is on (iterate: Every base item) the block walks the array and every array inside it: the pointer is
+ *   linked to the innermost array and reads the number at the `flat` position output; a text is an item itself.
  */
 
 export interface PointerContext {
@@ -27,12 +29,13 @@ export interface PointerContext {
 }
 
 /**
- * What a pointer output points at: an entry of a folder (each it can be), a number of an array at a position output, or an
- * object known only at run time (`root` stands for it: a folder named as the output is, with nothing in it).
+ * What a pointer output points at: an entry of a folder (each it can be), a number of an array at a position output, a base
+ * item of nested arrays (`leaves`: the arrays, or the texts, it can be in, at a position output), or an object known only at run time (`root` stands for it: a folder named as the output is, with nothing in it).
  */
 export type Pointed =
   | { readonly kind: 'open'; readonly root: FolderVariable }
   | { readonly kind: 'objects'; readonly candidates: readonly Variable[] }
+  | { readonly kind: 'leaves'; readonly leaves: readonly ValueVariable[]; readonly texts: boolean; readonly position: number }
   | { readonly kind: 'numbers'; readonly array: Target; readonly input: Source; readonly position: number }
 
 /** The input a pointer output points into (its id from `element_of`, as a position), or undefined for any other output. */
@@ -48,6 +51,24 @@ const MAX_DEPTH = 8
 
 type Failure = Extract<Resolution, { ok: false }>
 const failure = (code: string, message: string): Failure => ({ ok: false, code, message, at: -1 })
+
+/** Every number, list of numbers and text inside `at`, as the board walks it; undefined when what is there is known only at run time, or lies too deep. */
+const leavesOf = (tree: readonly Variable[], at: Variable, depth = 0): readonly ValueVariable[] | undefined => {
+  if (at.kind === 'value') return [at]
+  if (isOpen(at) || depth >= MAX_DEPTH) return undefined
+  const inside = childrenOf(tree, at).map((v) => leavesOf(tree, v, depth + 1))
+  return inside.every((l) => l !== undefined) ? inside.flat() : undefined
+}
+
+/** What the pointer reads while its block walks every base item of `array`. */
+const flatTarget = (tree: readonly Variable[], array: Target, position: number | undefined): Pointed | Failure => {
+  const leaves = array.unchecked || array.element !== null ? undefined : leavesOf(tree, array.variable)
+  if (!leaves || position === undefined) return failure('pointer-flat-open', 'Every base item walks the arrays of the project only: what is in this one is known only at run time.')
+  if (leaves.length === 0) return failure('ERR_VM_ACCESSOR_OOB', `There is nothing in '${array.variable.name}' to walk.`)
+  const texts = leaves.filter((v) => v.type === 'str').length
+  if (texts > 0 && texts < leaves.length) return failure('pointer-flat-mixed', `'${array.variable.name}' holds both numbers and texts: Item can be only one of them.`)
+  return { kind: 'leaves', leaves, texts: texts > 0, position }
+}
 
 /** What the pointer output `source` points at. Undefined for any other source. */
 export const pointerTarget = (ctx: PointerContext, source: Source, depth = 0): Pointed | Failure | undefined => {
@@ -74,9 +95,11 @@ export const pointerTarget = (ctx: PointerContext, source: Source, depth = 0): P
   if (!array) return failure('pointer-unknown', 'Its array is not a variable or an element of one.')
   if (!array.ok) return array
   const t = array.target
+  const outputAt = (id: string | undefined) => pins.outputs.find((p) => p.pin.id === id)?.index
+  if (pin.flat && block.values?.[pin.flat.field] === true) return flatTarget(ctx.tree, t, outputAt(pin.flat.position))
   if (t.unchecked || (t.element === null && isOpen(t.variable) && childrenOf(ctx.tree, t.variable).length === 0)) return open
   if (t.type === 'ptr' && t.element === null) return { kind: 'objects', candidates: childrenOf(ctx.tree, t.variable) }
-  const position = pins.outputs.find((p) => p.pin.id === pin.position)?.index
+  const position = outputAt(pin.position)
   if (t.type === null || t.element !== null || position === undefined) {
     return failure('ERR_VM_OBJ_NOT_PTR', `'${t.variable.name}' is not an array: there is no element to point at.`)
   }
@@ -90,6 +113,12 @@ export const resolvePointer = (ctx: PointerContext, source: Source, depth = 0): 
   const steps = source.kind === 'output' ? source.steps ?? [] : []
   if (pointed.kind === 'open') return { ok: true, target: { variable: pointed.root, element: null, type: null, count: 1, dynamic: true, unchecked: true } }
   if (pointed.kind === 'objects') return resolveInside(ctx.tree, pointed.candidates, steps)
+  if (pointed.kind === 'leaves') {
+    const variable = pointed.leaves[0]!
+    if (steps.length) return failure('pointer-into-number', `A base item of an array is a ${pointed.texts ? 'text' : 'number'}: there is nothing inside it.`)
+    if (pointed.texts) return { ok: true, target: { variable, element: null, type: 'str', count: Math.min(...pointed.leaves.map((v) => v.count)), dynamic: true } }
+    return { ok: true, target: { variable, element: 0, type: variable.type, count: 1, dynamic: true } }
+  }
   if (steps.length) return failure('pointer-into-number', `An element of '${pointed.array.variable.name}' is a number: there is nothing inside it.`)
   return { ok: true, target: { ...pointed.array, element: 0, count: 1, dynamic: true } }
 }

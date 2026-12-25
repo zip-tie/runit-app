@@ -167,6 +167,12 @@ const field = (raw: Json, enums: EnumTables, override?: Json, fromCommand = fals
   }) as Field
 }
 
+const flatPointer = (v: unknown): Pin['flat'] => {
+  const field = str(obj(v)?.field)
+  const position = str(obj(v)?.position)
+  return field && position ? { field, position } : undefined
+}
+
 const pin = (raw: Json): Pin =>
   defined({
     kind: 'pin' as const,
@@ -184,6 +190,7 @@ const pin = (raw: Json): Pin =>
     hints: hints(raw.hints),
     elementOf: str(raw.element_of),
     position: str(raw.position),
+    flat: flatPointer(raw.flat),
   }) as Pin
 
 const pinSpecs = (v: unknown): readonly PinSpec[] =>

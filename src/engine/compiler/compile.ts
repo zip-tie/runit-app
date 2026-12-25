@@ -301,6 +301,20 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
       return table.intern(def.root, [...def.steps, { kind: 'ref', accessor: table.whole(position) }])
     }
     const found = resolvePointer(pointers, source)!
+    if (pointed.kind === 'leaves') {
+      if (!found.ok) {
+        here('error', found.code, found.message, at)
+        return undefined
+      }
+      const constant = pin?.writes ? pointed.leaves.find((v) => v.writable === false) : undefined
+      if (constant) {
+        here('error', 'ERR_VM_OBJ_NOT_MUTABLE', `'${constant.name}' is a constant: the block cannot write it.`, at)
+        return undefined
+      }
+      const place = outputs.get(source.block)?.out[pointed.position]
+      if (place === undefined) return undefined
+      return table.intern(object, [{ kind: 'literal', value: 0 }, ...(pointed.texts ? [] : [{ kind: 'ref' as const, accessor: table.whole(place) }])])
+    }
     const steps = pointerSteps(pathCtx, pointed.kind === 'open' ? [pointed.root] : pointed.candidates, source.steps ?? [])
     if (!found.ok || !steps.ok) {
       const bad = !found.ok ? found : (steps as Extract<typeof steps, { ok: false }>)
