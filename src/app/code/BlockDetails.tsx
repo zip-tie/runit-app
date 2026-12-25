@@ -3,7 +3,7 @@ import { Check, Link2, Minus, Plus, Search, X } from 'lucide-react'
 import { draftForVariable, flattenVariables, formatSteps, outputKey, toPath, variantOf } from '@engine'
 import type { BlockInstance, BlockType, Field, FieldValue, ObjectPath, PathStep, Source } from '@engine'
 import { MQTT_TOPIC_WIRE_SIZE, onboardActions } from '@backend'
-import { Badge, Button, Card, CardStack, ChoiceField, FieldError, FormRow, LinkPicker, NumberField, PanelHeader, SegmentedSwitch, Switch, TextField, TypeLead } from '@ui/components'
+import { Badge, Button, Card, CardStack, ChoiceField, FieldError, FormRow, LinkPicker, NumberField, PanelHeader, SegmentedSwitch, Switch, TextField, TypeLead, useErrorToast } from '@ui/components'
 import type { Choice, LinkChoice } from '@ui/components'
 import { ErrorsCard } from '../console/ErrorView'
 import { devicePins, pinChoiceLabel, pinHint, pinNumber } from '../devices/devices'
@@ -90,6 +90,8 @@ function FieldInput({ field, block, blocks, onChange }: { field: Field; block: B
       return choose(blocks.ctx.screens.map((s) => ({ value: String(s.id), label: s.name })), undefined, () => 'A removed screen')
     case 'mqtt_channel':
       return <MqttChannelField field={field} block={block} blocks={blocks} onChange={onChange} />
+    case 'ble_channel':
+      return <BleChannelField field={field} block={block} blocks={blocks} onChange={onChange} />
     case 'string':
       return <TextField aria-label={field.alias} value={typeof value === 'string' ? value : ''} onChange={(event) => onChange(event.target.value || undefined)} />
     default:
@@ -101,6 +103,32 @@ function FieldInput({ field, block, blocks, onChange }: { field: Field; block: B
       <NumberField aria-label={field.alias} integer={integer} min={field.min} max={field.max} value={typeof value === 'number' ? value : typeof field.default === 'number' ? field.default : undefined} placeholder={field.min !== undefined ? `${field.min} or more` : 'A number'} onCommit={(n) => onChange(n)} />
       {field.unit && <span className="block-unit">{field.unit}</span>}
     </span>
+  )
+}
+
+/** Setting editor for a Bluetooth channel: pick one of the project's, or make a new one without leaving Code. */
+function BleChannelField({ field, block, blocks, onChange }: {
+  field: Field
+  block: BlockInstance
+  blocks: BlocksState
+  onChange: (value: FieldValue | undefined) => void
+}) {
+  const { showError } = useErrorToast()
+  return (
+    <div className="block-channel-row">
+      <ChoiceField<string>
+        aria-label={field.alias}
+        value={keyOf(block.values?.[field.id])}
+        choices={(blocks.ctx.bleChannels ?? []).map((c) => ({ value: String(c.id), label: c.name }))}
+        placeholder="Choose channel"
+        unavailableLabel={() => 'A removed Bluetooth channel'}
+        onChange={(next) => onChange(next === undefined ? undefined : Number(next))}
+      />
+      <Button size="sm" title="Add a Bluetooth channel to the project and use it here (its name and UUIDs: Project → Bluetooth)"
+        onClick={() => { if (!blocks.addBleChannel(block.id, field.id)) showError('The board takes no more channels: remove one in Project, Bluetooth first.') }}>
+        <Plus aria-hidden="true" />New
+      </Button>
+    </div>
   )
 }
 
@@ -176,7 +204,7 @@ function MqttChannelField({ field, block, blocks, onChange }: {
 
   return (
     <div className="block-mqtt-field">
-      <div className="block-mqtt-row">
+      <div className="block-channel-row">
         <ChoiceField<string>
           aria-label={field.alias}
           value={keyOf(value)}

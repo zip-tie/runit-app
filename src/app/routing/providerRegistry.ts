@@ -61,7 +61,7 @@ export function buildProviderRegistry(inputs: {
   return {
     entries,
     isFree: (id, except) => id === except || !entries.has(id),
-    freeFrom: (from, to) => freshId(from, to, new Set(entries.keys()), new Set([...namedIds(project, 'mqtt_channel'), ...projectChannels(project.settings).flatMap((c) => c.forwards ?? []), ...Object.keys(project.providerNames ?? {}).map(Number)])),
+    freeFrom: (from, to) => freshId(from, to, new Set(entries.keys()), new Set([...namedIds(project, 'mqtt_channel'), ...namedIds(project, 'ble_channel'), ...projectChannels(project.settings).flatMap((c) => c.forwards ?? []), ...Object.keys(project.providerNames ?? {}).map(Number)])),
     name: (id) => entries.get(id)?.name ?? names[String(id)]?.trim() ?? 'Provider',
   }
 }

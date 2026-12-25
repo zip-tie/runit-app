@@ -10,7 +10,7 @@ import type { BoardPart, BoardView } from '../project/projectFile'
 import { mentions } from '../project/references'
 import { bindingProblems, programScreens } from '../screens/screenBindings'
 import { EMPTY_SCREENS, screensOf } from '../screens/screens'
-import { FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER } from '../settings/gatt'
+import { channelsOf, FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER, messageChannels, newGattChannel, ownGattService, servicesOf } from '../settings/gatt'
 import { findMqttChannelsByTopic, mqttChannelLabel } from '../settings/mqttChannels'
 import type { BoardProject } from '../project/useProject'
 import { blockName, copyBlocks, disconnect, markStands, newBlockId, removeBlocks, withStartFormula } from './blocks'
@@ -77,12 +77,13 @@ const GONE = {
   action: { code: 'action-unknown', message: 'The action it runs is not in the project any more. Choose another one.' },
   screen: { code: 'screen-unknown', message: 'The screen it shows is not in the project any more. Choose another one.' },
   mqtt_channel: { code: 'mqtt-channel-unknown', message: 'This MQTT channel is not in the project. Add one in Project → Wi-Fi & MQTT or choose an existing channel.' },
+  ble_channel: { code: 'ble-channel-unknown', message: 'This Bluetooth channel is not in the project, or its Framing is on. Choose another one, or add one in Project → Bluetooth.' },
 } as const
 
 /**
  * What the compiler cannot tell of a program: whether what it names of the project is there. Every device of a block exists in
  * `devices`, matches the block's contract/type, and (when live board info is available) is installed on the board with the
- * expected type; every action, screen and MQTT channel is in the project; the screens show values it has (`bindingProblems`).
+ * expected type; every action, screen, MQTT and Bluetooth channel is in the project; the screens show values it has (`bindingProblems`).
  */
 export const projectDiagnostics = (
   catalog: Catalog,
@@ -96,6 +97,7 @@ export const projectDiagnostics = (
     action: new Set([...onboardActionIds(), ...place.actions.map((a) => a.id)]),
     screen: new Set(screensOf(place.screens ?? EMPTY_SCREENS).map((s) => s.id)),
     mqtt_channel: new Set((place.settings.mqttChannels ?? []).map((c) => c.provider)),
+    ble_channel: new Set(messageChannels(place.settings.gatt ?? []).map((c) => c.provider)),
   }
   const hasLive = !!live && live.size > 0
   const diagnostics: Diagnostic[] = bindingProblems(programScreens(place), program, catalog)
@@ -143,7 +145,7 @@ export const projectDiagnostics = (
     }
     const fields = [...type.fields, ...(variant?.fields ?? [])]
     for (const field of fields) {
-      if (field.type === 'action' || field.type === 'screen' || field.type === 'mqtt_channel') {
+      if (field.type === 'action' || field.type === 'screen' || field.type === 'mqtt_channel' || field.type === 'ble_channel') {
         const raw = block.values?.[field.id]
         if (typeof raw === 'number' && !wired.has(field.id) && !known[field.type].has(raw)) {
           diagnostics.push({ severity: 'error', ...GONE[field.type], where: { kind: 'block', id: block.id, field: field.id } })
@@ -210,6 +212,8 @@ export function useBlocks(
   devices: DevicesState,
   usedIds: UsedIds,
   freeProviderId?: () => number | undefined,
+  /** How the app calls a provider (`ProviderRegistry.name`). */
+  providerName: (id: number) => string = () => 'Bluetooth channel',
 ) {
   const program = project.project.program
   const layout = project.project.canvas
@@ -265,9 +269,10 @@ export function useBlocks(
         pubTopic: ch.pubTopic.trim(),
         subTopic: ch.subTopic.trim(),
       })),
+      bleChannels: messageChannels(project.project.settings.gatt ?? []).map((c) => ({ id: c.provider, name: providerName(c.provider) })),
       language: (type) => engine.expression(type),
     }
-  }, [catalog, program, devices.devices, devices.pinName, devices.catalog, devices.live, project.project.actions, project.project.screens, project.project.settings.mqttChannels, project.project.providerNames, engine])
+  }, [catalog, program, devices.devices, devices.pinName, devices.catalog, devices.live, project.project.actions, project.project.screens, project.project.settings.mqttChannels, project.project.settings.gatt, project.project.providerNames, providerName, engine])
 
   const selected = selectedIds.length === 1 ? program.blocks.find((b) => b.id === selectedIds[0]) : undefined
 
@@ -292,12 +297,12 @@ export function useBlocks(
     if (!hasMatchingDevice(devices.devices, type)) return
     const id = newBlockId(program.blocks, type.id, usedIds.or(mentions(project.project)))
     const fitting = type.integration === 'core' ? [] : deviceChoicesFor(devices, type, placement.variant)
-    const mqttField = type.fields.find((f) => f.type === 'mqtt_channel')
-    const mqttChannels = project.project.settings.mqttChannels ?? []
+    const channelField = type.fields.find((f) => f.type === 'mqtt_channel' || f.type === 'ble_channel')
+    const channels = (channelField?.type === 'ble_channel' ? ctx.bleChannels : ctx.mqttChannels) ?? []
     const block = withStartFormula(type, newBlock(id, type.id, {
       ...(placement.variant ? { variant: placement.variant } : {}),
       ...(type.integration !== 'core' ? { device: fitting.length === 1 ? fitting[0]!.id : null } : {}),
-      ...(mqttField && mqttChannels.length === 1 ? { values: { [mqttField.id]: mqttChannels[0]!.provider } } : {}),
+      ...(channelField && channels.length === 1 ? { values: { [channelField.id]: channels[0]!.id } } : {}),
     }), engine.expression(type.id))
     const size = blockShape(ctx, block)
     const view = viewport.current ?? DEFAULT_VIEWPORT
@@ -443,6 +448,22 @@ export function useBlocks(
     return providerId
   }
 
+  /** Makes a Bluetooth channel in the project and selects it on `blockId`'s `fieldId`, in one undo step; false when the board takes no more. */
+  const addBleChannel = (blockId: string, fieldId: string): boolean => {
+    const provider = freeProviderId?.()
+    if (provider === undefined) return false
+    const own = ownGattService()
+    edit((p) => {
+      const channels = channelsOf(p.settings.gatt ?? [])
+      return {
+        ...p,
+        settings: { ...p.settings, gatt: servicesOf([...channels, newGattChannel(channels, own ? [own] : [], provider)]) },
+        program: { ...p.program, blocks: p.program.blocks.map((b) => (b.id === blockId ? { ...b, values: { ...b.values, [fieldId]: provider } } : b)) },
+      }
+    })
+    return true
+  }
+
   return {
     engine, catalog, ctx, program, layout, compiled, devices,
     selectedIds, selected, select, toggle, selectMany,
@@ -455,7 +476,7 @@ export function useBlocks(
     add, update, remove, moveTo, moveBy,
     copy, paste, canPaste: clipboard.length > 0,
     addChip, moveChip, removeChip,
-    ensureMqttChannel,
+    ensureMqttChannel, addBleChannel,
     mqttChannelsRaw: project.project.settings.mqttChannels ?? [],
     providerNames: project.project.providerNames,
     /** What the user calls a block. */

@@ -86,10 +86,10 @@
 .block-gates svg { width: 13px; height: 13px; }
 .block-gate-dot { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--color-red); }
 
-/* Inline MQTT channel picker / creator inside MQTT send & receive block details */
+/* The channel of a message block: its choice beside a button that makes one, and under it for MQTT the picker / creator by topic. */
 .block-mqtt-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.block-mqtt-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.block-mqtt-row > :first-child { flex: 1; min-width: 0; }
+.block-channel-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.block-channel-row > :first-child { flex: 1; min-width: 0; }
 .block-mqtt-panel { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--divider); border-radius: 6px; background: var(--background); }
 .block-mqtt-input-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .block-mqtt-input-row > input { flex: 1; min-width: 0; }

@@ -2,6 +2,7 @@ import { bleWayCall, bundledEnums, requestFrame } from '@backend'
 import type { LinkDefinitions, LiveGattService, ServiceCall, ServiceCatalog } from '@backend'
 import type { GattCharacteristic, GattService } from '../project/projectFile'
 import { removeProviders } from './customProviders'
+import workspaceSpec from '../ui-specs/workspace.json'
 
 /*
  * What the project adds to the board's Bluetooth: its ways, each a provider of the BLE type (the backend's `protocol/gatt.ts`:
@@ -20,6 +21,9 @@ export const FIRST_WAY_PROVIDER = 0x10
 /** The last provider id a way may have. */
 export const MAX_WAY_PROVIDER = 254
 
+/** The service of a project's first channel, or the next free UUID. */
+const DEFAULT_SERVICE_UUID = parseInt(workspaceSpec.gatt.defaultServiceUuid, 16)
+
 /** One of the project's ways with the service it is in: what the app calls a Bluetooth channel. */
 export interface GattChannel extends GattCharacteristic {
   readonly service: number
@@ -29,6 +33,9 @@ export interface GattChannel extends GattCharacteristic {
 export const channelsOf = (services: readonly GattService[]): GattChannel[] =>
   services.flatMap((s) => s.characteristics.map((c) => ({ ...c, service: s.uuid }))).sort((a, b) => a.provider - b.provider)
 
+/** The channels the program's blocks can use: raw ones, where a message is one notification or one write. */
+export const messageChannels = (services: readonly GattService[]): GattChannel[] => channelsOf(services).filter((c) => !c.framed)
+
 /** The services the channels make: one per service UUID. */
 export const servicesOf = (channels: readonly GattChannel[]): GattService[] => {
   const services = new Map<number, GattCharacteristic[]>()
@@ -36,11 +43,11 @@ export const servicesOf = (channels: readonly GattChannel[]): GattService[] => {
   return [...services].map(([uuid, characteristics]) => ({ uuid, characteristics }))
 }
 
-/** A new channel on UUIDs nothing uses (`board`: the board's table): in the service of the project's first channel, else in one of its own from `from` on. */
-export const newGattChannel = (channels: readonly GattChannel[], board: readonly LiveGattService[], provider: number, from: number): GattChannel => {
+/** A new channel on UUIDs nothing uses (`board`: the board's table): in the service of the project's first channel, else in one of its own. */
+export const newGattChannel = (channels: readonly GattChannel[], board: readonly LiveGattService[], provider: number): GattChannel => {
   const taken = new Set([...board.flatMap((s) => [s.uuid, ...s.characteristics.map((c) => c.uuid)]), ...channels.flatMap((c) => [c.service, c.chr])])
   const free = (start: number) => { let n = start; while (taken.has(n)) n++; return n }
-  const service = channels[0]?.service ?? free(from)
+  const service = channels[0]?.service ?? free(DEFAULT_SERVICE_UUID)
   return { service, provider, chr: free(service + 1), framed: false, name: '' }
 }
 
@@ -86,11 +93,11 @@ export const ownGattService = (): LiveGattService | undefined => {
   }
 }
 
-/** The characteristic UUIDs of each service, as a comparable text: what the project's ways make and what the board's table has. */
-const uuids = (services: readonly { readonly uuid: number; readonly chars: readonly number[] }[]): string =>
-  JSON.stringify(services.map((s) => [s.uuid, [...s.chars].sort((a, b) => a - b)]).sort((a, b) => (a[0] as number) - (b[0] as number)))
+/** What another program sees of the services, as a comparable text: their UUIDs, and the UUID, framing and name of each characteristic. */
+const tableText = (services: readonly { readonly uuid: number; readonly chars: readonly { readonly uuid: number; readonly framed: boolean; readonly name: string }[] }[]): string =>
+  JSON.stringify([...services].sort((a, b) => a.uuid - b.uuid).map((s) => [s.uuid, [...s.chars].sort((a, b) => a.uuid - b.uuid).map((c) => [c.uuid, c.framed, c.name])]))
 
-/** Whether the board's table has what the project's ways make (services and their characteristics by UUID). */
+/** Whether the board's table has what the project's ways make. */
 export const sameGatt = (project: readonly GattService[], live: readonly LiveGattService[]): boolean =>
-  uuids(project.map((s) => ({ uuid: s.uuid, chars: s.characteristics.map((c) => c.chr) })))
-  === uuids(live.filter((s) => !s.locked).map((s) => ({ uuid: s.uuid, chars: s.characteristics.map((c) => c.uuid) })))
+  tableText(project.map((s) => ({ uuid: s.uuid, chars: s.characteristics.map((c) => ({ uuid: c.chr, framed: c.framed, name: c.name })) })))
+  === tableText(live.filter((s) => !s.locked).map((s) => ({ uuid: s.uuid, chars: s.characteristics })))

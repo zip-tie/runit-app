@@ -22,7 +22,7 @@ describe('what a part names by its id', () => {
     expect(moved.actions[0]!.id).toBe(9)
   })
 
-  it.each([['screen', 'show_screen', 'screen'], ['mqtt_channel', 'mqtt_send', 'channel'], ['device', 'on_event', 'source']] as const)('is a %s by a block %s', (named, type, field) => {
+  it.each([['screen', 'show_screen', 'screen'], ['mqtt_channel', 'mqtt_send', 'channel'], ['ble_channel', 'ble_recv', 'channel'], ['device', 'on_event', 'source']] as const)('is a %s by a block %s', (named, type, field) => {
     const naming = part({ program: program(newBlock('b', type, { values: { [field]: 12 } })) })
     expect([...namedIds(naming, named)]).toEqual([12])
     expect(moveNamed(naming, named, () => 13).program.blocks[0]!.values).toEqual({ [field]: 13 })

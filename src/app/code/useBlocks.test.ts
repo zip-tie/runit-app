@@ -17,9 +17,18 @@ describe('what a program names of the project', () => {
   const run = newBlock('a', 'action', { values: { action_id: 900 } })
   const show = newBlock('s', 'show_screen', { values: { screen: 3 } })
   const send = newBlock('m', 'mqtt_send', { values: { channel: 128 } })
+  const ble = newBlock('b', 'ble_send', { values: { channel: 16 } })
+  const gatt = (framed: boolean) => ({ settings: { values: {}, tables: {}, gatt: [{ uuid: 0xee00, characteristics: [{ provider: 16, chr: 0xee01, framed, name: '' }] }] } })
 
   it('is a mistake once it is gone: an action, a screen, an MQTT channel', () => {
     expect(wrong([run, show, send])).toEqual([['action-unknown', 'a', 'action_id'], ['screen-unknown', 's', 'screen'], ['mqtt-channel-unknown', 'm', 'channel']])
+  })
+
+  it('is a mistake for a Bluetooth channel that is gone, or carries frames in place of messages', () => {
+    const gone = [['ble-channel-unknown', 'b', 'channel']]
+    expect(wrong([ble])).toEqual(gone)
+    expect(wrong([ble], gatt(true))).toEqual(gone)
+    expect(wrong([ble], gatt(false))).toEqual([])
   })
 
   it('is none while it is there', () => {

@@ -62,6 +62,9 @@ describe('gatt', () => {
       { uuid: 0x2000, primary: true, locked: false, characteristics: [{ uuid: 0x2001, name: 'A', write: false, indicate: false, notify: true, framed: false }, { uuid: 0x2002, name: 'B', write: false, indicate: false, notify: true, framed: false }] },
     ]
     expect(sameGatt(project, live)).toBe(true)
+    const changed = (part: { framed?: boolean; name?: string }) => [{ ...project[0]!, characteristics: project[0]!.characteristics.map((c, i) => (i === 0 ? { ...c, ...part } : c)) }]
+    expect(sameGatt(changed({ framed: true }), live)).toBe(false)
+    expect(sameGatt(changed({ name: 'C' }), live)).toBe(false)
     expect(ownGattService()?.locked).toBe(true)
   })
 
@@ -80,8 +83,8 @@ describe('gatt', () => {
 
   it("puts a new channel on UUIDs nothing has, in the service of the project's others", () => {
     const board = [{ uuid: 0xee00, primary: true, locked: false, characteristics: [] }]
-    const first = newGattChannel([], board, 16, 0xee00)
+    const first = newGattChannel([], board, 16)
     expect(first).toMatchObject({ service: 0xee01, chr: 0xee02, provider: 16 })
-    expect(newGattChannel([first], board, 17, 0xee00)).toMatchObject({ service: 0xee01, chr: 0xee03, provider: 17 })
+    expect(newGattChannel([first], board, 17)).toMatchObject({ service: 0xee01, chr: 0xee03, provider: 17 })
   })
 })

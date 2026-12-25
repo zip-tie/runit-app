@@ -20,10 +20,7 @@ import { standardModulePorts } from '../routing/routing'
 import { ChannelCarries, ChannelForwards } from './ChannelRouting'
 import type { RoutingState } from '../routing/useRouting'
 import type { BoardSettingsState, SettingSource } from './useBoardSettings'
-import workspaceSpec from '../ui-specs/workspace.json'
 import { NEEDS_BOARD } from '../connection/needsBoard'
-
-const DEFAULT_GATT_SVC_UUID = parseInt(workspaceSpec.gatt.defaultServiceUuid, 16)
 
 /*
  * A settings tab of the Project view: the settings of one service descriptor. Every label, unit, choice and help text is the
@@ -126,12 +123,12 @@ function GattEditor({ section, state, registry, routing }: { section: SettingSec
   const modules = useMemo(() => standardModulePorts(bundledLinkDefinitions()), [])
   const set = (next: readonly GattChannel[]) => state.changeGatt(servicesOf(next))
   const change = (provider: number, part: Partial<GattChannel>) => set(channels.map((c) => (c.provider === provider ? { ...c, ...part } : c)))
-  const add = () => set([...channels, newGattChannel(channels, board, registry.freeFrom(FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER) ?? FIRST_WAY_PROVIDER, DEFAULT_GATT_SVC_UUID)])
+  const add = () => set([...channels, newGattChannel(channels, board, registry.freeFrom(FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER) ?? FIRST_WAY_PROVIDER)])
   return (
     <>
       <Card
         title="Channels for other apps"
-        subhead="For exchanging data with another program, for example an app on a phone. The runIT app needs none."
+        subhead="For exchanging data with another program, for example an app on a phone, with the Bluetooth send and Bluetooth receive blocks. The runIT app needs none."
         help="Each channel is a Bluetooth characteristic a phone or another program can write to and listen on. Apply makes them on the board at once (the Bluetooth connection drops for a moment); the toolbar's Write keeps them across restarts."
         actions={<SourceBar source={state.gattSource()} differs={state.gattDiffers()} connected={state.connected} busy={state.busy !== undefined}
           onApply={() => state.applyGatt(section, routing?.refresh)} onDrop={() => state.dropGatt()} />}
@@ -147,7 +144,7 @@ function GattEditor({ section, state, registry, routing }: { section: SettingSec
             title={<EditableField className="connections-name" value={state.providerName(c.provider)} maxLength={32} placeholder={name} aria-label={`Name of ${name}`} onChange={(value) => state.setProviderName(c.provider, value)} />}
             actions={<Button size="sm" variant="danger" title={`Remove ${name}`} onClick={() => set(channels.filter((o) => o.provider !== c.provider))}><Trash2 aria-hidden="true" />Remove</Button>}>
             <ChannelCarries routes={c} modules={modules} onChange={(routes) => change(c.provider, routes)} />
-            <ScreenNote>With nothing chosen, no data goes over it.</ScreenNote>
+            <ScreenNote>The Bluetooth send and Bluetooth receive blocks need none of these.</ScreenNote>
             <DisclosureSection label="Advanced">
               <FormGrid>
                 <FormRow label="Characteristic UUID" note="What the other program looks for: it writes to it and listens on it."><HexField aria-label="Characteristic UUID" min={1} max={0xffff} digits={4} value={c.chr} onCommit={(chr) => change(c.provider, { chr })} /></FormRow>
