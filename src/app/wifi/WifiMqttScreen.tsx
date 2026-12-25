@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Lock, Plug, Radio, RefreshCw, Save, ScanSearch, Unplug, Wifi } from 'lucide-react'
 import {
   errorText,
@@ -59,7 +60,7 @@ const asRecord = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {}
 
-export function WifiMqttScreen({ link, catalog, connected, main, direct, wifi = NO_WIFI, onWifi, refresh = 0 }: {
+export function WifiMqttScreen({ link, catalog, connected, main, direct, wifi = NO_WIFI, onWifi, connection, channels, refresh = 0 }: {
   link: RunitLink
   catalog: ServiceCatalog
   connected: boolean
@@ -69,6 +70,10 @@ export function WifiMqttScreen({ link, catalog, connected, main, direct, wifi = 
   /** The Wi-Fi of the board shown, from its project. */
   wifi?: ProjectWifi
   onWifi: (wifi: ProjectWifi) => void
+  /** The board's connection over MQTT: who is on it. */
+  connection: ReactNode
+  /** The project's own MQTT channels. */
+  channels: ReactNode
   /** Incremented by the top bar's Read button to re-read board Wi-Fi & MQTT state. */
   refresh?: number
 }) {
@@ -501,7 +506,10 @@ export function WifiMqttScreen({ link, catalog, connected, main, direct, wifi = 
               </ActionRow>
             </>
           ),
-          'status-note': () => ((busy || note) ? <ScreenNote>{busy ?? note}</ScreenNote> : null),
+          // Its line is always there, so what is under it does not move.
+          'status-note': () => <ScreenNote>{busy ?? note ?? '\u00a0'}</ScreenNote>,
+          'mqtt-connection': () => connection,
+          'mqtt-channels': () => channels,
         }}
       />
     </PageShell>

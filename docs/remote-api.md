@@ -33,7 +33,7 @@ board takes them, only the newest of each variable is sent, whether a client or 
 **A held write** does not stay when its client is gone: with `hold` (50 to 60000 ms) the variable goes to its `rest` unless it is written
 again in that time, by anyone; a write without `hold` ends the hold. `rest` is 0, `false` or an empty text unless the write says it. A
 control that must not stay on, a throttle, is held for a few times the pace it is written at. When the app itself ends or loses the board,
-nothing is left to write the rest: against that there is the dead-man of the app's session (Project, Connections), which puts the board into
+nothing is left to write the rest: against that there is the dead-man of the app's session (Project, Bluetooth, Advanced), which puts the board into
 its safe state. A write without `hold` stays as it is when its client ends.
 
 ## WebSocket

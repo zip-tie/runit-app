@@ -133,7 +133,7 @@ function MqttChannelField({ field, block, blocks, onChange }: {
 
   const finish = (id: number | undefined) => {
     if (id === undefined) {
-      setCreateErr('The board takes no more MQTT channels: remove one in Project, Connections first.')
+      setCreateErr('The board takes no more MQTT channels: remove one in Project, Wi-Fi & MQTT first.')
       return
     }
     setTopic('')
@@ -434,7 +434,7 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
               {settingsOnly.map((field) => {
                 const wired = wiredField(field.id)
                 const emptyMqtt = field.type === 'mqtt_channel' && (blocks.ctx.mqttChannels?.length ?? 0) === 0
-                  ? 'Type a topic above to create a channel here (synced with Project → Connections).'
+                  ? 'Type a topic above to create a channel here (the same as in Project → Wi-Fi & MQTT).'
                   : undefined
                 return (
                   <FormRow key={field.id} label={field.alias} note={field.description} hint={wired ? `Read from ${wired} while wired.` : emptyMqtt ?? field.hints.find((h) => h.text)?.text}>

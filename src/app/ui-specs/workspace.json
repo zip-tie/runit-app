@@ -12,13 +12,13 @@
   "projectTabs": {
     "board": [
       { "id": "boards", "icon": "network", "label": "Boards", "title": "The boards of the project: their names, links, profiles and devices", "profile": false },
-      { "id": "connections", "icon": "waypoints", "label": "Connections", "title": "Providers (Bluetooth, UART, the console), what each carries, their sessions and the Bluetooth ways", "profile": false },
-      { "id": "wifi-mqtt", "icon": "wifi", "label": "Wi-Fi & MQTT", "title": "Connect the board to Wi-Fi, configure the MQTT broker and open a session over MQTT", "profile": false },
+      { "id": "bluetooth", "icon": "bluetooth", "label": "Bluetooth", "title": "Who is connected to the board over Bluetooth, and your own channels for other apps", "profile": false },
+      { "id": "wifi-mqtt", "icon": "wifi", "label": "Wi-Fi & MQTT", "title": "Connect the board to Wi-Fi, set the MQTT broker, open a session over MQTT and add your own MQTT channels", "profile": false },
       { "id": "power", "icon": "zap", "label": "Power", "title": "The power manager's settings and what the right panel shows of the board's power", "profile": false },
       { "id": "display", "icon": "monitor", "label": "Display", "title": "SPI/colour displays, backlight, health and LVGL render engine", "profile": true }
     ],
     "interfaces": [
-      { "id": "interfaces:uart", "kind": "uart", "icon": "cable", "label": "UART", "title": "The UART controllers: a port with its terminal, or the link to another board" },
+      { "id": "interfaces:uart", "kind": "uart", "icon": "cable", "label": "UART", "title": "The USB cable and the UART controllers: a port with its terminal, or the link to another board" },
       { "id": "interfaces:i2c", "kind": "i2c", "icon": "radar", "label": "I2C", "title": "The I2C buses: their pins, the devices on them, a scan" },
       { "id": "interfaces:spi", "kind": "spi", "icon": "circuit-board", "label": "SPI", "title": "The SPI buses: their pins, transfer size and devices on them" }
     ],
@@ -86,10 +86,9 @@
         ]
       }
     ],
-    "connections": [
-      { "kind": "slot", "id": "board-providers" },
-      { "kind": "slot", "id": "settings" },
-      { "kind": "slot", "id": "wired-providers" }
+    "bluetooth": [
+      { "kind": "slot", "id": "connections" },
+      { "kind": "slot", "id": "channels" }
     ],
     "wifiMqtt": [
       {
@@ -117,6 +116,7 @@
               { "kind": "slot", "id": "broker-body" }
             ]
           },
+          { "kind": "slot", "id": "mqtt-connection" },
           {
             "kind": "card",
             "title": "App MQTT session",
@@ -129,7 +129,8 @@
           },
           { "kind": "slot", "id": "status-note" }
         ]
-      }
+      },
+      { "kind": "slot", "id": "mqtt-channels" }
     ],
     "boards": [
       {
@@ -212,6 +213,7 @@
           "kind": "stack",
           "children": [
             { "kind": "slot", "id": "shadowed" },
+            { "kind": "slot", "id": "cable" },
             { "kind": "slot", "id": "controllers" },
             { "kind": "slot", "id": "tester" }
           ]
@@ -363,7 +365,6 @@
     }
   },
   "gatt": {
-    "defaultServiceUuid": "0xEE00",
-    "defaultCharUuid": "0xEE01"
+    "defaultServiceUuid": "0xEE00"
   }
 }

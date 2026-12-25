@@ -40,7 +40,7 @@ export interface BlockContext {
   readonly actionName: (id: number) => string | undefined
   /** The project's screens (Screens view), by their names. */
   readonly screens: readonly { readonly id: number; readonly name: string }[]
-  /** The project's custom MQTT channels (Project -> Connections), by provider id. */
+  /** The project's custom MQTT channels (Project -> Wi-Fi & MQTT), by provider id. */
   readonly mqttChannels?: readonly { readonly id: number; readonly name: string; readonly pubTopic: string; readonly subTopic: string }[]
   readonly language: (type: string) => ExpressionLanguage | undefined
   /** The board has the device suspended now (safe state, a fault, a SUSPEND): its blocks say so. Unknown (no board): false. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bundledLinkDefinitions, bundledServiceCatalog, PROVIDER_COMMANDS, requestFrame } from '@backend'
 import type { GattService } from '../project/projectFile'
 import { gattFromRecord } from '../../test/storedFrames'
-import { FIRST_WAY_PROVIDER, gattApply, gattProblems, gattRecord, MAX_WAY_PROVIDER, ownGattService, sameGatt } from './gatt'
+import { channelsOf, FIRST_WAY_PROVIDER, gattApply, gattProblems, gattRecord, MAX_WAY_PROVIDER, newGattChannel, ownGattService, sameGatt, servicesOf } from './gatt'
 
 describe('gatt', () => {
   const defs = bundledLinkDefinitions()
@@ -63,5 +63,25 @@ describe('gatt', () => {
     ]
     expect(sameGatt(project, live)).toBe(true)
     expect(ownGattService()?.locked).toBe(true)
+  })
+
+  it('shows the services as channels and makes them of the channels again, a moved one keeping its place', () => {
+    const chr = (provider: number, uuid: number) => ({ provider, chr: uuid, framed: false, name: '' })
+    const services: GattService[] = [{ uuid: 0xee00, characteristics: [chr(16, 0xee01), chr(18, 0xee03)] }, { uuid: 0xef00, characteristics: [chr(17, 0xef01)] }]
+    const channels = channelsOf(services)
+    expect(channels.map((c) => c.provider)).toEqual([16, 17, 18])
+    expect(sameGatt(servicesOf(channels), [])).toBe(false)
+    expect(channelsOf(servicesOf(channels))).toEqual(channels)
+
+    const moved = servicesOf(channels.map((c) => (c.provider === 16 ? { ...c, service: 0xef00 } : c)))
+    expect(moved.find((s) => s.uuid === 0xef00)?.characteristics.map((c) => c.provider)).toEqual([16, 17])
+    expect(channelsOf(moved).map((c) => c.provider)).toEqual([16, 17, 18])
+  })
+
+  it("puts a new channel on UUIDs nothing has, in the service of the project's others", () => {
+    const board = [{ uuid: 0xee00, primary: true, locked: false, characteristics: [] }]
+    const first = newGattChannel([], board, 16, 0xee00)
+    expect(first).toMatchObject({ service: 0xee01, chr: 0xee02, provider: 16 })
+    expect(newGattChannel([first], board, 17, 0xee00)).toMatchObject({ service: 0xee01, chr: 0xee03, provider: 17 })
   })
 })

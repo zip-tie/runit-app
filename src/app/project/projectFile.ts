@@ -109,11 +109,19 @@ export interface SettingsRow {
   readonly cells: readonly number[]
 }
 
+/** What one of the project's channels carries: each number is a port of the board's data matrix (settings/channelRoutes.ts). */
+export interface ChannelRoutes {
+  /** The modules whose data go over it, by their number. */
+  readonly carries?: readonly number[]
+  /** The providers what comes in on it goes out on. */
+  readonly forwards?: readonly number[]
+}
+
 /**
  * What the project adds to the board's Bluetooth, one provider (provider_ble.md): its id, its characteristic (`chr`, a 16-bit
  * UUID: frames go out on it as notifications and come in from it as writes), whether it carries frames, and its name.
  */
-export interface GattCharacteristic {
+export interface GattCharacteristic extends ChannelRoutes {
   readonly provider: number
   readonly chr: number
   readonly framed: boolean
@@ -130,7 +138,7 @@ export interface GattService {
  * A custom MQTT channel the project adds (`provider_mqtt.json`, `SYS_DATA_PROVIDER_TYPE_MQTT`):
  * its provider id, publish topic, subscribe topic filter, and whether it carries framed runIT packets.
  */
-export interface MqttChannel {
+export interface MqttChannel extends ChannelRoutes {
   readonly provider: number
   readonly pubTopic: string
   readonly subTopic: string
@@ -447,8 +455,14 @@ const readLink = (l: unknown): BoardLink | undefined => {
   return l.kind === 'ble' && isBleLink(l.link) ? { kind: 'ble', link: upperAddress(l.link), ...ends } : undefined
 }
 
+const isIdList = (v: unknown): boolean => v === undefined || (Array.isArray(v) && v.every(Number.isInteger))
+const hasRoutes = (c: Record<string, unknown>): boolean => isIdList(c.carries) && isIdList(c.forwards)
+
+const isGattService = (s: unknown): s is GattService => isObject(s)
+  && Number.isInteger(s.uuid) && Array.isArray(s.characteristics) && s.characteristics.every((c) => isObject(c) && Number.isInteger(c.provider) && Number.isInteger(c.chr) && hasRoutes(c))
+
 const isMqttChannel = (c: unknown): c is MqttChannel => isObject(c)
-  && Number.isInteger(c.provider) && typeof c.pubTopic === 'string' && typeof c.subTopic === 'string' && typeof c.framed === 'boolean'
+  && Number.isInteger(c.provider) && typeof c.pubTopic === 'string' && typeof c.subTopic === 'string' && typeof c.framed === 'boolean' && hasRoutes(c)
 
 const readWifi = (raw: unknown): ProjectWifi | 'bad' | undefined => {
   if (raw === undefined) return undefined
@@ -499,7 +513,7 @@ const readPart = (data: Record<string, unknown>): ReadPart => {
   }
   const settings = data.settings ?? emptySettings()
   if (!isObject(settings) || !isObject(settings.values ?? {}) || !isObject(settings.tables ?? {})
-    || (settings.gatt !== undefined && !Array.isArray(settings.gatt))
+    || (settings.gatt !== undefined && (!Array.isArray(settings.gatt) || !settings.gatt.every(isGattService)))
     || (settings.mqttChannels !== undefined && (!Array.isArray(settings.mqttChannels) || !settings.mqttChannels.every(isMqttChannel)))) {
     return { ok: false, error: 'The board settings are not readable.' }
   }

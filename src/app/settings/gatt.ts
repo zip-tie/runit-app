@@ -20,6 +20,30 @@ export const FIRST_WAY_PROVIDER = 0x10
 /** The last provider id a way may have. */
 export const MAX_WAY_PROVIDER = 254
 
+/** One of the project's ways with the service it is in: what the app calls a Bluetooth channel. */
+export interface GattChannel extends GattCharacteristic {
+  readonly service: number
+}
+
+/** The project's channels in the order of their providers, so moving one to another service leaves its place. */
+export const channelsOf = (services: readonly GattService[]): GattChannel[] =>
+  services.flatMap((s) => s.characteristics.map((c) => ({ ...c, service: s.uuid }))).sort((a, b) => a.provider - b.provider)
+
+/** The services the channels make: one per service UUID. */
+export const servicesOf = (channels: readonly GattChannel[]): GattService[] => {
+  const services = new Map<number, GattCharacteristic[]>()
+  for (const { service, ...c } of channels) services.set(service, [...(services.get(service) ?? []), c])
+  return [...services].map(([uuid, characteristics]) => ({ uuid, characteristics }))
+}
+
+/** A new channel on UUIDs nothing uses (`board`: the board's table): in the service of the project's first channel, else in one of its own from `from` on. */
+export const newGattChannel = (channels: readonly GattChannel[], board: readonly LiveGattService[], provider: number, from: number): GattChannel => {
+  const taken = new Set([...board.flatMap((s) => [s.uuid, ...s.characteristics.map((c) => c.uuid)]), ...channels.flatMap((c) => [c.service, c.chr])])
+  const free = (start: number) => { let n = start; while (taken.has(n)) n++; return n }
+  const service = channels[0]?.service ?? free(from)
+  return { service, provider, chr: free(service + 1), framed: false, name: '' }
+}
+
 /** What is wrong with the ways before they go to the board: a provider id of the board's own, one twice. */
 export const gattProblems = (services: readonly GattService[]): string[] => {
   const ways = services.flatMap((s) => s.characteristics.map((c) => ({ ...c, service: s.uuid })))

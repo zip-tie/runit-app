@@ -113,6 +113,27 @@ describe('boardSync', () => {
     expect(asked.filter((l) => l.includes('ATTACH'))).toHaveLength(2)
   })
 
+  it('runs what the channels carry after the channels and the devices are made', async () => {
+    const run: number[] = []
+    const actions = catalog.service('ACTIONS')
+    const { op } = catalog.command(actions, 'RUN_ALL')
+    const request = vi.fn(async (req: { key: number; body: Uint8Array }, opts?: { label?: string }) => {
+      if (req.key === actions.key && req.body[1] === op) run.push(new DataView(req.body.buffer, req.body.byteOffset + 2).getUint32(0, true)) // [dir][op][id u32]
+      if (['PROVIDER', 'SESSION'].some((id) => catalog.service(id).key === req.key)) return new Uint8Array(1) // none of them
+      return new Uint8Array(opts?.label === 'SYS SAFE' ? 5 : 2)
+    })
+    const link = { defs, catalog, state: 'connected', request } as unknown as RunitLink
+    const gatt = [{ uuid: 0xee00, characteristics: [{ provider: 16, chr: 0xee01, framed: false, name: '', carries: [defs.keys.log!] }] }]
+    const devices = [{ id: 40, type: 'pca9685', name: 'PWM', config: { i2c_bus: 1 } }]
+
+    await writeToBoard(link, catalog, board, viewOf({ settings: { values: {}, tables: {}, gatt }, devices }), tag)
+
+    const [made, device, carried] = [catalog.service('BLE').recordId!, ((DEVICE_CLASS << 24) | 40) >>> 0, catalog.service('DATA_MATRIX').recordId!].map((id) => run.indexOf(id))
+    expect(made).toBeGreaterThanOrEqual(0)
+    expect(device).toBeGreaterThan(made!)
+    expect(carried).toBe(run.length - 1)
+  })
+
   it('identifies stale records without ever touching boot list, user actions or Wi-Fi/MQTT records', () => {
     const conn = [...connectionRecords()]
     const staleDev = ((DEVICE_CLASS << 24) | 5) >>> 0

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Cable, CircuitBoard, LifeBuoy, Plug, PlugZap, Radar, Unplug } from 'lucide-react'
-import { errorText, bundledEnums } from '@backend'
+import { bridgeUartProvider, bundledEnums, errorText } from '@backend'
 import type { BridgeWire, FieldValues, RunitLink } from '@backend'
 import { ActionRow, Badge, Button, Card, ChoiceField, DisclosureSection, EditableField, FormGrid, FormRow, PageShell, SegmentedSwitch, Switch, useErrorToast } from '@ui/components'
 import { JsonLayoutRenderer } from '@ui/framework'
@@ -17,6 +17,11 @@ import { boardNameOf } from '../boards/boards'
 import { farEnd, linkKey } from '../linkedBoards/linkedBoards'
 import type { LinkedBoardsState } from '../linkedBoards/useLinkedBoards'
 import { DeadmanFields } from '../routing/DeadmanFields'
+import { ConnectionCard, OtherProviders } from '../routing/ConnectionCards'
+import type { ProviderRegistry } from '../routing/providerRegistry'
+import { ProviderRoutes } from '../routing/ProviderRoutes'
+import { PROV_TYPE, UART_PROVIDER_BASE } from '../routing/routing'
+import type { RoutingState } from '../routing/useRouting'
 import { activate, busAddress, controllerKindOf, controllers, devicesOnBus, holder, isInterfaceType } from './interfaces'
 import type { Controller, ControllerKind } from './interfaces'
 import { SerialTerminal } from './SerialTerminal'
@@ -52,6 +57,10 @@ interface Props {
    */
   remotes: LinkedBoardsState
   onOpenDevice: (id: number) => void
+  /** What the board's UARTs and its USB cable carry. */
+  routing: RoutingState
+  registry: ProviderRegistry
+  onProviderName: (id: number, name: string) => void
   /** Opened from the board profile: a controller turned on goes into the profile (the board makes it at its next start, after
    *  Write), nothing is changed while the profile is locked, and the project's own (the board link, Install, Turn off) is not here. */
   inProfile?: BoardProfileState
@@ -212,6 +221,29 @@ const turnOn = (props: Props, controller: Controller, install: ReturnType<typeof
   if (props.connected && hasPins(d.config ?? {})) void install.install(d.id, d.type, d.config ?? {})
 }
 
+/** What a framed port carries, while the board has its provider. */
+function PortRoutes({ provider, props }: { provider: number; props: Props }) {
+  const { routing, registry } = props
+  if (props.inProfile || !routing.known || !routing.snapshot.providers.some((p) => p.id === provider)) return null
+  return <DisclosureSection label="What it carries"><ProviderRoutes id={provider} routing={routing} registry={registry} /></DisclosureSection>
+}
+
+/** The USB cable, then the UART providers on the board that no port of this page is. */
+function CableCards({ list, props }: { list: readonly Controller[]; props: Props }) {
+  const { routing, registry } = props
+  if (props.inProfile) return null
+  const ports = new Set(list.flatMap((c) => {
+    const held = holder(props.devices.devices, props.project.project, c)
+    return held.kind === 'device' ? [UART_PROVIDER_BASE + held.device.id] : held.kind === 'link' ? [bridgeUartProvider(c.port)] : []
+  }))
+  return (
+    <>
+      <ConnectionCard connection="cable" routing={routing} registry={registry} />
+      <OtherProviders providers={routing.snapshot.providers.filter((p) => p.type === PROV_TYPE.uart && !ports.has(p.id))} routing={routing} registry={registry} onName={props.onProviderName} />
+    </>
+  )
+}
+
 function UartCard({ controller, props }: { controller: Controller; props: Props }) {
   const { project, devices, remotes } = props
   const [wire, setWire] = useState<BridgeWire>({ ...workspaceSpec.bridge.defaultWire, uart: controller.port })
@@ -249,6 +281,7 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
           onDeadman={(deadmanMs) => void remotes.apply(key, { kind: 'uart', wire: { ...shown, deadmanMs } })}
           onSafety={(safety) => void remotes.apply(key, { kind: 'uart', wire: { ...shown, safety } })}
         />
+        <PortRoutes provider={bridgeUartProvider(controller.port)} props={props} />
       </Card>
     )
   }
@@ -259,6 +292,7 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
         <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead={<DeviceName device={d} props={props} locked={lockedOf(d, props)} />}
           actions={<ControllerActions device={d} props={props} install={install} />}>
           <DeviceForm device={d} props={props} kind="uart" locked={lockedOf(d, props)} />
+          <PortRoutes provider={UART_PROVIDER_BASE + d.id} props={props} />
         </Card>
     )
   }
@@ -500,6 +534,7 @@ export function InterfacesScreen(props: Props) {
           nodes={nodes}
           slots={{
             shadowed: () => <ShadowedInterfacesCard list={list} props={props} />,
+            cable: () => <CableCards list={list} props={props} />,
             controllers: () => <>{list.map((c) => <UartCard key={c.port} controller={c} props={props} />)}</>,
             tester: () => <UartTester ports={ports} props={props} />,
           }}

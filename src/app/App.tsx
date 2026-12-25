@@ -14,8 +14,8 @@ import { DebugPanel } from './run/DebugPanel'
 import { useRunSettings } from './run/useRunSettings'
 import { LiveContext } from './run/live'
 import { ProjectScreen } from './project/ProjectScreen'
-import { DEFAULT_PROJECT_MQTT, linksOf, withBoardEntry } from './project/projectFile'
-import type { BoardLink, BoardPart } from './project/projectFile'
+import { DEFAULT_PROJECT_MQTT, withBoardEntry } from './project/projectFile'
+import type { BoardLink } from './project/projectFile'
 import { useBoardView, useProject } from './project/useProject'
 import type { ProjectState } from './project/useProject'
 import { isTyping, nextRedo, nextUndo, onlySteps } from './project/undoOrder'
@@ -39,18 +39,19 @@ import { useAppPrefs } from './appSettings/AppPrefs'
 import { READ_REPLACES, SettingsScreen, SettingsSection } from './settings/SettingsScreen'
 import { FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER } from './settings/gatt'
 import { MqttChannelsSection } from './settings/MqttChannelsCard'
-import { APP_TAB, BOARDS_TAB, CONNECTIONS_TAB, DISPLAY_TAB, I2C_TAB, interfaceTab, POWER_TAB, SPI_TAB, UART_TAB, WIFI_MQTT_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn } from './project/ProjectTabs'
+import { APP_TAB, BLUETOOTH_TAB, BOARDS_TAB, DISPLAY_TAB, I2C_TAB, interfaceTab, POWER_TAB, SPI_TAB, UART_TAB, WIFI_MQTT_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn } from './project/ProjectTabs'
 import { WifiMqttScreen } from './wifi/WifiMqttScreen'
 import { DisplayScreen } from './display/DisplayScreen'
 import { useLinkedBoards } from './linkedBoards/useLinkedBoards'
 import type { LinkedBoardsState } from './linkedBoards/useLinkedBoards'
-import { AWAY_PLATFORM, farEnd, linkedBoardRow } from './linkedBoards/linkedBoards'
+import { AWAY_PLATFORM, linkedBoardRow } from './linkedBoards/linkedBoards'
 import { reachOf, routeOf, routesKey } from './linkedBoards/reach'
 import type { Reach } from './linkedBoards/reach'
 import { useRouting } from './routing/useRouting'
 import { buildProviderRegistry } from './routing/providerRegistry'
-import { ConnectionsScreen } from './routing/ConnectionsScreen'
-import type { WiredConnections } from './routing/ConnectionsScreen'
+import { BluetoothScreen } from './routing/BluetoothScreen'
+import { ConnectionCard, OtherProviders } from './routing/ConnectionCards'
+import { ownProvider, PROV_TYPE } from './routing/routing'
 import { uartProviderNames } from './routing/routing'
 import { BoardsScreen } from './boards/BoardsScreen'
 import { boardDevicesOf, boardNameOf, elsewhere, isKnownRemoteDevice, withBoardAliases, withLinkEnd } from './boards/boards'
@@ -323,7 +324,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boardsOf, library])
   // The board's settings, read as soon as the link is up (the Project view's settings tabs show them).
-  const boardSettings = useBoardSettings(link, state === 'connected', project, powerSettingsOf(project.project, boardProfile.board.power), showError, powerRuns)
+  const ownDevices = useMemo(() => deviceList(project.project, bundledServiceCatalog(), boardProfile.board), [project.project, boardProfile.board])
+  const boardSettings = useBoardSettings(link, state === 'connected', project, powerSettingsOf(project.project, boardProfile.board.power), ownDevices, showError, powerRuns)
   // Written with the project: the board names the project it runs, and which board of it it is (it opens when that
   // board connects).
   const projectName = whole.project.name
@@ -429,8 +431,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // The board profile mode's Devices: the same Devices state over the board's profile alone.
   const profilePart: PartState = { project: boardProfile.project, edit: boardProfile.editPart }
   const boardEditor = useDevices({ link, linkState: state, project: profilePart, profile: boardProfile, scope: 'board', onError: showError })
-  // A provider is called by the user's name, else (a framed UART's) by its device's.
-  const providerNames = useMemo(() => ({ ...uartProviderNames(devices.devices), ...project.project.providerNames }), [devices.devices, project.project.providerNames])
+  // A provider is called by the user's name, a framed UART's by its device's.
+  const providerNames = useMemo(() => ({ ...project.project.providerNames, ...uartProviderNames(devices.devices) }), [devices.devices, project.project.providerNames])
   const routing = useRouting(link, state === 'connected', providerNames, showError)
   const providers = useMemo(() => buildProviderRegistry({ live: routing.snapshot.providers, project: project.project, devices: devices.devices }), [routing.snapshot.providers, project.project, devices.devices])
   useEffect(() => usedIds.add(devices.writtenProgram), [usedIds, devices.writtenProgram])
@@ -443,24 +445,14 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // The variable picked in the tree, as a path: on the canvas a tap on a block offers its pins for it.
   const pickedDraft = code.selected ? draftForVariable(code.tree, code.selected.variable.id) : undefined
   const pickedPath = pickedDraft && toPath(pickedDraft)
-  // The providers and sessions of each board linked with this one too, over that board's own link (Connections). A
-  // provider's name there is an edit of that board's part, with that board's undo.
-  const wired: WiredConnections[] = linksOf(links, id).flatMap((l) => {
-    const board = boardsOf.find((b) => b.id === farEnd(l, id))
-    if (!board) return []
-    const at = reach.get(board.id)
-    const editBoard = { edit: (change: (part: BoardPart) => BoardPart, key?: string) => whole.parts.edit(board.id, change, key) }
-    return [{
-      id: board.id, name: board.name, link: at?.link ?? away, connected: at !== undefined, project: board.part,
-      devices: remoteContext.find((c) => c.boardId === board.id)?.devices ?? [], onName: (provider: number, name: string) => setProviderName(editBoard, provider, name),
-    }]
-  })
+  /** The providers of the project's own Bluetooth and MQTT channels: edited on their tab's cards. */
+  const ownChannels = useMemo(() => new Set([...(project.project.settings.gatt ?? []).flatMap((s) => s.characteristics), ...(project.project.settings.mqttChannels ?? [])].map((c) => c.provider)), [project.project.settings.gatt, project.project.settings.mqttChannels])
   const settingTabs = projectSections(boardSettings.sections, link.defs.keys.project)
   // The Project view opens on its landing page (the project); a board tab is a page reached from it, not remembered.
   const [projectTab, setProjectTab] = useState<string>(PROJECT_TAB)
   // The board profile mode (the board profile's card enters it, the project's leaves it; the frame in its colour): what the board is, apart from the project. Devices
   // is the profile's devices (only the board's own, no actions), Project its page (the profile as a file) and the board's tabs
-  // (Display, Interfaces); no Code, no program, no project settings (Connections, Power). Read and Write act on the profile.
+  // (Display, Interfaces); no Code, no program, no project settings (Bluetooth, Power). Read and Write act on the profile.
   const [profileMode, setProfileMode] = useState(false)
   const interfaceFree = { uart: freeCount(devices.catalog, devices.devices, project.project, 'uart', devices.board.platform), i2c: freeCount(devices.catalog, devices.devices, project.project, 'i2c', devices.board.platform), spi: freeCount(devices.catalog, devices.devices, project.project, 'spi', devices.board.platform) }
   const ed = profileMode ? boardEditor : devices
@@ -510,16 +502,15 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     if (next === 'Project' && view !== 'Project') setProjectTab(PROJECT_TAB)
     setView(next)
   }
-  // The settings the open Project tab shows: a section's own tab, or those shown on Connections or Power, each under its name.
+  // The settings the open Project tab shows: a section's own tab, or those shown on Bluetooth or Power, each under its name.
   const tabSettings = sectionsOn(settingTabs, projectTab)
-  // The top bar's Read of the shown page alone (Connections: the live routing; a settings tab: its values).
-  const [routingReads, setRoutingReads] = useState(0)
+  // The top bar's Read of the shown page alone (Bluetooth: who is on it and what it carries; a settings tab: its values).
   const [wifiReads, setWifiReads] = useState(0)
   const pageSection = view === 'Project' && projectTab.startsWith('settings:') ? tabSettings[0] : undefined
-  const pageRead = view === 'Project' && projectTab === CONNECTIONS_TAB
-    ? { disabled: !routing.connected || !!routing.busy, run: () => { void routing.refresh(); void boardSettings.refreshMqttChannels(); setRoutingReads((n) => n + 1) } }
+  const pageRead = view === 'Project' && (projectTab === BLUETOOTH_TAB || projectTab === UART_TAB) && !profileMode
+    ? { disabled: !routing.connected || !!routing.busy, run: () => void routing.refresh() }
     : view === 'Project' && projectTab === WIFI_MQTT_TAB
-    ? { disabled: state !== 'connected', run: () => setWifiReads((n) => n + 1) }
+    ? { disabled: state !== 'connected', run: () => { void routing.refresh(); void boardSettings.refreshMqttChannels(); setWifiReads((n) => n + 1) } }
     : pageSection
     ? { disabled: !boardSettings.connected || boardSettings.busy !== undefined, run: () => boardSettings.read(pageSection) }
     : undefined
@@ -540,7 +531,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   })
   const pinContext = { devices: devices.devices, board: devices.board }
   const nameOf = (id: number) => devices.devices.find((d) => d.id === id)?.name ?? 'Board'
-  const settingsCards = tabSettings.map((s) => <SettingsSection key={s.service.id} title={projectTab !== POWER_TAB} section={s} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />)
+  const settingsCards = tabSettings.map((s) => <SettingsSection key={s.service.id} {...(projectTab === POWER_TAB ? {} : { title: projectTab === BLUETOOTH_TAB ? 'Your own Bluetooth channels' : s.title })} section={s} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} routing={routing} />)
   // The Devices view's test panel: the selected device's operations, in the details panel while the connection is not open there.
   const testDevice = view === 'Devices' ? ed.selectedDevice : undefined
   const testId = testDevice?.id
@@ -821,6 +812,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                     if (target?.type?.contracts.includes('DISPLAY')) { openTab(DISPLAY_TAB); return }
                     openDevice({ kind: 'device', id })
                   }}
+                  routing={routing} registry={providers} onProviderName={(id, name) => setProviderName(project, id, name)}
                   remotes={remotes} />
             : view === 'Project' && projectTab === POWER_TAB
               ? <PowerDisplayScreen
@@ -841,13 +833,16 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               ? <DisplayScreen devices={profileMode ? boardEditor : devices} owner={profileMode ? profilePart : project} profileMode={profileMode} locked={profileMode && boardProfile.current.locked} {...(simBoard ? { hardware: simBoard } : {})} />
             : view === 'Project' && projectTab.startsWith('settings:') && tabSettings[0]
               ? <SettingsScreen section={tabSettings[0]} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />
-            : projectTab === CONNECTIONS_TAB
-                ? <ConnectionsScreen registry={providers} routing={routing} onName={(id, name) => setProviderName(project, id, name)}
-                    settings={<>{settingsCards}<MqttChannelsSection state={boardSettings} registry={providers} onAfterApply={routing.refresh} /></>}
-                    wired={wired} refresh={routingReads} />
+            : projectTab === BLUETOOTH_TAB
+                ? <BluetoothScreen registry={providers} routing={routing} inProject={ownChannels} onName={(id, name) => setProviderName(project, id, name)} channels={settingsCards} />
                 : projectTab === WIFI_MQTT_TAB
                 ? <WifiMqttScreen link={link} catalog={devices.services.catalog} connected={state === 'connected'} main={main} direct={direct}
-                    wifi={project.project.wifi} onWifi={(wifi) => project.edit((p) => ({ ...p, wifi }), 'wifi')} refresh={wifiReads} />
+                    wifi={project.project.wifi} onWifi={(wifi) => project.edit((p) => ({ ...p, wifi }), 'wifi')} refresh={wifiReads}
+                    connection={<>
+                      <ConnectionCard connection="mqtt" routing={routing} registry={providers} />
+                      <OtherProviders providers={routing.snapshot.providers.filter((p) => p.type === PROV_TYPE.mqtt && !ownProvider(p.id) && !ownChannels.has(p.id))} routing={routing} registry={providers} onName={(id, name) => setProviderName(project, id, name)} />
+                    </>}
+                    channels={<MqttChannelsSection state={boardSettings} registry={providers} routing={routing} />} />
                 : projectTab === BOARDS_TAB
                 ? <BoardsScreen
                     project={project}
