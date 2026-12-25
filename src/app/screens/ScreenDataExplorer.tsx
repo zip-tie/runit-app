@@ -3,7 +3,9 @@ import { Boxes, Cpu } from 'lucide-react'
 import { doneKey, outputKey, variableKey } from '@engine'
 import type { Catalog, Project, Variable } from '@engine'
 import { Badge, PaletteSearch, TreeChildren, TreeDisclosure, TreeSlab, TypeBadge, TypeLead, leadOf, matchesSearch } from '@ui/components'
+import type { LeadKind } from '@ui/components'
 import { blockName, blockPinName, pinsOf } from '../code/blocks'
+import { pinLead } from '../code/PathEditor'
 import type { CodeState } from '../code/useCode'
 import { useLive } from '../run/live'
 import { sameSource, screenSourceLabel, setDragSource } from './screenBindings'
@@ -136,12 +138,12 @@ export function ScreenDataExplorer({ code, program, others = [], catalog, picked
     const mark = own ? {} : { board }
     const bName = blockName(catalog, of.blocks, block.id)
     const pins = pinsOf(catalog, block)?.outputs ?? []
-    const items: { readonly key: string; readonly name: string; readonly source: ScreenSource; readonly lead: 'number' | 'bool'; readonly liveKey: string }[] = [
+    const items: { readonly key: string; readonly name: string; readonly source: ScreenSource; readonly lead: LeadKind; readonly liveKey: string }[] = [
       ...pins.map((p) => ({
         key: `out:${p.index}`,
         name: blockPinName(catalog, block, p.index),
         source: { kind: 'output', block: block.id, pin: p.index, ...mark } as ScreenSource,
-        lead: (p.pin.value === 'bool' || p.pin.value === 'flow' ? 'bool' : 'number') as 'number' | 'bool',
+        lead: pinLead(p.pin.value),
         liveKey: !own ? '' : outputKey(block.id, p.index),
       })),
       {

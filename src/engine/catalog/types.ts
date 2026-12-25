@@ -9,7 +9,7 @@ export type Integration = 'core' | 'contract' | 'custom'
 export type ActivationKind = 'enabled' | 'enable-rising'
 
 /** What a wire carries. `flow` is an execution wire (enable / gate); `object` a whole object of the program; `cell` an element of a pointer object. */
-export type ValueKind = 'bool' | 'int' | 'float' | 'any' | 'object' | 'cell' | 'flow'
+export type ValueKind = 'bool' | 'int' | 'float' | 'any' | 'text' | 'object' | 'cell' | 'flow'
 /** What a field holds. */
 export type FieldType = 'enum' | 'number' | 'boolean' | 'string' | 'pin' | 'device' | 'accessor' | 'action' | 'event' | 'screen' | 'screen_element' | 'mqtt_channel' | 'ble_channel'
 /** The type of a field in the block's state bytes (or in a command's argument struct). */
@@ -108,6 +108,8 @@ export interface PinGroup {
   readonly max: number
   readonly label: 'shown' | 'hidden'
   readonly required: boolean
+  /** Inputs that each take a text besides a number (text: Value). */
+  readonly text?: boolean
   readonly flow?: 'conditional'
 }
 

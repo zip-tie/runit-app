@@ -133,13 +133,21 @@ export const sourceTarget = (ctx: PointerContext, source: Source): Resolution | 
   return written ? resolvePath(ctx.tree, written.path) : undefined
 }
 
+/** Whether `source` is an output that makes a text (text: Text) and writes no variable. */
+export const givesText = (ctx: PointerContext, source: Source): boolean => {
+  if (source.kind !== 'output') return false
+  const block = ctx.blocks.find((b) => b.id === source.block)
+  const type = block && ctx.typeOf(block)
+  return !!type && concretePins(type, block).outputs[source.pin]?.pin.value === 'text'
+}
+
 /** What a pin gets from its source: a text, a number, or either (what the source names is known only at run time, or it reads nothing). */
 export type SourceReads = 'text' | 'number' | 'unknown'
 
 export const sourceReads = (ctx: PointerContext, source: Source | null | undefined): SourceReads => {
   if (!source) return 'unknown'
   const found = sourceTarget(ctx, source)
-  if (!found) return 'number'
+  if (!found) return givesText(ctx, source) ? 'text' : 'number'
   if (!found.ok || found.target.unchecked) return 'unknown'
   return found.target.type === 'str' && found.target.element === null ? 'text' : 'number'
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createEngine, newBlock, type BlockInstance, type Project } from '@engine'
-import { chipLabel, connect, connectWithFlow, copyBlocks, disconnect, fits, headline, headlineText, markStands, newBlockId, pinsOf, sentBy, settingOnPin, sourceLabel, wiresOf, withField, withGroupCount, withKind } from './blocks'
+import { chipLabel, connect, connectWithFlow, copyBlocks, disconnect, fits, headline, headlineText, keepFlow, markStands, newBlockId, pinsOf, sentBy, settingOnPin, sourceLabel, templateOf, templateText, textSources, wiresOf, withField, withGroupCount, withKind, withStartFormula, withTemplate } from './blocks'
 import type { BlockContext } from './blocks'
+import { pinViews } from './canvas/layout'
 
 describe('blocks helpers', () => {
   const engine = createEngine()
@@ -112,12 +113,57 @@ describe('blocks helpers', () => {
     expect(wired('io', 'write')).toMatchObject({ variant: 'write', inputs: [], enables: [source], values: {} })
   })
 
+  it('keeps the values of a text its inputs, in the order the text shows them', () => {
+    const type = engine.catalog.get('text')!
+    const at = (root: string) => ({ kind: 'variable' as const, path: { root, steps: [] } })
+    const start = withStartFormula(type, newBlock('b1', 'text'), undefined)
+    expect([start.editor, start.groups, start.inputs]).toEqual([{ text: '{0}', slots: [{}] }, { inputs: 1 }, [null]])
+
+    const written = withTemplate(start, { text: '{1} of {0}', slots: [{ source: at('a'), decimals: 0 }, { source: at('b'), format: 'time' }, { source: at('gone') }] })
+    expect(written).toMatchObject({ editor: { text: '{0} of {1}', slots: [{ format: 'time' }, { decimals: 0 }] }, groups: { inputs: 2 }, inputs: [at('b'), at('a')] })
+    expect(templateOf(written).slots.map((s) => s.source)).toEqual([at('b'), at('a')])
+
+    const more = withGroupCount(type, written, 'inputs', 3)
+    expect([more.editor, templateOf(more).slots[2]]).toEqual([{ text: '{0} of {1} {2}', slots: [{ format: 'time' }, { decimals: 0 }, {}] }, { source: null }])
+    const less = withGroupCount(type, more, 'inputs', 1)
+    expect([less.editor, less.inputs]).toEqual([{ text: '{0} of  ', slots: [{ format: 'time' }] }, [at('b')]])
+  })
+
+  it('names what a text reads, offers what it can, and runs it after the block that sends a value', () => {
+    const variables = [
+      { id: 'v1', kind: 'value' as const, name: 'temp', type: 'f32' as const, count: 1 },
+      { id: 'v2', kind: 'value' as const, name: 'list', type: 'u8' as const, count: 2 },
+      { id: 'v3', kind: 'value' as const, name: 'mode', type: 'str' as const, count: 8 },
+    ]
+    const text = newBlock('b1', 'text', { editor: { text: 'T {0} {1}', slots: [{}, {}] }, groups: { inputs: 2 }, inputs: [{ kind: 'variable', path: { root: 'v1', steps: [] } }, null] })
+    const ctx = { catalog: engine.catalog, project: { variables, blocks: [newBlock('c1', 'clock'), newBlock('t2', 'text', { name: 'Line' }), text] } }
+    expect(templateText(ctx, text)).toBe('T {temp} {?}')
+    const offered = Object.fromEntries(textSources(ctx, 'b1').map((s) => [s.label, s.type]))
+    expect(offered).toMatchObject({ temp: 'f32', 'list[0]': 'u8', 'list[1]': 'u8', mode: 'str', 'Clock.Hour': 'i32', 'Clock.Time set': 'bool', 'Line.Text': 'str' })
+    expect(Object.keys(offered)).not.toContain('list')
+
+    const hour = { kind: 'output' as const, block: 'c1', pin: 2 }
+    const next = withTemplate(text, { text: '{0}', slots: [{ source: hour }] })
+    expect(keepFlow(ctx.project.blocks, text, next)).toMatchObject({ inputs: [hour], enables: [{ kind: 'eno', block: 'c1' }] })
+    expect(keepFlow(ctx.project.blocks, next, next)).toBe(next)
+  })
+
+  it('leaves the reset of a timer and the parts of a clock off the canvas until they are wired', () => {
+    const shown = (block: BlockInstance) => pinViews({ catalog: engine.catalog, project: { variables: [], blocks: [block] } } as unknown as BlockContext, block)
+    // The timer's header has its preset.
+    expect(shown(newBlock('t1', 'timer')).inputs).toEqual([])
+    expect(shown(newBlock('t1', 'timer', { inputs: [null, { kind: 'eno', block: 'x' }] })).inputs.map((p) => p.title)).toEqual(['Reset'])
+    expect(shown(newBlock('c1', 'clock')).outputs.map((p) => p.title)).toEqual(['Time', 'Uptime'])
+  })
+
   it('offers a text variable where a text is taken only', () => {
     const variables = [{ id: 'v1', kind: 'value' as const, name: 'mode', type: 'str' as const, count: 8 }]
     const ctx = { catalog: engine.catalog, project: { variables, blocks: [] } }
     const source = { kind: 'variable' as const, path: { root: 'v1', steps: [] } }
     const takes = (type: string) => fits(pinsOf(engine.catalog, newBlock('b1', type, { groups: { inputs: 1 } }))!.inputs[0], 'in', sentBy(ctx, source), source)
-    expect([takes('switch'), takes('set'), takes('expr')]).toEqual([true, true, false])
+    expect([takes('switch'), takes('set'), takes('text'), takes('expr')]).toEqual([true, true, true, false])
+    const writes = (type: string) => fits(pinsOf(engine.catalog, newBlock('b1', type))!.outputs[0], 'out', sentBy(ctx, source), source)
+    expect([writes('text'), writes('ramp')]).toEqual([true, false])
   })
 
   it('reads a field of a message: named after it, and a value for any pin once the field is chosen', () => {

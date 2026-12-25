@@ -44,6 +44,7 @@ const expand = (specs: readonly PinSpec[], count: number | undefined, names: (n:
         value: spec.value,
         required: spec.required,
         ...(spec.flow ? { flow: spec.flow } : {}),
+        ...(spec.text ? { text: true } : {}),
         writes: false,
         hints: [],
       }

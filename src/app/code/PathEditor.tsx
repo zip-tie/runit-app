@@ -3,6 +3,7 @@ import { Folder, Plus, X } from 'lucide-react'
 import { appendStep, cutSteps, draftOf, EMPTY_DRAFT, formatDraft, inspectDraft, nextSteps, parseDraft, positionOptions, replaceStep, rootOptions, setRoot, shapeText, toPath } from '@engine'
 import type { DraftStep, ObjectPath, PathDraft, ValueKind, ValueType, Variable } from '@engine'
 import { Badge, Button, FieldError, MenuOption, OptionMenu, TextField, ToggleChip, TypeBadge, TypeLead, leadOf } from '@ui/components'
+import type { LeadKind } from '@ui/components'
 import { pathOf } from './variables'
 import './PathEditor.css'
 
@@ -11,11 +12,11 @@ const MAX_ELEMENTS = 48
 const MAX_CELLS = 8
 
 /** The lead square of what a pin carries. */
-export const pinLead = (value: ValueKind) => (value === 'object' || value === 'cell' ? 'reference' : value === 'bool' || value === 'flow' ? 'bool' : 'number')
+export const pinLead = (value: ValueKind): LeadKind => (value === 'object' || value === 'cell' ? 'reference' : value === 'bool' || value === 'flow' ? 'bool' : value === 'text' ? 'text' : 'number')
 
 /** The type a new variable for a pin gets; none for a pin that takes a whole object. */
 const typeForPin = (value: ValueKind): ValueType | undefined =>
-  value === 'bool' || value === 'flow' ? 'bool' : value === 'int' ? 'i32' : value === 'float' || value === 'any' ? 'f32' : undefined
+  value === 'bool' || value === 'flow' ? 'bool' : value === 'int' ? 'i32' : value === 'float' || value === 'any' ? 'f32' : value === 'text' ? 'str' : undefined
 
 /** A name a variable can have (the engine's rule for a plain path name). */
 const isName = (text: string): boolean => /^[\p{L}_][\p{L}\p{N}_-]*$/u.test(text)

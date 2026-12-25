@@ -8,15 +8,16 @@ import {
 import type { LinkChoice } from '@ui/components'
 import { useLive } from '../run/live'
 import {
-  defaultBindMode, hasDragSource, listScreenSources, readDragSource, screenSourceLabel, sourceLiveKey,
+  bindingLimits, defaultBindMode, hasDragSource, listScreenSources, readDragSource, screenSourceLabel, screenSourceType, sourceLiveKey,
 } from './screenBindings'
 import type { BindMode, BindProp, OtherProgram, PropertyBinding, ScreenSource, ScreenSourceInfo } from './screenBindings'
 import {
   CHART_POINTS, CHART_POINTS_MAX, RADIUS_ROUND, defaultSize, effectiveBackground, hasPoints, hasRange, hasShape, hasValue,
-  inheritedText, kindLabel, lookOf, lvglLook, rangeOf, screenFonts, startScreen, valueRange,
+  inheritedText, kindLabel, lookOf, lvglLook, rangeOf, screenFonts, screenLimits, startScreen, valueRange,
 } from './screens'
 import type { LookProp, ScreenKind, ScreenObject } from './screens'
 import { TemplateEditor } from './TemplateEditor'
+import type { TemplateValues } from './TemplateEditor'
 import type { ScreensState } from './useScreens'
 import './Screens.css'
 
@@ -315,6 +316,14 @@ export function ScreenDetails({ state, program, others, catalog, picked }: {
   const own = defaultSize(o.kind)
   const isStart = o.kind === 'screen' && startScreen(state.screens)?.id === o.id
   const ctx: BindContext = { program, ...(others ? { others } : {}), catalog, picked }
+  const labelValues = useMemo((): TemplateValues<ScreenSource> => ({
+    sources: listScreenSources(program, catalog, others),
+    labelOf: (source) => screenSourceLabel(program, catalog, source, others),
+    typeOf: (source) => screenSourceType(program, catalog, source, others),
+    takesDrop: hasDragSource,
+    dropped: readDragSource,
+    ...(picked ? { picked } : {}),
+  }), [program, catalog, others, picked])
   const bindCount = Object.keys(o.bindings ?? {}).length + (o.textTemplate?.slots.length ? 1 : 0)
   return (
     <div className="screens-details">
@@ -331,10 +340,9 @@ export function ScreenDetails({ state, program, others, catalog, picked }: {
               <TemplateEditor
                 text={o.text ?? ''}
                 template={o.textTemplate}
-                program={program}
-                {...(others ? { others } : {})}
-                catalog={catalog}
-                picked={picked}
+                values={labelValues}
+                limits={{ slots: bindingLimits().slots, template: bindingLimits().templateText, text: screenLimits().text, per: 'label' }}
+                modes
                 onCommit={(nextText, nextTemplate) => state.update(o.id, { text: nextText, textTemplate: nextTemplate }, `text:${o.id}`)}
               />
             </FormRow>
