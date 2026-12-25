@@ -1,7 +1,7 @@
 import type { DeviceRoute, RunitLink } from '@backend'
 import { boardDeviceId } from '../devices/devices'
 import type { ProjectDevice } from '../project/projectFile'
-import type { RemoteBoard } from './useRemotes'
+import type { RemoteBoard } from './useLinkedBoards'
 
 /*
  * The boards the app reaches now, and where it asks for a device of one board's view: on the board the device is on,

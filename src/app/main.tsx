@@ -8,7 +8,7 @@ import './App.css'
 import { initRuntimeBundle } from '@backend'
 import { App } from './App'
 import { AppPrefsProvider } from './appSettings/AppPrefs'
-import { RestApiProvider } from './pilot/RestApi'
+import { RestApiProvider } from './remote/RestApi'
 
 void initRuntimeBundle().finally(() => {
   createRoot(document.getElementById('root')!).render(

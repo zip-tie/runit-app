@@ -50,7 +50,7 @@ describe('the board on the link', () => {
     } as unknown as RunitLink
     const platform = new ProxyPlatform(via, () => target)
     const link = new RunitLink(platform, {
-      defs: { ...defs, frameMax: defs.frameMax - 4 }, // as useRemotes: room for FORWARD's head
+      defs: { ...defs, frameMax: defs.frameMax - 4 }, // as useLinkedBoards: room for FORWARD's head
       reconnect: reconnect ? { delaysMs: [0], openTimeoutMs: 1000 } : false,
       timeoutMs: 100,
     })

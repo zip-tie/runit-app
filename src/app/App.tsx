@@ -42,11 +42,11 @@ import { MqttChannelsSection } from './settings/MqttChannelsCard'
 import { APP_TAB, BOARDS_TAB, CONNECTIONS_TAB, DISPLAY_TAB, I2C_TAB, interfaceTab, POWER_TAB, SPI_TAB, UART_TAB, WIFI_MQTT_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn } from './project/ProjectTabs'
 import { WifiMqttScreen } from './wifi/WifiMqttScreen'
 import { DisplayScreen } from './display/DisplayScreen'
-import { useRemotes } from './remote/useRemotes'
-import type { RemotesState } from './remote/useRemotes'
-import { AWAY_PLATFORM, farEnd, linkedBoardRow } from './remote/remote'
-import { reachOf, routeOf, routesKey } from './remote/reach'
-import type { Reach } from './remote/reach'
+import { useLinkedBoards } from './linkedBoards/useLinkedBoards'
+import type { LinkedBoardsState } from './linkedBoards/useLinkedBoards'
+import { AWAY_PLATFORM, farEnd, linkedBoardRow } from './linkedBoards/linkedBoards'
+import { reachOf, routeOf, routesKey } from './linkedBoards/reach'
+import type { Reach } from './linkedBoards/reach'
 import { useRouting } from './routing/useRouting'
 import { buildProviderRegistry } from './routing/providerRegistry'
 import { ConnectionsScreen } from './routing/ConnectionsScreen'
@@ -89,11 +89,11 @@ import { useScreens } from './screens/useScreens'
 import { useSimDisplay } from './sim/DisplayPicture'
 import { SimulatedHardware } from './sim/SimulatedHardware'
 import { noPictureText } from './sim/simView'
-import { RemoteDetails } from './pilot/RemoteDetails'
-import { RemoteGrid } from './pilot/RemoteGrid'
-import { RemotePalette } from './pilot/RemotePalette'
-import { useRemoteDrive, useRemotePanel, useWidgetLibrary } from './pilot/useRemote'
-import { useRestBoard, useRestRequest } from './pilot/useRestBoard'
+import { RemoteDetails } from './remote/RemoteDetails'
+import { RemoteGrid } from './remote/RemoteGrid'
+import { RemotePalette } from './remote/RemotePalette'
+import { useRemoteDrive, useRemotePanel, useWidgetLibrary } from './remote/useRemote'
+import { useRestBoard, useRestRequest } from './remote/useRestBoard'
 import { ScreensExplorer } from './screens/ScreensExplorer'
 import { WidgetPalette } from './screens/WidgetPalette'
 import { BoardPicture } from './screens/BoardPicture'
@@ -129,7 +129,7 @@ const SCREEN_PALETTES = [['widgets', 'Widgets'], ['screens', 'Screens'], ['vm', 
 type ScreenPalette = (typeof SCREEN_PALETTES)[number][0]
 
 /**
- * The app: its connection to one board, the boards linked with that one (remote/), and a persistent workspace for each
+ * The app: its connection to one board, the boards linked with that one (linkedBoards/), and a persistent workspace for each
  * board of the project. Every board's view is the same thing; which of them the app is connected to is told by the
  * board (boards/). Keeping all the workspaces mounted (the others hidden) preserves Watch Live subscriptions, VM state,
  * console logs, device selection and scroll/tabs across view switches.
@@ -179,7 +179,7 @@ function AppContent() {
   const mainState: LinkState = main.state === 'connected' && connected.board === undefined ? 'connecting' : main.state
   const editLinks = useCallback((change: (links: readonly BoardLink[]) => readonly BoardLink[]) => edit((p) => ({ ...p, links: change(p.links) }), 'links'), [edit])
   const onMet = useCallback((key: string, own: number) => editReported((p) => withLinkEnd(p, key, own)), [editReported])
-  const remotes = useRemotes(main.link, mainState, connected.last, project.project, editLinks, onMet)
+  const remotes = useLinkedBoards(main.link, mainState, connected.last, project.project, editLinks, onMet)
   // One workspace per board (boards/workspaceKeys.ts).
   const keys = useRef<WorkspaceKeys | undefined>(undefined)
   keys.current = workspaceKeys(keys.current, current, boards.map((b) => b.id), shown)
@@ -245,9 +245,9 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   whole: ProjectState
   /** The board the app is connected to, its links to other boards, and those boards as last read. */
   connected: ConnectedBoard
-  remotes: RemotesState
+  remotes: LinkedBoardsState
   linked: ReadonlyMap<string, LinkedBoard>
-  /** The boards the app reaches now (remote/reach.ts), and the link that never opens, for one it does not. */
+  /** The boards the app reaches now (linkedBoards/reach.ts), and the link that never opens, for one it does not. */
   reach: Reach
   away: RunitLink
   /**
@@ -338,7 +338,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
       void refreshSettings()
     },
   }), [foreign, direct, onWritten, onLinkedWritten, refreshSettings, projectTag, project.project.powerManager])
-  // A device of another board is asked for on that board (remote/reach.ts). The link that never opens is no board's.
+  // A device of another board is asked for on that board (linkedBoards/reach.ts). The link that never opens is no board's.
   if (link !== away) link.deviceRoute = (device) => routeOf(project.project.devices, link, reach, device)
   const routes = routesKey(project.project.devices, reach)
   const devices = useDevices({ link, linkState: state, project, view: project.project, profile: boardProfile, remoteContext, routes, ...(direct ? { onWriting: remotes.setWriting } : {}), onError: showError, tag: projectTag, connection })

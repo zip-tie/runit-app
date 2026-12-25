@@ -9,9 +9,9 @@ import workspaceSpec from '../ui-specs/workspace.json'
 import type { BoardProject } from '../project/useProject'
 import { boardView, linkBetween, linksOf, serializeProfile, withBoardEntry } from '../project/projectFile'
 import type { BoardLink, ProjectBoard } from '../project/projectFile'
-import type { RemotesState } from '../remote/useRemotes'
-import { linkKey, linkName, linkStatus } from '../remote/remote'
-import type { Reach } from '../remote/reach'
+import type { LinkedBoardsState } from '../linkedBoards/useLinkedBoards'
+import { linkKey, linkName, linkStatus } from '../linkedBoards/linkedBoards'
+import type { Reach } from '../linkedBoards/reach'
 import { deviceList } from '../devices/devices'
 import { bundledProfiles, entryOf } from '../devices/profileLibrary'
 import { useProfileLibrary } from '../devices/profileStore'
@@ -61,7 +61,7 @@ export function BoardsScreen({ project, connected, remotes, linked, reach, conne
   /** Which board of the project the app is connected to. */
   connected: ConnectedBoard
   /** The connected board's links to the other boards. */
-  remotes: RemotesState
+  remotes: LinkedBoardsState
   /** The linked boards as last read, by link. */
   linked: ReadonlyMap<string, LinkedBoard>
   /** The boards the app reaches now. */
