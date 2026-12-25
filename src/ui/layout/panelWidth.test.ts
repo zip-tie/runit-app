@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error: a plain module of the desktop shell, without types
 import { minimumSize } from '../../../electron/windowSize.mjs'
-import { barWidth, COLLAPSED_WIDTH, fitPanels, FRAME_SPACE, MIN_CENTER, MIN_VIEW, narrowCentre } from './panelWidth'
+import { barWidth, COLLAPSED_WIDTH, fitPanels, FRAME_SPACE, leftAfter, leftIsOpen, MIN_CENTER, MIN_VIEW, narrowCentre } from './panelWidth'
 import type { FrameWants } from './panelWidth'
 
 const want = (over: Partial<FrameWants>): FrameWants => ({
@@ -11,6 +11,27 @@ const centre = (w: FrameWants) => {
   const { left, right, leftShown } = fitPanels(w)
   return w.view - (leftShown ? left : COLLAPSED_WIDTH) - (w.rightOpen ? right : COLLAPSED_WIDTH) - FRAME_SPACE
 }
+
+describe('the left panel while the centre has no use for it', () => {
+  const open = { usual: true, anyway: false }
+  const collapsed = { usual: false, anyway: false }
+
+  it('is collapsed, and as it was before once the centre has a use for it', () => {
+    expect([leftIsOpen(open, true), leftIsOpen(open, false)]).toEqual([false, true])
+    expect([leftIsOpen(collapsed, true), leftIsOpen(collapsed, false)]).toEqual([false, false])
+  })
+
+  it('opens when the user opens it, and collapsing it there again leaves it open elsewhere', () => {
+    const opened = leftAfter(open, true, true)
+    expect(leftIsOpen(opened, true)).toBe(true)
+    const closed = leftAfter(opened, true, false)
+    expect([leftIsOpen(closed, true), leftIsOpen(closed, false)]).toEqual([false, true])
+  })
+
+  it('collapsed where it is used stays collapsed', () => {
+    expect(leftAfter(open, false, false)).toEqual(collapsed)
+  })
+})
 
 describe('fitPanels', () => {
   it('keeps both panels open while the action bar still fits between them', () => {

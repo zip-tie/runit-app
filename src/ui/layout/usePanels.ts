@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { readStored, writeStored } from '../hooks/useStorage'
-import { clampWidth, COLLAPSED_WIDTH, fitPanels, FRAME_GAP, MAX_RIGHT_PANEL, viewWidth } from './panelWidth'
-import type { FrameWants } from './panelWidth'
+import { clampWidth, COLLAPSED_WIDTH, fitPanels, FRAME_GAP, leftAfter, leftIsOpen, MAX_RIGHT_PANEL, viewWidth } from './panelWidth'
+import type { FrameWants, LeftOpen } from './panelWidth'
 
 /** A remembered panel width. */
 function usePanelWidth(key: string, fallback: number) {
@@ -23,11 +23,15 @@ function useViewWidth(): number {
 /**
  * The two side panels of the frame: open or collapsed, how wide, being dragged. The left one is the explorer (open at first), the
  * right one the details (collapsed at first). Widths are remembered; each panel leaves the centre its minimum. `fit` says how they
- * are drawn beside what the bars hold now.
+ * are drawn beside what the bars hold now. `leftUnused`: the centre has no use for the left panel, so it is collapsed until the user
+ * opens it or the centre has a use for it again.
  */
-export function usePanels() {
+export function usePanels(leftUnused: boolean) {
   const view = useViewWidth()
-  const [leftOpen, setLeftOpen] = useState(true)
+  const [left, setLeft] = useState<LeftOpen>({ usual: true, anyway: false })
+  // Opened while unused holds for that time only.
+  if (!leftUnused && left.anyway) setLeft({ ...left, anyway: false })
+  const leftOpen = leftIsOpen(left, leftUnused)
   const [rightOpen, setRightOpen] = useState(false)
   const [leftWidth, setLeftWidth] = usePanelWidth('runit.leftWidth', 260)
   const [rightWidth, setRightWidth] = usePanelWidth('runit.rightWidth', 440)
@@ -36,7 +40,7 @@ export function usePanels() {
   return {
     rightOpen,
     resizing,
-    setLeftOpen,
+    setLeftOpen: (open: boolean) => setLeft((now) => leftAfter(now, leftUnused, open)),
     setRightOpen,
     setResizing,
     fit: (bars: Pick<FrameWants, 'leftButtons' | 'rightButtons' | 'pills'>) => {
