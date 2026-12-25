@@ -122,7 +122,6 @@ describe('Engine', () => {
 
     const own = compile(text(temp))
     expect([...own.ir!.blocks[0]!.state]).toEqual([1, 5, 0, 0, 2, 0, 0xff, 0x20, 0xc2, 0xb0, 0x43])
-    expect(own.ir!.objects[own.ids.outputs.get('b1')!.out[0]!]).toMatchObject({ type: 'str', count: 128 })
     const time = compile(text({ text: 'at {0}', slots: [{ format: 'time' }] }))
     expect([...time.ir!.blocks[0]!.state].slice(4, 6)).toEqual([1, 1])
     expect(compile(text(temp, { outputs: [{ path: { root: 'v2', steps: [] } }] })).ok).toBe(true)
@@ -133,6 +132,34 @@ describe('Engine', () => {
     expect(codes(compile(text({ text: 'no value', slots: [{}] })))).toEqual(['text-slots'])
     expect(codes(compile(text({ text: `{0}${'x'.repeat(128)}`, slots: [{}] })))).toEqual(['text-too-long'])
     expect(codes(compile(text(temp, { inputs: [] })))).toEqual(['pin-unwired'])
+  })
+
+  it('gives a text of its own the room of the longest text its template can write', () => {
+    const value = (id: string, type: 'bool' | 'u8' | 'u32' | 'i32' | 'f32' | 'str', count = 1) => ({ id, kind: 'value' as const, name: id, type, count })
+    const variables = [
+      value('on', 'bool'), value('byte', 'u8'), value('count', 'u32'), value('int', 'i32'), value('temp', 'f32'), value('name', 'str', 16), value('page', 'str', 200),
+      { id: 'made', kind: 'folder' as const, name: 'made', children: [value('label', 'str', 4)], dynamic: true },
+    ]
+    const at = (root: string) => ({ kind: 'variable' as const, path: { root, steps: [] } })
+    const from = (block: string, pin: number) => ({ kind: 'output' as const, block, pin })
+    const room = (text: string, inputs: readonly (ReturnType<typeof at> | ReturnType<typeof from> | { kind: 'eno'; block: string })[] = [], look: object = {}) => {
+      const block = newBlock('b1', 'text', { inputs, groups: { inputs: inputs.length }, editor: { text, slots: inputs.map(() => look) } })
+      const others = [newBlock('clock', 'clock'), newBlock('other', 'text', { editor: { text: 'on', slots: [] } })]
+      const result = engine.compile({ variables, blocks: [...others, block] })
+      expect(result.diagnostics.filter((d) => d.severity === 'error')).toEqual([])
+      return result.ir!.objects[result.ids.outputs.get('b1')!.out[0]!]!.count
+    }
+    expect(room('żaba')).toBe(5)
+    expect(['on', 'byte', 'count', 'int', 'temp', 'name'].map((id) => room('{0}', [at(id)]))).toEqual([2, 3, 10, 11, 42, 16])
+    expect([0, 6].map((decimals) => room('{0}', [at('temp')], { decimals }))).toEqual([40, 47])
+    expect(['time', 'duration'].map((format) => room('{0}', [at('int')], { format }))).toEqual([8, 19])
+    expect(room('{0}, {1}', [at('on'), at('name')])).toBe(20)
+    expect(room('{0}', [from('clock', 0)])).toBe(11)
+    expect(room('{0}', [{ kind: 'eno', block: 'clock' }])).toBe(2)
+    // Never more than the board writes, and all of that where the length is known only at run time.
+    expect(room('{0}', [at('page')])).toBe(128)
+    expect(room('{0}', [from('other', 0)])).toBe(128)
+    expect(room('{0}', [at('label')])).toBe(128)
   })
 
   it('takes the text of a block where a text is taken, not where a number is', () => {
@@ -150,7 +177,7 @@ describe('Engine', () => {
     const variables = [{ id: 'v1', kind: 'value' as const, name: 'stop', type: 'bool' as const, count: 1 }]
     const reset = { kind: 'variable' as const, path: { root: 'v1', steps: [] } }
     const block = engine.compile({ variables, blocks: [newBlock('b1', 'timer', { inputs: [null, reset], values: { pt: 500 } })] }).ir!.blocks[0]!
-    expect([block.inputs.length, block.inputs[0], [...block.state].slice(8, 12)]).toEqual([2, 0xffff, [0xf4, 1, 0, 0]])
+    expect([block.inputs.length, block.inputs[0], [...block.state].slice(4, 8), block.state.length]).toEqual([2, 0xffff, [0xf4, 1, 0, 0], 16])
   })
 
   it('reports invalid project data as diagnostics without throwing', () => {

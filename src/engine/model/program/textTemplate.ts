@@ -1,4 +1,6 @@
 import { firmwareConst, getFirmware } from '../../generated/firmware'
+import { utf8Length } from '../../wire/format/bytes'
+import type { ValueType } from '../variables/variables'
 
 /*
  * A text with values in it, as a label of a screen and the Text block keep it: `Temp: {0} °C`, where `{n}` is slot n and the slots
@@ -64,6 +66,33 @@ export const templateRuns = (text: string): TemplateRun[] => {
 export const templateBytes = (text: string): number[] => {
   const utf8 = new TextEncoder()
   return templateRuns(text).flatMap((run) => (run.kind === 'slot' ? [TEMPLATE_SLOT_MARK] : [...utf8.encode(run.text)]))
+}
+
+/** The longest a value is written by the board (`append_value` in `vm_text.c`): `--` stands for one it cannot read. */
+const longestValue = (type: ValueType, { decimals = 1, format = 'number' }: SlotLook): number => {
+  if (format === 'time') return 'HH:MM:SS'.length
+  if (format === 'duration') return '-277777777777:46:40'.length // 1e15 s, the longest it writes
+  if (type === 'f32') return '-'.length + 39 + (decimals > 0 ? 1 + Math.min(decimals, TEMPLATE_DECIMALS_MAX) : 0) // FLT_MAX has 39 digits
+  return { bool: 2, u8: 3, u32: 10, i32: 11 }[type as Exclude<ValueType, 'f32' | 'str'>]
+}
+
+/**
+ * The bytes a text of its own needs for the longest text a Text block can write: `valueOf` says what slot n reads (`count`: the bytes
+ * of a text), undefined when that is known only at run time. Never more than the board writes (`BLOCK_TEXT_MAX`).
+ */
+export const longestText = (editor: unknown, valueOf: (slot: number) => { readonly type: ValueType; readonly count: number } | undefined): number => {
+  const { text, slots } = textEditorOf(editor)
+  let bytes = 0
+  for (const run of templateRuns(text)) {
+    if (run.kind === 'text') {
+      bytes += utf8Length(run.text)
+      continue
+    }
+    const value = valueOf(run.slot)
+    if (!value) return BLOCK_TEXT_MAX
+    bytes += value.type === 'str' ? Math.max(2, value.count) : longestValue(value.type, slots[run.slot] ?? {})
+  }
+  return Math.max(1, Math.min(BLOCK_TEXT_MAX, bytes))
 }
 
 /** Only the slots the text shows, numbered in its order; a `{n}` with no slot is taken off. */

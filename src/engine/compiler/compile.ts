@@ -10,11 +10,12 @@ import type { ObjectPath, Target } from '../model/paths/paths'
 import { resolvePath } from '../model/paths/paths'
 import { concretePins } from '../model/program/pins'
 import { standInOf } from '../model/program/standIn'
-import { BLOCK_TEXT_MAX } from '../model/program/textTemplate'
-import { givesText, pointerInput, pointerTarget, resolvePointer, sourceReads } from '../model/program/pointers'
+import { longestText } from '../model/program/textTemplate'
+import { givesText, pointerInput, pointerTarget, resolvePointer, sourceReads, sourceTarget } from '../model/program/pointers'
 import type { ConcretePins } from '../model/program/pins'
 import type { BlockInstance, Project, Source } from '../model/program/program'
-import { checkVariables } from '../model/variables/variables'
+import { checkVariables, locate } from '../model/variables/variables'
+import type { ValueType } from '../model/variables/variables'
 import { arenaUsage } from '../wire/load/arena'
 import type { ArenaUsage } from '../wire/load/arena'
 import { checkProgram } from '../wire/load/check'
@@ -87,9 +88,13 @@ export interface CompileResult {
   readonly order: readonly string[]
 }
 
-// An `object` output is a pointer cell the block links (iterate's Item), one element; a `text` one a buffer for the longest text.
-const owned = (value: ValueKind): { readonly type: ObjType; readonly count: number } =>
-  value === 'text' ? { type: 'str', count: BLOCK_TEXT_MAX }
+/** What a source reads: undefined when that is known only at run time. */
+type Known = { readonly type: ValueType; readonly count: number } | undefined
+
+// An `object` output is a pointer cell the block links (iterate's Item), one element; a `text` one a buffer for the longest text its
+// template can give (`valueOf`: what each input reads).
+const owned = (value: ValueKind, editor?: unknown, valueOf: (input: number) => Known = () => undefined): { readonly type: ObjType; readonly count: number } =>
+  value === 'text' ? { type: 'str', count: longestText(editor, valueOf) }
     : { type: value === 'float' || value === 'any' ? 'f32' : value === 'int' ? 'i32' : value === 'object' ? 'ptr' : 'bool', count: 1 }
 
 export const compile = (ctx: CompileContext, project: Project, options: CompileOptions = {}): CompileResult => {
@@ -146,12 +151,27 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
     for (const s of instance.enables) noteUse(s)
   }
 
+  const tree = project.variables
+  /* cells a block may re-link, and what the user marks as known only at run time: no path is folded through them */
+  const live = new Set<string>(flattenVariables(tree).filter((v) => (v.kind === 'folder' || v.kind === 'reference') && v.dynamic).map((v) => v.id))
+  for (const r of resolved.values()) {
+    r.instance.inputs.forEach((source, i) => {
+      if (source?.kind !== 'variable' || r.pins.inputs[i]?.pin.value !== 'cell') return
+      const folder = cellContainer(tree, source.path)
+      if (folder) live.add(folder)
+    })
+    r.instance.outputs.forEach((target, i) => {
+      if (!target || r.pins.outputs[i]?.pin.value !== 'object') return
+      const found = resolvePath(tree, target.path)
+      if (found.ok && found.target.variable.kind === 'reference') live.add(found.target.variable.id)
+    })
+  }
+
   /* 3. the objects blocks write */
   const objects: ObjectDef[] = [...layout.objects]
   const data: DataDef[] = [...layout.data]
   const outputs = new Map<string, { out: (number | undefined)[]; eno?: number }>()
   const outputCount = new Map<string, number>()
-  const tree = project.variables
 
   /** A whole-variable target: the object an output pin writes (`object` outputs may also write a Reference pointer cell). */
   const targetObject = (blockId: string, pin: number, pinValue: ValueKind, path: ObjectPath): number | undefined => {
@@ -186,6 +206,25 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
     return id
   }
 
+  const pointers = { tree, blocks: project.blocks, typeOf: (b: BlockInstance) => resolved.get(b.id)?.type }
+
+  const known = (source: Source | null | undefined): Known => {
+    if (!source) return undefined
+    if (source.kind === 'eno') return { type: 'bool', count: 1 }
+    const found = sourceTarget(pointers, source)
+    if (!found) {
+      const value = source.kind === 'output' ? resolved.get(source.block)?.pins.outputs[source.pin]?.pin.value : undefined
+      const { type } = owned(value ?? 'object')
+      return type === 'ptr' || type === 'str' ? undefined : { type, count: 1 }
+    }
+    if (!found.ok || found.target.unchecked) return undefined
+    const { type, count, element, dynamic, variable } = found.target
+    // A block may put another object in the place of one in a live folder: a longer text, or a text instead of a number.
+    if (type === null || type === 'ptr' || locate(tree, variable.id)?.ancestors.some((folder) => live.has(folder.id))) return undefined
+    if (type !== 'str') return { type, count: 1 }
+    return dynamic || element !== null ? undefined : { type, count }
+  }
+
   for (const id of arrangement.order) {
     const r = resolved.get(id)
     if (!r) continue
@@ -198,31 +237,15 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
     for (let i = 0; i < count; i++) {
       const target = instance.outputs[i]
       const pin = pins.outputs[i]!.pin
-      const object = target ? targetObject(id, i, pin.value, target.path) : newObject(owned(pin.value))
+      const object = target ? targetObject(id, i, pin.value, target.path) : newObject(owned(pin.value, instance.editor, (input) => known(instance.inputs[input])))
       written.out[i] = object
     }
     if (usedEno.has(id) || options.allEnableOuts) written.eno = newObject(owned('bool'))
   }
 
-  /* cells a block may re-link, and what the user marks as known only at run time: no path is folded through them */
-  const live = new Set<string>(flattenVariables(tree).filter((v) => (v.kind === 'folder' || v.kind === 'reference') && v.dynamic).map((v) => v.id))
-  for (const r of resolved.values()) {
-    r.instance.inputs.forEach((source, i) => {
-      if (source?.kind !== 'variable' || r.pins.inputs[i]?.pin.value !== 'cell') return
-      const folder = cellContainer(tree, source.path)
-      if (folder) live.add(folder)
-    })
-    r.instance.outputs.forEach((target, i) => {
-      if (!target || r.pins.outputs[i]?.pin.value !== 'object') return
-      const found = resolvePath(tree, target.path)
-      if (found.ok && found.target.variable.kind === 'reference') live.add(found.target.variable.id)
-    })
-  }
-
   /* 4. accessors, states, blocks */
   const table = new AccessorTable()
   const pathCtx: PathContext = { tree, layout, live, table }
-  const pointers = { tree, blocks: project.blocks, typeOf: (b: BlockInstance) => resolved.get(b.id)?.type }
 
   /** The accessor a source reads through, or undefined (the reason reported). */
   const accessorFor = (blockId: string, side: 'in' | 'en', index: number, pin: Pin | undefined, source: Source): number | undefined => {
