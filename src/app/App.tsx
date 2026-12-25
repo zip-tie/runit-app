@@ -70,6 +70,7 @@ import { CountersSection } from './console/CountersSection'
 import { ConsoleContext, useConsole } from './console/useConsole'
 import { consoleJumps } from './console/jumps'
 import { draftForVariable, toPath } from '@engine'
+import type { Project } from '@engine'
 import { useCode } from './code/useCode'
 import { UsedIds } from './code/usedIds'
 import { VariableDetails, VariablesEditor } from './code/VariableScreen'
@@ -344,7 +345,9 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // A device of another board is asked for on that board (linkedBoards/reach.ts). The link that never opens is no board's.
   if (link !== away) link.deviceRoute = (device) => routeOf(project.project.devices, link, reach, device)
   const routes = routesKey(project.project.devices, reach)
-  const devices = useDevices({ link, linkState: state, project, view: project.project, profile: boardProfile, remoteContext, routes, ...(direct ? { onWriting: remotes.setWriting } : {}), onError: showError, tag: projectTag, connection })
+  /** What Run put on the board (`vm.sent`, below): the errors are read before the VM's state is made. */
+  const [loadedProgram, setLoadedProgram] = useState<Project | undefined>()
+  const devices = useDevices({ link, linkState: state, project, view: project.project, profile: boardProfile, remoteContext, routes, ...(direct ? { onWriting: remotes.setWriting } : {}), onError: showError, tag: projectTag, connection, loadedProgram })
   const pinWord = useCallback((device: number, pin: number) => pinAbout(devices.devices, device, pin), [devices.devices])
   // The simulated board's hardware beside the device or the pin it belongs to.
   const simulated = (device: number, pin?: number) => (direct && main.hardware
@@ -392,7 +395,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   }, [active, twins, id, boardAsks])
   const othersShow = useSyncExternalStore(twins.onShown, () => (boardAsks ? twins.shown() : NO_VALUES))
   const live = useMemo(() => (boardAsks ? { ...vm.live, screen: withBoards(vm.live.screen, othersShow) } : vm.live), [boardAsks, othersShow, vm.live])
-  const { run: runProgram, replaced } = vm
+  const { run: runProgram, replaced, sent } = vm
+  useEffect(() => setLoadedProgram(sent), [sent])
   useEffect(() => replaced(), [replaced, devices.writes])
   const remoteWriter = useRemoteWriter(vm.write, vm.running ? vm.program : undefined)
   const remote = useRemoteDrive(remotePanel, { ...vm, start: (fresh) => runProgram('run', undefined, undefined, undefined, fresh) }, remoteWriter, project.project.program, vm.live, state === 'connected', main.link)

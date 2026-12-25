@@ -8,6 +8,7 @@ import type { LiveView, RunMode } from './run/live'
 import { hasScreens, screenBindingCalls, screenBindingsKey } from './screens/screenBindings'
 import type { BoundScreens, ScreenSource } from './screens/screenBindings'
 import { designTrails, twinPlan } from './screens/twin'
+import { compileForBoard } from './run/boardProgram'
 
 /** How often the board sends how its program runs and its safe state, while connected (two watches, sys_watch.md). */
 const STATUS_EVERY_MS = 1000
@@ -112,11 +113,11 @@ export const isStale = (now: LoadedProgram, loaded: LoadedProgram | undefined, s
   loaded ? loaded.program !== now.program || loaded.bindingsKey !== now.bindingsKey : stored !== undefined && stored !== now.program
 
 /**
- * The program compiled as every way of starting it compiles it, so what one loads another can watch. Throws one line for the
- * user when it does not compile or the project's own checks (`extra`) find a mistake.
+ * The program compiled for the board (`compileForBoard`), so what one way of starting it loads another can watch. Throws one line
+ * for the user when it does not compile or the project's own checks (`extra`) find a mistake.
  */
 export const compileChecked = (engine: Pick<Engine, 'compile'>, program: Project, extra: readonly Diagnostic[] = []): CompileResult => {
-  const base = engine.compile(program, { allEnableOuts: true })
+  const base = compileForBoard(engine, program)
   const errors = [...base.diagnostics, ...extra].filter((d) => d.severity === 'error')
   if (base.ok && errors.length === 0) return base
   throw new Error(`The program has ${errors.length} ${errors.length === 1 ? 'mistake' : 'mistakes'}, fix ${errors.length === 1 ? 'it' : 'them'} first: ${errors[0]?.message ?? 'it does not compile'}`)
@@ -163,6 +164,8 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
    * one is written to (`write`): an object's number means another variable in another program.
    */
   const [mine, setMine] = useState<{ readonly program: Project; readonly result: CompileResult } | undefined>()
+  /** The program this session sent to the board last, one the board refused too: what its errors are about, until it restarts or a Write comes. */
+  const [sent, setSent] = useState<Project | undefined>()
   /** The live view or the debug: what it asked for. */
   const watch = useRef<{ plan: WatchPlan; mode: RunMode } | undefined>(undefined)
   const values = useRef(new LiveValues(holdMs))
@@ -314,6 +317,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     subscribed.current = undefined
     setLoaded(undefined)
     setMine(undefined)
+    setSent(undefined)
     setSelected('continuous')
     stopWatching()
   }, [connected, link, stopWatching])
@@ -342,7 +346,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
   useEffect(() => {
     if (!connected) return
     if (twinOn && real && loaded === undefined && written && stream.current?.program !== written) {
-      const result = engine.compile(written, { allEnableOuts: true })
+      const result = compileForBoard(engine, written)
       stream.current = result.ok ? { program: written, result, reader: engine.telemetry(result) } : undefined
       twinValues.current.clear()
     }
@@ -370,8 +374,8 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
    * Run, in one of three modes. The program of the project is compiled and loaded into the board (RESET, then each frame
    * answered: a frame the board refuses discards the program there), the telemetry asked for (live and debug: the blocks' When
    * done, the variables and the block outputs; debug at the slow-motion factor), then the program started (`SYS SAFE_LEAVE`, then
-   * `EXEC`). A program that is paused and is the one loaded, in the same mode, is only resumed. Every mode compiles with
-   * `allEnableOuts`, so the program Play loads is the one the live view watches (`watchLive`). `fresh`: loaded even then.
+   * `EXEC`). A program that is paused and is the one loaded, in the same mode, is only resumed. Every mode compiles
+   * alike (`compileForBoard`), so the program Play loads is the one the live view watches (`watchLive`). `fresh`: loaded even then.
    */
   const run = useCallback((mode: RunMode = 'run', slow = 1, how: Stepping = 'continuous', stepMs = STEP_MS_BOARD, fresh = false) => {
     if (!connected) return
@@ -384,6 +388,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
       stopWatching()
       setLoaded(undefined)
       setMine(undefined)
+      setSent(program)
       setProgress('Loading the program…')
       let unbound = false
       try {
@@ -467,7 +472,10 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     for (const frame of engine.write(mine.result, writes)) await send(frame, 'VM write')
   }, [mine, engine, send])
   /** A Write put a program on the board: what this session loaded may be there no more. */
-  const replaced = useCallback(() => setMine(undefined), [])
+  const replaced = useCallback(() => {
+    setMine(undefined)
+    setSent(undefined)
+  }, [])
   /** Out of the safe state: the devices resumed, and the program started again when a ready one is loaded and no fault is latched. */
   const leaveSafe = useCallback(() => act(async (proceed) => {
     await services.call('SYS', 'SAFE_LEAVE')
@@ -545,6 +553,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     write,
     /** The program `write` writes to; undefined: this session loaded none, or it may be there no more. */
     program: mine?.program,
+    sent,
     replaced,
     stepping,
     stop,

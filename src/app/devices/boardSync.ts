@@ -12,6 +12,7 @@ import { settingsRecords } from '../settings/settingsRecords'
 import { powerManagerSection, powerRecordId } from './boardProfile'
 import { RENDER, screenDisplay, screenProblems, screensOf, screensSection } from '../screens/screens'
 import { programScreens, screenBindingFrames, sourcesOf } from '../screens/screenBindings'
+import { compileForBoard } from '../run/boardProgram'
 import { powerSettingsOf } from '../settings/settings'
 import { safeReasonOf, STEP_MS_BOARD } from '../useVm'
 import { actionRecordOf, DEVICE_CLASS, DEVICE_COMMANDS, deviceList, deviceProblems, deviceSections, PROJECT_CLASS, PROJECT_RECORD_ID, recordClass, SETTINGS_CLASS, stepFrame, usedDevices, USER_CLASS } from './devices'
@@ -74,7 +75,7 @@ export const programBootSections = (
   if (view.autorun === false) return { kind: 'disabled', sections: [] }
   if (defs.keys.vm === undefined) return { kind: 'empty', sections: [] }
   const engine = createEngine()
-  const result = engine.compile(view.program, { allEnableOuts: true })
+  const result = compileForBoard(engine, view.program)
   const errors = [...result.diagnostics, ...projectDiagnostics(engine.catalog, view, { catalog, devices: deviceList(view, catalog, board) })].filter((d) => d.severity === 'error')
   if (!result.ok || errors.length > 0) {
     return { kind: 'invalid', reason: errors[0]?.message ?? 'program has errors', sections: [] }

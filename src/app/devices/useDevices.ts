@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createEngine } from '@engine'
 import type { Project } from '@engine'
-import { errorText, bundledServiceCatalog, combineResolvers, CommandError, deviceRefs, ErrorInterpreter, lifecycleOf, programRefs, Services } from '@backend'
+import { errorText, bundledServiceCatalog, combineResolvers, CommandError, deviceRefs, ErrorInterpreter, lifecycleOf, Services } from '@backend'
 import type { CatalogEntry, LinkState, RunitLink } from '@backend'
 import type { BoardProfileState, PartState } from './useBoardProfile'
 import { serializeProfile } from '../project/projectFile'
 import type { BoardProfile, BoardView, ProjectAction, ProjectDevice, Step } from '../project/projectFile'
 import { profileDiff } from './profileDiff'
+import { boardRefs } from '../run/boardProgram'
 import { boardLinkKind } from '../linkedBoards/linkedBoards'
 import { boardHoldsJson, chipProblem, otherBoardProfile, readBoardProfile, writeBoardProfile } from './boardProfile'
 import { bootSteps, withBoard } from './boardEditor'
@@ -60,6 +61,8 @@ export interface DevicesOptions {
   readonly onError?: (text: string) => void
   readonly tag?: ProjectTag
   readonly connection?: { readonly foreign: boolean; readonly onWritten: () => void }
+  /** The program this session loaded over the written one (useVm.ts `sent`): the board's errors are about it. */
+  readonly loadedProgram?: Project
 }
 
 /** What a Write would put on the board: the part (or the profile) as text, the program in it, and the project it is of. */
@@ -69,7 +72,7 @@ interface Snapshot {
   readonly project?: string
 }
 
-export function useDevices({ link, linkState, project, view, profile, scope = 'app', remoteContext, routes, onWriting, onError, tag, connection }: DevicesOptions) {
+export function useDevices({ link, linkState, project, view, profile, scope = 'app', remoteContext, routes, onWriting, onError, tag, connection, loadedProgram }: DevicesOptions) {
   // The connected board runs another project than the open one: nothing is put on it until a Write.
   const foreign = connection?.foreign === true
   const catalog = bundledServiceCatalog()
@@ -108,8 +111,8 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
   const pinName = useMemo(() => pinNamer(devices), [devices])
 
   // What the board holds, as the part was at the last write or read: a difference is something to write (the toolbar's
-  // Write). The program on it is the one of that part, compiled: its ids lead an error's objects, accessors and blocks
-  // back to the user's variables and blocks (`programRefs`). A program that does not compile was never written. Another project
+  // Write). The program on it is the one of that part, or the one Run put over it, compiled: its ids lead an error's objects, accessors and blocks
+  // back to the user's variables and blocks (`boardRefs`). A program that does not compile was never written. Another project
   // opened is as its board has it, until it is changed; a board that runs another one than the open has all of it to be written.
   const openProject = tag?.project
   const snapshot = useMemo<Snapshot>(() => (view ? { text: writtenText(view), program: view.program, ...(openProject !== undefined ? { project: openProject } : {}) } : { text: serializeProfile(profile.project) }), [view, profile.project, openProject])
@@ -118,11 +121,7 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
   const synced = kept?.project === snapshot.project ? kept : undefined
   const pending = (connected && foreign) || (synced !== undefined && synced.text !== snapshot.text)
   const writtenProgram = synced?.program
-  const boardRefs = useMemo(() => {
-    if (!writtenProgram) return undefined
-    const result = engine.compile(writtenProgram)
-    return result.ok ? programRefs(writtenProgram, result) : undefined
-  }, [writtenProgram, engine])
+  const programNames = useMemo(() => boardRefs(engine, writtenProgram, loadedProgram), [writtenProgram, loadedProgram, engine])
   // The board's errors name pins as the user does: an alias first, then the devices' names, the project's boards and actions,
   // then the program's variables and blocks. Remote-board refs (`board:<id>/device:<id>`) resolve against that board's own devices.
   const { actions } = project.project
@@ -149,9 +148,9 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
         if (ref.scope?.kind === 'board') return undefined
         const name = ref.kind === 'board' ? boards?.find((b) => b.id === ref.id)?.name : ref.kind === 'action' ? actions.find((a) => a.id === ref.id)?.name : undefined
         return name ? { label: name } : undefined
-      }, boardRefs),
+      }, programNames),
     })
-  }, [catalog, names, devices, remoteContext, boards, actions, boardRefs])
+  }, [catalog, names, devices, remoteContext, boards, actions, programNames])
 
   /** A failure as a user reads it: the root cause of the board's error record, and where. */
   const explain = useCallback((failure: unknown): string => {
