@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { createEngine, newBlock, type Project } from '@engine'
-import { chipLabel, connect, connectWithFlow, copyBlocks, disconnect, markStands, newBlockId, sentBy, sourceLabel, wiresOf, withField } from './blocks'
+import { createEngine, newBlock, type BlockInstance, type Project } from '@engine'
+import { chipLabel, connect, connectWithFlow, copyBlocks, disconnect, fits, headline, headlineText, markStands, newBlockId, pinsOf, sentBy, settingOnPin, sourceLabel, wiresOf, withField, withGroupCount } from './blocks'
+import type { BlockContext } from './blocks'
 
 describe('blocks helpers', () => {
   const engine = createEngine()
@@ -80,6 +81,35 @@ describe('blocks helpers', () => {
     expect(sourceLabel(ctx, { kind: 'output', block: 'e1', pin: 0 })).toBe('Calc.Result')
     expect(sourceLabel(ctx, { kind: 'eno', block: 'e1' })).toBe('Calc.When done')
     expect(sourceLabel(ctx, { kind: 'output', block: 'e2', pin: 0 })).toBe('speed')
+  })
+
+  it('words the constant of Set as the text it writes into a text variable, else as its number', () => {
+    const block = (root: string) => newBlock('s1', 'set', { inputs: [null, { kind: 'variable', path: { root, steps: [] } }], values: { value: 3, text: 'on' } })
+    const words = (root: string) => {
+      const variables = [{ id: 'v1', kind: 'value' as const, name: 'mode', type: 'str' as const, count: 8 }, { id: 'v2', kind: 'value' as const, name: 'speed', type: 'f32' as const, count: 1 }]
+      const ctx = { catalog: engine.catalog, project: { variables, blocks: [block(root)] } } as unknown as BlockContext
+      return [headlineText(headline(ctx, block(root))), settingOnPin(ctx, block(root), 0)]
+    }
+    expect([words('v1'), words('v2')]).toEqual([['mode = "on"', '"on"'], ['speed = 3', '3']])
+  })
+
+  it('calls the cases of a switch by their values, and gives a new one the next free number', () => {
+    const type = engine.catalog.get('switch')!
+    const named = (block: BlockInstance) => pinsOf(engine.catalog, block)!.outputs.map((p) => p.pin.alias)
+    const block = newBlock('s1', 'switch', { groups: { outputs: 3 }, editor: { cases: [5, 4, null] } })
+    expect(named(block)).toEqual(['Case 5', 'Case 4', 'Case 2'])
+    const grown = withGroupCount(type, { ...block, groups: { outputs: 2 } }, 'outputs', 4)
+    expect(named(grown)).toEqual(['Case 5', 'Case 4', 'Case 6', 'Case 7'])
+    expect(named(withGroupCount(type, newBlock('s1', 'switch'), 'outputs', 2))).toEqual(['Case 0', 'Case 1'])
+    expect(named({ ...block, editor: { cases: ['on', 'a very long text of a case', null] } })).toEqual(['Case "on"', 'Case "a very long tex…"', 'Case 2'])
+  })
+
+  it('offers a text variable where a text is taken only', () => {
+    const variables = [{ id: 'v1', kind: 'value' as const, name: 'mode', type: 'str' as const, count: 8 }]
+    const ctx = { catalog: engine.catalog, project: { variables, blocks: [] } }
+    const source = { kind: 'variable' as const, path: { root: 'v1', steps: [] } }
+    const takes = (type: string) => fits(pinsOf(engine.catalog, newBlock('b1', type, { groups: { inputs: 1 } }))!.inputs[0], 'in', sentBy(ctx, source), source)
+    expect([takes('switch'), takes('set'), takes('expr')]).toEqual([true, true, false])
   })
 
   it('reads a field of a message: named after it, and a value for any pin once the field is chosen', () => {

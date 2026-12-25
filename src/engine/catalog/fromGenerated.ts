@@ -91,7 +91,7 @@ const rawType = (v: unknown): RawType | undefined => {
   return (RAW_TYPES.includes(text) ? text : 'bytes') as RawType
 }
 
-const FIELD_TYPES: readonly string[] = ['enum', 'number', 'boolean', 'string', 'pin', 'device', 'accessor', 'action', 'event', 'screen', 'mqtt_channel', 'ble_channel']
+const FIELD_TYPES: readonly string[] = ['enum', 'number', 'boolean', 'string', 'pin', 'device', 'accessor', 'action', 'event', 'screen', 'screen_element', 'mqtt_channel', 'ble_channel']
 
 /** A field type from a block descriptor's vocabulary or a contract argument's (`choice`, `integer`, `bitmask`, `channel`). */
 const fieldType = (v: unknown): FieldType => {
@@ -167,6 +167,12 @@ const field = (raw: Json, enums: EnumTables, override?: Json, fromCommand = fals
   }) as Field
 }
 
+const flatPointer = (v: unknown): Pin['flat'] => {
+  const field = str(obj(v)?.field)
+  const position = str(obj(v)?.position)
+  return field && position ? { field, position } : undefined
+}
+
 const pin = (raw: Json): Pin =>
   defined({
     kind: 'pin' as const,
@@ -177,11 +183,14 @@ const pin = (raw: Json): Pin =>
     required: bool(raw.required) ?? false,
     flow: raw.flow === 'conditional' ? ('conditional' as const) : undefined,
     overrides: str(raw.overrides),
+    overridesText: str(raw.overrides_text),
+    text: bool(raw.text),
     writes: bool(raw.writes) ?? false,
     hidden: bool(raw.hidden),
     hints: hints(raw.hints),
     elementOf: str(raw.element_of),
     position: str(raw.position),
+    flat: flatPointer(raw.flat),
   }) as Pin
 
 const pinSpecs = (v: unknown): readonly PinSpec[] =>

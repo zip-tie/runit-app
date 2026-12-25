@@ -11,7 +11,7 @@ export type ActivationKind = 'enabled' | 'enable-rising'
 /** What a wire carries. `flow` is an execution wire (enable / gate); `object` a whole object of the program; `cell` an element of a pointer object. */
 export type ValueKind = 'bool' | 'int' | 'float' | 'any' | 'object' | 'cell' | 'flow'
 /** What a field holds. */
-export type FieldType = 'enum' | 'number' | 'boolean' | 'string' | 'pin' | 'device' | 'accessor' | 'action' | 'event' | 'screen' | 'mqtt_channel' | 'ble_channel'
+export type FieldType = 'enum' | 'number' | 'boolean' | 'string' | 'pin' | 'device' | 'accessor' | 'action' | 'event' | 'screen' | 'screen_element' | 'mqtt_channel' | 'ble_channel'
 /** The type of a field in the block's state bytes (or in a command's argument struct). */
 export type RawType = 'u8' | 'i8' | 'u16' | 'i16' | 'u32' | 'i32' | 'float' | 'bytes'
 export type InputMode = 'none' | 'optional' | 'required'
@@ -79,6 +79,10 @@ export interface Pin {
   readonly flow?: 'conditional'
   /** An input: the field whose value stands in while the pin is unwired. */
   readonly overrides?: string
+  /** Beside `overrides`: the text field that stands in when the object the block writes is a text (set). Its bytes follow the block's state. */
+  readonly overridesText?: string
+  /** An input that takes a text besides a number (switch: Selector). */
+  readonly text?: boolean
   /** An input the block writes. */
   readonly writes: boolean
   /** The canvas leaves it off the block until it is wired (the details list it always). */
@@ -90,6 +94,8 @@ export interface Pin {
   readonly elementOf?: string
   /** With elementOf: the output holding the element's position (iterate: Index); over an array of numbers the pointer reads Array[position]. */
   readonly position?: string
+  /** With elementOf: while this boolean field is on the pointer walks every base item of nested arrays, `position` its place in the innermost one (iterate: Every base item). */
+  readonly flat?: { readonly field: string; readonly position: string }
 }
 
 /** A run of pins the user adds and removes (the inputs of an expression, the cases of a switch). */

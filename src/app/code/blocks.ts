@@ -1,8 +1,8 @@
 import { blockTitle } from '@engine/model'
 import { HOLE } from './formulaNames'
 import type { FormulaSource } from './formulaNames'
-import { childrenOf, concretePins, draftForVariable, flattenVariables, formatPath, formatSteps, pointerTarget, resolvePath, resolvePointer, toPath, variantOf } from '@engine'
-import type { BlockInstance, BlockType, Catalog, ConcretePin, ConcretePins, Diagnostic, ExpressionLanguage, Field, FieldValue, PathStep, Project, Resolution, Source, ValueKind, Variable, Variant } from '@engine'
+import { CASES_EDITOR, casesOf, childrenOf, concretePins, draftForVariable, flattenVariables, formatPath, formatSteps, pointerTarget, resizeCases, resolvePath, resolvePointer, standInOf, toPath, variantOf } from '@engine'
+import type { BlockInstance, BlockType, Catalog, ConcretePin, ConcretePins, Diagnostic, ExpressionLanguage, Field, FieldValue, PathStep, Pin, Project, Resolution, Source, ValueKind, Variable, Variant } from '@engine'
 
 /*
  * The Code view's blocks, pure: new ids, what a block is called and what its pins read, the words of its header, the wires
@@ -40,6 +40,8 @@ export interface BlockContext {
   readonly actionName: (id: number) => string | undefined
   /** The project's screens (Screens view), by their names. */
   readonly screens: readonly { readonly id: number; readonly name: string }[]
+  /** The elements of those screens, each with the name of its screen. */
+  readonly elements: readonly { readonly id: number; readonly name: string; readonly screen: string }[]
   /** The project's Bluetooth channels the message blocks can use (Project -> Bluetooth), by provider id. */
   readonly bleChannels?: readonly { readonly id: number; readonly name: string }[]
   /** The project's custom MQTT channels (Project -> Wi-Fi & MQTT), by provider id. */
@@ -223,10 +225,10 @@ export const wiresOf = (blocks: readonly BlockInstance[]): Wire[] => {
 /* ---- what fits where ---- */
 
 /**
- * What travels: numbers and booleans cast to each other; a whole object does not. A pointer (iterate's Item, a message, no path
+ * What travels: numbers and booleans cast to each other; a whole object does not, and a text goes only where one is taken. A pointer (iterate's Item, a message, no path
  * into it yet) is an object a path can still narrow to a value (`Item.x`, `Message.temp`), so it goes on a value pin too.
  */
-export type Sent = 'number' | 'bool' | 'object' | 'pointer'
+export type Sent = 'number' | 'bool' | 'text' | 'object' | 'pointer'
 
 const sentOfKind = (value: ValueKind): Sent => (value === 'object' || value === 'cell' ? 'object' : value === 'bool' || value === 'flow' ? 'bool' : 'number')
 
@@ -236,6 +238,7 @@ const sentOfTarget = (resolved: Resolution): Sent => {
   if (resolved.target.unchecked) return 'number'
   const { variable, element } = resolved.target
   if (variable.kind !== 'value') return 'object'
+  if (element === null && variable.type === 'str') return 'text'
   if (element === null && variable.count > 1) return 'object'
   return variable.type === 'bool' ? 'bool' : 'number'
 }
@@ -244,8 +247,8 @@ const sentOfTarget = (resolved: Resolution): Sent => {
 export const sentBy = (ctx: Pick<BlockContext, 'catalog' | 'project'>, source: Source): Sent => {
   if (source.kind === 'eno') return 'bool'
   if (source.kind === 'output') {
-    const pointer = resolvePointer({ tree: ctx.project.variables, blocks: ctx.project.blocks, typeOf: (b) => ctx.catalog.get(b.type) }, source)
-    if (pointer) return pointer.ok && (source.steps?.length || pointer.target.element !== null) ? sentOfTarget(pointer) : 'pointer'
+    const pointer = resolvePointer(pointersOf(ctx), source)
+    if (pointer) return pointer.ok && (source.steps?.length || pointer.target.element !== null || pointer.target.type === 'str') ? sentOfTarget(pointer) : 'pointer'
     const block = ctx.project.blocks.find((b) => b.id === source.block)
     const pin = block && pinsOf(ctx.catalog, block)?.outputs[source.pin]
     return pin ? sentOfKind(pin.pin.value) : 'number'
@@ -256,12 +259,12 @@ export const sentBy = (ctx: Pick<BlockContext, 'catalog' | 'project'>, source: S
 /** Whether a pin takes what is sent: the enables a boolean or a number, an input by its kind, an output only a variable. */
 export const fits = (pin: ConcretePin | undefined, side: PinTarget['side'], sent: Sent, source: Source): boolean => {
   if (side === 'en') return sent === 'number' || sent === 'bool'
-  if (side === 'out') return source.kind === 'variable' && (sent !== 'object' || pin?.pin.value === 'any' || pin?.pin.value === 'object')
+  if (side === 'out') return source.kind === 'variable' && ((sent !== 'object' && sent !== 'text') || pin?.pin.value === 'any' || pin?.pin.value === 'object')
   if (!pin) return false
   if (pin.pin.value === 'object') return true
   // A cell names an element of a folder: only a variable path can.
   if (pin.pin.value === 'cell') return source.kind === 'variable'
-  return sent !== 'object'
+  return sent === 'text' ? !!pin.pin.text : sent !== 'object'
 }
 
 /**
@@ -283,13 +286,14 @@ export const formulaSources = (ctx: Pick<BlockContext, 'catalog' | 'project'>, b
   const outputs = blocks.filter((b) => b.id !== block).flatMap((b) => (pinsOf(ctx.catalog, b)?.outputs ?? []).flatMap((p): FormulaSource[] => {
     const source = blockSource(b.id, p.index)
     // An output that writes a variable is read by that variable's name.
-    if (b.outputs[p.index] || sentBy(ctx, source) === 'object') return []
+    const sent = sentBy(ctx, source)
+    if (b.outputs[p.index] || sent === 'object' || sent === 'text') return []
     const label = sourceLabel(ctx, source)
     const at = (steps: readonly PathStep[]) => {
       const inside = withField(source, steps)
       return resolvePointer({ tree, blocks, typeOf: (x) => ctx.catalog.get(x.type) }, inside)?.ok ? { source: inside, label: sourceLabel(ctx, inside) } : undefined
     }
-    return [{ name: label, label, source, ...(sentBy(ctx, source) === 'pointer' ? { at } : {}) }]
+    return [{ name: label, label, source, ...(sent === 'pointer' ? { at } : {}) }]
   }))
   return [...variables, ...outputs]
 }
@@ -304,9 +308,19 @@ export interface HeadPart {
 
 const numberText = (value: number, unit?: string): string => `${Number.isInteger(value) ? value : Number(value.toFixed(3))}${unit ? ` ${unit}` : ''}`
 
+/** What the engine's pointers and stand-ins are read in: the program and its block types. */
+export const pointersOf = (ctx: Pick<BlockContext, 'catalog' | 'project'>) => ({ tree: ctx.project.variables, blocks: ctx.project.blocks, typeOf: (b: BlockInstance) => ctx.catalog.get(b.type) })
+
+/** The setting that stands for an input while it is not wired (Set's source: its Value, or its Text into a text variable). */
+export const standIn = (ctx: Pick<BlockContext, 'catalog' | 'project'>, block: BlockInstance, pin: Pin): Field | undefined => {
+  const type = ctx.catalog.get(block.type)
+  return type && standInOf(pointersOf(ctx), type, block, pin)?.field
+}
+
 /** A field's value as the header words it: an option's alias, a device or pin by its name, a number with its unit. */
 export const fieldText = (ctx: BlockContext, block: BlockInstance, field: Field): string => {
   const raw: FieldValue | undefined = field.fixed ?? block.values?.[field.id] ?? field.default
+  if (field.type === 'string') return `"${raw ?? ''}"`
   if (raw === undefined) return field.type === 'device' ? 'no device' : '…'
   if (raw === 'any' || (field.any !== undefined && raw === field.any)) return 'any'
   if (field.type === 'enum') {
@@ -330,6 +344,7 @@ export const fieldText = (ctx: BlockContext, block: BlockInstance, field: Field)
   if (field.type === 'event') return ctx.eventName(deviceOf(), raw) ?? String(raw)
   if (field.type === 'action') return ctx.actionName(raw) ?? 'a removed action'
   if (field.type === 'screen') return ctx.screens.find((s) => s.id === raw)?.name ?? 'a removed screen'
+  if (field.type === 'screen_element') return ctx.elements.find((e) => e.id === raw)?.name ?? 'a removed element'
   if (field.type === 'mqtt_channel') return ctx.mqttChannels?.find((c) => c.id === raw)?.name ?? 'a removed MQTT channel'
   if (field.type === 'ble_channel') return ctx.bleChannels?.find((c) => c.id === raw)?.name ?? 'a removed Bluetooth channel'
   return numberText(raw, field.unit)
@@ -385,8 +400,8 @@ export const headline = (ctx: BlockContext, block: BlockInstance, operation = fa
     const input = pins.inputs.find((p) => p.pin.id === name)
     const source = input ? block.inputs[input.index] : undefined
     if (source) return sourceLabel(ctx, source)
-    // An unwired pin that stands for a setting (`overrides`: Set's source, the Value) reads as that setting's value.
-    const stands = input?.pin.overrides ? fields.find((f) => f.id === input.pin.overrides) : undefined
+    // An unwired pin that stands for a setting (Set's source: its Value, or its Text) reads as that setting's value.
+    const stands = input && standIn(ctx, block, input.pin)
     if (stands) return fieldText(ctx, block, stands)
     const field = fields.find((f) => f.id === name)
     if (field) return fieldText(ctx, block, field)
@@ -513,7 +528,9 @@ export const withGroupCount = (type: BlockType, block: BlockInstance, side: 'inp
   const next = Math.max(now.min, Math.min(now.max, count))
   const grouped = { ...block, groups: { ...block.groups, [side]: next } }
   const length = concretePins(type, grouped)[side].length
-  return side === 'inputs' ? { ...grouped, inputs: grouped.inputs.slice(0, length) } : { ...grouped, outputs: grouped.outputs.slice(0, length) }
+  if (side === 'inputs') return { ...grouped, inputs: grouped.inputs.slice(0, length) }
+  const cases = type.editor === CASES_EDITOR ? { editor: { cases: resizeCases(casesOf(block.editor, now.count), next) } } : {}
+  return { ...grouped, ...cases, outputs: grouped.outputs.slice(0, length) }
 }
 
 /* ---- diagnostics ---- */
@@ -530,8 +547,7 @@ export const isBlockTarget = (target: unknown, id: string): boolean =>
 export const settingOnPin = (ctx: BlockContext, block: BlockInstance, index: number): string | undefined => {
   const type = ctx.catalog.get(block.type)
   const pin = pinsOf(ctx.catalog, block)?.inputs[index]?.pin
-  const id = pin?.field ?? pin?.overrides
-  if (!type || id === undefined) return undefined
-  const field = [...type.fields, ...(variantOf(type, block.variant)?.fields ?? [])].find((f) => f.id === id)
-  return field && (field.fixed ?? block.values?.[field.id] ?? field.default) !== undefined ? fieldText(ctx, block, field) : undefined
+  if (!type || !pin) return undefined
+  const field = standIn(ctx, block, pin)
+  return field && (field.type === 'string' || (field.fixed ?? block.values?.[field.id] ?? field.default) !== undefined) ? fieldText(ctx, block, field) : undefined
 }

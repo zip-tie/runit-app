@@ -65,6 +65,8 @@
 .block-pin > .field-error, .block-pin > .path-editor, .block-pin > .form-row { grid-column: 1 / -1; }
 .block-pin.is-editing { padding: 4px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .block-pin-name { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; color: var(--active); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
+.block-pin-name.is-case { overflow: visible; }
+.block-pin-name.is-case > :last-child { flex: 1; min-width: 0; }
 .block-pin-name .object-type-icon { width: 26px; height: 18px; }
 .block-pin-name .object-type-icon svg { width: 13px; height: 13px; }
 .block-pin-source, .block-pin-target { display: flex; align-items: center; gap: 6px; min-width: 0; height: 26px; padding: 0 8px; overflow: hidden; border: 1px dashed var(--divider); border-radius: 4px; background: var(--background); color: var(--muted); font: var(--text-sm) var(--font-mono); text-overflow: ellipsis; white-space: nowrap; cursor: pointer; transition: border-color 120ms ease, color 120ms ease; }

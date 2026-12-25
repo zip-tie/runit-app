@@ -10,7 +10,7 @@ import type { DevicesState } from '../devices/useDevices'
 import type { BoardPart, BoardView } from '../project/projectFile'
 import { mentions } from '../project/references'
 import { bindingProblems, programScreens } from '../screens/screenBindings'
-import { EMPTY_SCREENS, screensOf } from '../screens/screens'
+import { EMPTY_SCREENS, isWidget, screenOf, screensOf } from '../screens/screens'
 import { channelsOf, FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER, messageChannels, newGattChannel, ownGattService, servicesOf } from '../settings/gatt'
 import { findMqttChannelsByTopic, mqttChannelLabel } from '../settings/mqttChannels'
 import type { BoardProject } from '../project/useProject'
@@ -90,14 +90,17 @@ export type ProgramPlace = Pick<BoardView, 'id' | 'program' | 'actions' | 'scree
 const GONE = {
   action: { code: 'action-unknown', message: 'The action it runs is not in the project any more. Choose another one.' },
   screen: { code: 'screen-unknown', message: 'The screen it shows is not in the project any more. Choose another one.' },
+  screen_element: { code: 'screen-element-unknown', message: 'The element it shows or hides is not on a screen of the project any more. Choose another one.' },
   mqtt_channel: { code: 'mqtt-channel-unknown', message: 'This MQTT channel is not in the project. Add one in Project → Wi-Fi & MQTT or choose an existing channel.' },
   ble_channel: { code: 'ble-channel-unknown', message: 'This Bluetooth channel is not in the project, or its Framing is on. Choose another one, or add one in Project → Bluetooth.' },
 } as const
 
+const isGoneKind = (type: string): type is keyof typeof GONE => type in GONE
+
 /**
  * What the compiler cannot tell of a program: whether what it names of the project is there. Every device of a block exists in
  * `devices`, matches the block's contract/type, runs its operation, and (when live board info is available) is installed on the board with the
- * expected type; every action, screen, MQTT and Bluetooth channel is in the project; the screens show values it has (`bindingProblems`).
+ * expected type; every action, screen, element of a screen, MQTT and Bluetooth channel is in the project; the screens show values it has (`bindingProblems`).
  */
 export const projectDiagnostics = (
   catalog: Catalog,
@@ -110,6 +113,7 @@ export const projectDiagnostics = (
   const known: Readonly<Record<keyof typeof GONE, ReadonlySet<number>>> = {
     action: new Set([...onboardActionIds(), ...place.actions.map((a) => a.id)]),
     screen: new Set(screensOf(place.screens ?? EMPTY_SCREENS).map((s) => s.id)),
+    screen_element: new Set((place.screens ?? EMPTY_SCREENS).objects.filter(isWidget).map((o) => o.id)),
     mqtt_channel: new Set((place.settings.mqttChannels ?? []).map((c) => c.provider)),
     ble_channel: new Set(messageChannels(place.settings.gatt ?? []).map((c) => c.provider)),
   }
@@ -166,7 +170,7 @@ export const projectDiagnostics = (
     }
     const fields = [...type.fields, ...(variant?.fields ?? [])]
     for (const field of fields) {
-      if (field.type === 'action' || field.type === 'screen' || field.type === 'mqtt_channel' || field.type === 'ble_channel') {
+      if (isGoneKind(field.type)) {
         const raw = block.values?.[field.id]
         if (typeof raw === 'number' && !wired.has(field.id) && !known[field.type].has(raw)) {
           diagnostics.push({ severity: 'error', ...GONE[field.type], where: { kind: 'block', id: block.id, field: field.id } })
@@ -305,6 +309,7 @@ export function useBlocks(
   /** What the blocks' names and headers are made of: the project, and the names the Devices view gives devices, pins and actions. */
   const ctx = useMemo((): BlockContext => {
     const byId = new Map(devices.devices.map((d) => [d.id, d]))
+    const screens = project.project.screens ?? EMPTY_SCREENS
     const actions = new Map<number, string>([...onboardActions().map((a) => [a.id, a.alias] as const), ...project.project.actions.map((a) => [a.id, a.name] as const)])
     return {
       catalog,
@@ -327,7 +332,8 @@ export function useBlocks(
         return undefined
       },
       actionName: (id) => actions.get(id),
-      screens: screensOf(project.project.screens ?? EMPTY_SCREENS),
+      screens: screensOf(screens),
+      elements: screens.objects.filter(isWidget).map((o) => ({ id: o.id, name: o.name, screen: screenOf(screens, o.id)?.name ?? '' })),
       mqttChannels: (project.project.settings.mqttChannels ?? []).map((ch) => ({
         id: ch.provider,
         name: mqttChannelLabel(ch, project.project.providerNames),

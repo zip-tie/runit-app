@@ -9,7 +9,8 @@ import { flattenVariables } from '../model/variables/variables'
 import type { ObjectPath, Target } from '../model/paths/paths'
 import { resolvePath } from '../model/paths/paths'
 import { concretePins } from '../model/program/pins'
-import { pointerInput, pointerTarget, resolvePointer } from '../model/program/pointers'
+import { standInOf } from '../model/program/standIn'
+import { pointerInput, pointerTarget, resolvePointer, sourceReads } from '../model/program/pointers'
 import type { ConcretePins } from '../model/program/pins'
 import type { BlockInstance, Project, Source } from '../model/program/program'
 import { checkVariables } from '../model/variables/variables'
@@ -300,6 +301,20 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
       return table.intern(def.root, [...def.steps, { kind: 'ref', accessor: table.whole(position) }])
     }
     const found = resolvePointer(pointers, source)!
+    if (pointed.kind === 'leaves') {
+      if (!found.ok) {
+        here('error', found.code, found.message, at)
+        return undefined
+      }
+      const constant = pin?.writes ? pointed.leaves.find((v) => v.writable === false) : undefined
+      if (constant) {
+        here('error', 'ERR_VM_OBJ_NOT_MUTABLE', `'${constant.name}' is a constant: the block cannot write it.`, at)
+        return undefined
+      }
+      const place = outputs.get(source.block)?.out[pointed.position]
+      if (place === undefined) return undefined
+      return table.intern(object, [{ kind: 'literal', value: 0 }, ...(pointed.texts ? [] : [{ kind: 'ref' as const, accessor: table.whole(place) }])])
+    }
     const steps = pointerSteps(pathCtx, pointed.kind === 'open' ? [pointed.root] : pointed.candidates, source.steps ?? [])
     if (!found.ok || !steps.ok) {
       const bad = !found.ok ? found : (steps as Extract<typeof steps, { ok: false }>)
@@ -378,8 +393,9 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
       if (object !== undefined) outputIds.push(object)
     }
 
+    const text = pins.inputs.flatMap((p) => (instance.inputs[p.index] ? [] : [standInOf(pointers, type, instance, p.pin)])).find((s) => s?.textBytes !== undefined)
     const state = encodeState(
-      { type, instance, pins, variant, span: arrangement.spans.get(id), codecs: ctx.codecs, report: onBlock(id) },
+      { type, instance, pins, variant, span: arrangement.spans.get(id), text, reads: (i) => sourceReads(pointers, instance.inputs[i]), codecs: ctx.codecs, report: onBlock(id) },
       wiredFields,
     )
     if (!state) continue

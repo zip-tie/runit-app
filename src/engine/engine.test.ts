@@ -42,6 +42,59 @@ describe('Engine', () => {
     expect(result.frames.length).toBeGreaterThan(1)
   })
 
+  it('writes the text of a set block into a text variable after its state, and its number into any other', () => {
+    const state = (type: 'str' | 'f32', values: Record<string, number | string>) => {
+      const result = engine.compile({
+        variables: [{ id: 'v1', kind: 'value', name: 'dst', type, count: 4 }],
+        blocks: [newBlock('b1', 'set', { inputs: [null, { kind: 'variable', path: { root: 'v1', steps: [] } }], values })],
+      })
+      return result.ir ? [...result.ir.blocks[0]!.state.slice(8)] : result.diagnostics.map((d) => [d.code, d.where.field])
+    }
+    expect(state('str', { text: 'on' })).toEqual([0x6f, 0x6e, 0])
+    expect(state('str', {})).toEqual([0])
+    expect(state('f32', { text: 'on', value: 2 })).toEqual([])
+    // the variable holds bytes: a letter outside ASCII takes more than one
+    expect(state('str', { text: 'żaba' })).toEqual([['text-too-long', 'text']])
+  })
+
+  it('gives each case of a switch its value: a number, its place without one, or a text for a text selector', () => {
+    const selectors = { number: { type: 'f32' as const, count: 1 }, text: { type: 'str' as const, count: 8 } }
+    const state = (selector: keyof typeof selectors, cases: readonly (number | string | null)[]) => {
+      const result = engine.compile({
+        variables: [{ id: 'v1', kind: 'value', name: 'mode', ...selectors[selector] }],
+        blocks: [newBlock('b1', 'switch', { inputs: [{ kind: 'variable', path: { root: 'v1', steps: [] } }], groups: { outputs: cases.length }, editor: { cases } })],
+      })
+      return result.ir ? [...result.ir.blocks[0]!.state] : result.diagnostics.map((d) => [d.code, d.where.pin?.index])
+    }
+    expect(state('number', [null, -2])).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0xfe, 0xff, 0xff, 0xff])
+    expect(state('text', ['go', 7])).toEqual([1, 0, 0, 0, 0x67, 0x6f, 0, 0x37, 0])
+    expect(state('number', [1, null, 1.5, 'on'])).toEqual([['case-twice', 1], ['case-not-integer', 2], ['case-not-number', 3]])
+    expect(state('text', ['go', null, 'go'])).toEqual([['case-empty', 1], ['case-twice', 2]])
+  })
+
+  it('compares a selector known only at run time as a text once a case is one', () => {
+    const kind = (cases: readonly (number | string)[]) => {
+      const rx = newBlock('rx', 'mqtt_recv', { values: { channel: 16 } })
+      const result = engine.compile({
+        variables: [],
+        blocks: [rx, newBlock('b1', 'switch', { inputs: [{ kind: 'output', block: 'rx', pin: 0, steps: [{ kind: 'name', name: 'mode' }] }], groups: { outputs: cases.length }, editor: { cases } })],
+      })
+      return result.ir?.blocks[result.ids.blocks.get('b1')!]!.state[0]
+    }
+    expect([kind([1, 2]), kind([1, 'on'])]).toEqual([0, 1])
+  })
+
+  it('shows a screen, or an element while the block is active or not', () => {
+    const state = (variant: string | undefined, values: Record<string, number>) => {
+      const result = engine.compile({ variables: [], blocks: [newBlock('b1', 'show_screen', { ...(variant ? { variant } : {}), values })] })
+      return result.ir ? [...result.ir.blocks[0]!.state] : result.diagnostics.map((d) => [d.code, d.where.field])
+    }
+    expect(state(undefined, { screen: 3 })).toEqual([3, 0, 0, 0])
+    expect(state('element_on', { element: 9 })).toEqual([9, 0, 1, 0])
+    expect(state('element_off', { element: 9, screen: 3 })).toEqual([9, 0, 2, 0])
+    expect(state('element_on', { screen: 3 })).toEqual([['field-missing', 'element']])
+  })
+
   it('reports invalid project data as diagnostics without throwing', () => {
     const duplicateVars = engine.compile({
       variables: [
