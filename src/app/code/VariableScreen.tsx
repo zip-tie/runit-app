@@ -133,15 +133,12 @@ export function VariableDetails({ code }: { code: CodeState }) {
       <PanelHeader icon={<VariableLead variable={variable} code={code} />} title={pathOf(code.tree, variable.id) ?? variable.name} />
       <CardStack>
         <ErrorsCard match={(target) => isVariableTarget(target, variable.id)} />
-        {variable.kind !== 'reference' && (
+        {variable.kind === 'value' && (
           <Card>
             <div className="code-switches">
-              <Switch checked={variable.subscribed ?? false} label="Subscribe" onChange={(subscribed) => code.update(variable.id, { subscribed })} />
-              {variable.kind === 'value' && <>
               <Switch checked={variable.retained ?? false} label="Keep after restart" onChange={(retained) => code.update(variable.id, { retained })} />
               <Switch checked={variable.protected ?? false} label="Read only for the app" onChange={(on) => code.update(variable.id, { protected: on })} />
               <Switch checked={variable.writable === false} label="Constant" onChange={(constant) => code.update(variable.id, { writable: !constant })} />
-              </>}
             </div>
           </Card>
         )}

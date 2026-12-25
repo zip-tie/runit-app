@@ -22,8 +22,6 @@ interface VariableBase {
    */
   readonly name: string
   readonly description?: string
-  /** The app watches it live (a SUBSCRIBE of its object while the program runs). Not part of the program: the compiler ignores it. */
-  readonly subscribed?: boolean
 }
 
 export interface ValueVariable extends VariableBase {
@@ -137,7 +135,7 @@ export const removeVariable = (tree: readonly Variable[], id: string): Variable[
 export const updateVariable = (
   tree: readonly Variable[],
   id: string,
-  patch: Partial<Omit<ValueVariable, 'kind' | 'id'>> | Partial<Omit<ReferenceVariable, 'kind' | 'id'>> | Partial<Pick<FolderVariable, 'name' | 'description' | 'subscribed' | 'dynamic'>>,
+  patch: Partial<Omit<ValueVariable, 'kind' | 'id'>> | Partial<Omit<ReferenceVariable, 'kind' | 'id'>> | Partial<Pick<FolderVariable, 'name' | 'description' | 'dynamic'>>,
 ): Variable[] => mapTree(tree, (v) => (v.id === id ? ({ ...v, ...patch } as Variable) : v))
 
 /** Moves a variable into another folder (or the top) at `index`. A folder cannot move into itself or into what it holds. */

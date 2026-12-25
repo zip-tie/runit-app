@@ -8,8 +8,8 @@ describe('runtime helpers', () => {
   const compiledProject = () => {
     const result = engine.compile({
       variables: [
-        { id: 'v_u32', kind: 'value', name: 'count', type: 'u32', count: 1, initial: 1, subscribed: true },
-        { id: 'v_f32', kind: 'value', name: 'temp', type: 'f32', count: 1, initial: 2.5, subscribed: true },
+        { id: 'v_u32', kind: 'value', name: 'count', type: 'u32', count: 1, initial: 1 },
+        { id: 'v_f32', kind: 'value', name: 'temp', type: 'f32', count: 1, initial: 2.5 },
         { id: 'v_bool', kind: 'value', name: 'flag', type: 'bool', count: 1, initial: false },
       ],
       blocks: [],
