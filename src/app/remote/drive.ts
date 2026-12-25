@@ -9,7 +9,7 @@ import { restOf } from './panel'
  * stays is flipped by a press.
  *
  * `out` hears every place a control takes; one with steps (`snap`) takes only theirs, so a move within a step says nothing. `releaseHands` lets go of what the page hears only with the focus, the pointer and the
- * keys; the gamepad goes on. `release` lets everything go, when the drive ends. What is sprung and held by nothing goes to rest.
+ * keys; the gamepad goes on. `begin` takes every control with a default there, when the drive begins. `release` lets everything go, when the drive ends. What is sprung and held by nothing goes to rest.
  */
 
 /** From one end to the other with a key held, ms. */
@@ -25,6 +25,8 @@ export interface DriveChannel {
   /** The nearest place the control may take, and how far apart they are; absent: any. */
   readonly snap?: (place: number) => number
   readonly step?: number
+  /** The place of its default; absent: its rest is its kind's, and it begins where it is. */
+  readonly rest?: number
 }
 
 export interface PadState {
@@ -34,6 +36,7 @@ export interface PadState {
   readonly buttons: readonly number[]
 }
 
+const restPlace = (c: DriveChannel): number => c.rest ?? restOf(c.kind)
 const clamp = (n: number) => Math.min(1, Math.max(0, n))
 
 /** An axis past its dead zone, still reaching both ends. */
@@ -63,7 +66,7 @@ export class Drive {
     const next = new Map(channels.map((c) => [c.key, c]))
     for (const [key, channel] of this.channels) {
       if (next.has(key)) continue
-      if (channel.spring) this.move(key, restOf(channel.kind))
+      if (channel.spring) this.move(key, restPlace(channel))
       this.places.delete(key)
       this.moved.delete(key)
       this.touched.delete(key)
@@ -153,13 +156,23 @@ export class Drive {
     for (const c of this.channels.values()) if (this.places.has(c.key)) this.settle(c.key)
   }
 
+  /** The drive begins: a control with a default goes there, whatever the board has. */
+  begin(): void {
+    for (const { key, rest } of this.channels.values()) {
+      if (rest === undefined) continue
+      this.moved.set(key, rest)
+      this.places.set(key, rest)
+      this.out(key, rest)
+    }
+  }
+
   /** Lets everything go: what is sprung goes to its rest. */
   release(): void {
     this.touched.clear()
     this.down.clear()
     this.pressed.clear()
     this.pad = undefined
-    for (const c of this.channels.values()) if (c.spring && this.places.has(c.key)) this.move(c.key, restOf(c.kind))
+    for (const c of this.channels.values()) if (c.spring && this.places.has(c.key)) this.move(c.key, restPlace(c))
   }
 
   /** The gamepad's inputs of a channel, the one that pushes it back taken off the other: -1 to 1; 0 without one. */
@@ -187,13 +200,13 @@ export class Drive {
   private settle(key: string): void {
     const channel = this.channels.get(key)
     if (!channel?.spring || this.touched.has(key)) return
-    const rest = restOf(channel.kind)
+    const rest = restPlace(channel)
     const direction = this.direction(channel)
-    this.move(key, channel.kind === 'flag' ? (direction >= 0.5 ? 1 : 0) : clamp(rest + direction * (1 - rest)))
+    this.move(key, channel.kind === 'flag' ? (direction >= 0.5 ? 1 : 0) : clamp(rest + direction * (direction > 0 ? 1 - rest : rest)))
   }
 
   private moveBy(channel: DriveChannel, way: number): void {
-    this.move(channel.key, clamp((this.moved.get(channel.key) ?? restOf(channel.kind)) + way))
+    this.move(channel.key, clamp((this.moved.get(channel.key) ?? restPlace(channel)) + way))
   }
 
   private move(key: string, to: number): void {
@@ -202,7 +215,7 @@ export class Drive {
     this.moved.set(key, to)
     const place = channel.snap?.(to) ?? to
     // A sprung control nobody moved yet is at rest: going there says nothing new.
-    if (place === (this.places.get(key) ?? (channel.spring ? restOf(channel.kind) : undefined))) return
+    if (place === (this.places.get(key) ?? (channel.spring ? restPlace(channel) : undefined))) return
     this.places.set(key, place)
     this.out(key, place)
   }

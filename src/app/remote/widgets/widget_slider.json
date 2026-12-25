@@ -41,7 +41,7 @@
     },
     {
       "id": "spring",
-      "label": "Back to the start when let go",
+      "label": "Back to the default when let go",
       "type": "switch",
       "default": false
     }

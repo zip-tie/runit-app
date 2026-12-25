@@ -137,7 +137,7 @@ export interface RemoteVm {
 /**
  * The drive: while it is on, the pointer, the keys and the gamepad move the panel's controls and each goes to the variable it is
  * bound to. `toggle` starts it, with the project's `program` loaded and run first when it is not the one that runs (`why`: what is
- * missing for it). It ends when the program does, or the view is left; what is sprung goes to its rest then. A window that loses the
+ * missing for it); a control with a default goes there first. It ends when the program does, or the view is left; what is sprung goes to its rest then. A window that loses the
  * focus lets go of the pointer and the keys only: the gamepad drives on. While it is on, the board the app is connected to (`link`)
  * stops when the app falls silent, unless the panel says not to.
  */
@@ -205,7 +205,8 @@ export function useRemoteDrive(state: RemotePanelState, vm: RemoteVm, writer: Re
       const variable = binding?.source.kind === 'variable' ? remoteById(program, binding.source.id, binding.source.idx) : undefined
       const step = binding && variable && c.kind !== 'flag' ? stepOf(variable.type, binding) : undefined
       return { key: channelKey(w.id, c.id), kind: c.kind, spring: springs(w, def!, c), input: w.input[c.id] ?? {},
-        ...(step === undefined ? {} : { step: step / Math.abs(binding!.to - binding!.from), snap: (place: number) => snapped(place, binding!, step, restOf(c.kind)) }) }
+        ...(binding?.rest === undefined ? {} : { rest: restOf(c.kind, binding) }),
+        ...(step === undefined ? {} : { step: step / Math.abs(binding!.to - binding!.from), snap: (place: number) => snapped(place, binding!, step, restOf(c.kind, binding)) }) }
     })
   })], [panel, library, program])
   useEffect(() => drive.configure(controls), [drive, controls])
@@ -238,6 +239,7 @@ export function useRemoteDrive(state: RemotePanelState, vm: RemoteVm, writer: Re
     window.addEventListener('keydown', down, true)
     window.addEventListener('keyup', up, true)
     window.addEventListener('blur', away)
+    drive.begin()
     let last = performance.now()
     const looks = setInterval(() => {
       const now = performance.now()
@@ -292,7 +294,7 @@ export function useRemoteDrive(state: RemotePanelState, vm: RemoteVm, writer: Re
     const element = binding && elementOf(binding.source)
     const raw = binding && values?.value(sourceLiveKey(binding.source))
     const value = raw === undefined ? undefined : given(element === undefined ? {} : { element }, raw)
-    const place = mine ?? (binding && boardPlace(w, c.id)) ?? (c.dir === 'control' ? drive.place(key) ?? restOf(c.kind) : undefined)
+    const place = mine ?? (binding && boardPlace(w, c.id)) ?? (c.dir === 'control' ? drive.place(key) ?? restOf(c.kind, binding) : undefined)
     const text = mine !== undefined && binding ? textOf(Number((binding.from + (binding.to - binding.from) * mine).toPrecision(5))) : textOf(value)
     const { from, to } = binding ?? usualRange(c.kind)
     const typedNow = c.dir === 'control' && c.kind === 'text' && performance.now() - (moved.current.get(key) ?? -Infinity) < ANSWER_MS ? entered.current.get(key) : undefined

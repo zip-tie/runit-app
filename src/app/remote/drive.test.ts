@@ -45,6 +45,27 @@ describe('the drive', () => {
     expect(sent).toEqual([['slider', 0.25], ['slider', 0.5]])
   })
 
+  it('begins at the default of a control that has one, each time, whatever the board has', () => {
+    const { drive, sent } = driving({ ...SLIDER, rest: 0.5 }, SWITCH, STICK)
+    drive.follow('slider', 0.2)
+    drive.begin()
+    drive.touch('slider', 0.9)
+    drive.release()
+    drive.begin()
+    expect(sent).toEqual([['slider', 0.5], ['slider', 0.9], ['slider', 0.5]])
+    drive.keyDown('KeyE')
+    drive.tick(FULL_TRAVEL_MS / 4, undefined)
+    expect(sent.at(-1)).toEqual(['slider', 0.75])
+  })
+
+  it('takes a sprung control from its default to both ends and back', () => {
+    const { drive, sent } = driving({ ...SLIDER, spring: true, rest: 0.25 })
+    for (const code of ['KeyE', 'KeyQ']) { drive.keyDown(code); drive.keyUp(code) }
+    drive.touch('slider', 0.6)
+    drive.release()
+    expect(sent.map(([, place]) => place)).toEqual([1, 0.25, 0, 0.25, 0.6, 0.25])
+  })
+
   it('goes on from what the board has', () => {
     const { drive, sent } = driving(SLIDER, SWITCH)
     drive.follow('slider', 0.5)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addWidget, COLUMNS, EMPTY_PANEL, isFree, placeWidget, readPanel, removeWidget, updateWidget, withEntry, withInput, withStop, withStopOnLoss } from './panel'
+import { addWidget, COLUMNS, EMPTY_PANEL, isFree, placeWidget, readPanel, removeWidget, restOf, updateWidget, withEntry, withInput, withStop, withStopOnLoss } from './panel'
 import type { RemotePanel } from './panel'
 import { bundledWidgetFiles, widgetLibrary } from './widgetLibrary'
 
@@ -27,7 +27,7 @@ describe('the remote panel', () => {
 
   it('comes back from the project file as it was', () => {
     const bound = updateWidget(two(), 1, (w) => ({
-      ...w, props: { caption: 'Drive' }, bind: { x: { source: { kind: 'variable', id: 'var1' }, from: -1, to: 1, step: 0.05 } }, input: { x: { plus: 'KeyD', minus: 'KeyA', pad: { kind: 'axis', index: 0 }, padMinus: { kind: 'button', index: 6 }, tune: { deadZone: 0.2, expo: 0.5, travelMs: 400 } } },
+      ...w, props: { caption: 'Drive' }, bind: { x: { source: { kind: 'variable', id: 'var1' }, from: -1, to: 1, step: 0.05, rest: 0.5 } }, input: { x: { plus: 'KeyD', minus: 'KeyA', pad: { kind: 'axis', index: 0 }, padMinus: { kind: 'button', index: 6 }, tune: { deadZone: 0.2, expo: 0.5, travelMs: 400 } } },
     }))
     expect(readPanel(JSON.parse(JSON.stringify(bound)))).toEqual(bound)
   })
@@ -39,6 +39,13 @@ describe('the remote panel', () => {
     expect(read?.widgets[1]).toMatchObject({ bind: {}, input: {} })
     expect(readPanel({ widgets: [] })).toBeUndefined()
     expect(readPanel('x')).toBeUndefined()
+  })
+
+  it("has a control's rest at its default, on its scale, else where its kind has it", () => {
+    const servo = { source: { kind: 'variable' as const, id: 'var1' }, from: 0, to: 180 }
+    expect([restOf('level'), restOf('axis'), restOf('level', servo)]).toEqual([0, 0.5, 0])
+    expect([90, 0, 200].map((rest) => restOf('level', { ...servo, rest }))).toEqual([0.5, 0, 1])
+    expect(restOf('level', { ...servo, from: 180, to: 0, rest: 45 })).toBe(0.75)
   })
 
   it('removes a widget and an entry of a record', () => {
