@@ -1,9 +1,10 @@
 import { useLayoutEffect, useState } from 'react'
-import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
+import type { KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { CircleAlert } from 'lucide-react'
 import { ScreenNote } from '@ui/components'
 import { COLUMNS, placeWidget, rowsOf } from './panel'
 import type { Place, RemoteWidget } from './panel'
+import type { Fullscreen } from './useFullscreen'
 import type { RemoteDriveState, RemotePanelState } from './useRemote'
 import { WidgetView } from './WidgetView'
 import './Remote.css'
@@ -36,9 +37,9 @@ const useCell = (rows: number, least: number) => {
 /**
  * The Remote view's centre: the panel's widgets on their cells. While the user drives, the widgets take the pointer; else they are
  * edited: a drag moves one, its corner resizes it, the arrow keys move the selected one (with Shift: resize), Delete removes it. A
- * place another widget has is refused: the widget stays at the last free one.
+ * place another widget has is refused: the widget stays at the last free one. On the full screen it has `bar` above it.
  */
-export function RemoteGrid({ state, drive, onOpenDetails }: { state: RemotePanelState; drive: RemoteDriveState; onOpenDetails: () => void }) {
+export function RemoteGrid({ state, drive, screen, bar, onOpenDetails }: { state: RemotePanelState; drive: RemoteDriveState; screen: Fullscreen; bar: ReactNode; onOpenDetails: () => void }) {
   const { panel, library, driving } = state
   const rows = rowsOf(panel)
   const { setStage, cell } = useCell(rows, driving ? LEAST_CELL.driven : LEAST_CELL.edited)
@@ -80,36 +81,39 @@ export function RemoteGrid({ state, drive, onOpenDetails }: { state: RemotePanel
   }
 
   return (
-    <div className={`remote-stage ${driving ? 'is-driving' : ''}`} ref={setStage} onPointerDown={() => { if (!driving) state.select(undefined) }}>
-      <div className="remote-panel" style={{ width: COLUMNS * cell, height: rows * cell, '--cell': `${cell}px` } as React.CSSProperties}
-        onDragOver={(event) => { if (!driving && event.dataTransfer.types.includes(REMOTE_WIDGET_DRAG)) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' } }}
-        onDrop={(event) => {
-          const def = library.widgets.get(event.dataTransfer.getData(REMOTE_WIDGET_DRAG))
-          if (!def || driving) return
-          event.preventDefault()
-          const box = event.currentTarget.getBoundingClientRect()
-          state.add(def, { x: Math.floor((event.clientX - box.left) / cell), y: Math.floor((event.clientY - box.top) / cell) })
-        }}>
-        {panel.widgets.length === 0 && <ScreenNote className="remote-empty">The panel is empty: click a widget on the left, or drag it here.</ScreenNote>}
-        {panel.widgets.map((widget) => {
-          const def = library.widgets.get(widget.type)
-          const { x, y, w, h } = drag?.id === widget.id ? drag.place : widget
-          const selected = !driving && state.selectedId === widget.id
-          return (
-            <div key={widget.id} className={`remote-widget ${selected ? 'is-selected' : ''}`} style={{ left: x * cell, top: y * cell, width: w * cell, height: h * cell }}>
-              {def
-                ? <div className="remote-face" style={{ zoom: cell / DESIGN_CELL }}><WidgetView widget={widget} def={def} state={drive.shown(widget, def)} {...(driving ? { hands: drive.hands } : {})} /></div>
-                : <div className="remote-unknown" title={`The app has no widget "${widget.type}": put its file into the remote-widgets folder`}><CircleAlert aria-hidden="true" />{widget.type}</div>}
-              {!driving && (
-                <div className="remote-grip" role="button" tabIndex={0} aria-label={`${def?.label ?? widget.type}: move`} aria-pressed={selected}
-                  onPointerDown={(event) => start(event, widget, 'move')} onPointerMove={(event) => move(event, widget)} onPointerUp={() => end(widget)} onPointerCancel={() => setDrag(undefined)}
-                  onFocus={() => state.select(widget.id)} onDoubleClick={onOpenDetails} onKeyDown={(event) => onKey(event, widget)}>
-                  {selected && <span className="remote-corner" aria-hidden="true" onPointerDown={(event) => start(event, widget, 'size')} onPointerMove={(event) => { event.stopPropagation(); move(event, widget) }} onPointerUp={(event) => { event.stopPropagation(); end(widget) }} />}
-                </div>
-              )}
-            </div>
-          )
-        })}
+    <div className="remote-screen" ref={screen.ref}>
+      {screen.on && <div className="remote-bar">{bar}</div>}
+      <div className={`remote-stage ${driving ? 'is-driving' : ''}`} ref={setStage} onPointerDown={() => { if (!driving) state.select(undefined) }}>
+        <div className="remote-panel" style={{ width: COLUMNS * cell, height: rows * cell, '--cell': `${cell}px` } as React.CSSProperties}
+          onDragOver={(event) => { if (!driving && event.dataTransfer.types.includes(REMOTE_WIDGET_DRAG)) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' } }}
+          onDrop={(event) => {
+            const def = library.widgets.get(event.dataTransfer.getData(REMOTE_WIDGET_DRAG))
+            if (!def || driving) return
+            event.preventDefault()
+            const box = event.currentTarget.getBoundingClientRect()
+            state.add(def, { x: Math.floor((event.clientX - box.left) / cell), y: Math.floor((event.clientY - box.top) / cell) })
+          }}>
+          {panel.widgets.length === 0 && <ScreenNote className="remote-empty">The panel is empty: click a widget on the left, or drag it here.</ScreenNote>}
+          {panel.widgets.map((widget) => {
+            const def = library.widgets.get(widget.type)
+            const { x, y, w, h } = drag?.id === widget.id ? drag.place : widget
+            const selected = !driving && state.selectedId === widget.id
+            return (
+              <div key={widget.id} className={`remote-widget ${selected ? 'is-selected' : ''}`} style={{ left: x * cell, top: y * cell, width: w * cell, height: h * cell }}>
+                {def
+                  ? <div className="remote-face" style={{ zoom: cell / DESIGN_CELL }}><WidgetView widget={widget} def={def} state={drive.shown(widget, def)} {...(driving ? { hands: drive.hands } : {})} /></div>
+                  : <div className="remote-unknown" title={`The app has no widget "${widget.type}": put its file into the remote-widgets folder`}><CircleAlert aria-hidden="true" />{widget.type}</div>}
+                {!driving && (
+                  <div className="remote-grip" role="button" tabIndex={0} aria-label={`${def?.label ?? widget.type}: move`} aria-pressed={selected}
+                    onPointerDown={(event) => start(event, widget, 'move')} onPointerMove={(event) => move(event, widget)} onPointerUp={() => end(widget)} onPointerCancel={() => setDrag(undefined)}
+                    onFocus={() => state.select(widget.id)} onDoubleClick={onOpenDetails} onKeyDown={(event) => onKey(event, widget)}>
+                    {selected && <span className="remote-corner" aria-hidden="true" onPointerDown={(event) => start(event, widget, 'size')} onPointerMove={(event) => { event.stopPropagation(); move(event, widget) }} onPointerUp={(event) => { event.stopPropagation(); end(widget) }} />}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
       </div>
     </div>
   )

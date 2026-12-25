@@ -1,5 +1,8 @@
 import { useMemo } from 'react'
-import { FieldError } from '@ui/components'
+import { DisclosureSection, FieldError, ScreenNote } from '@ui/components'
+import { InputFields } from './InputFields'
+import type { InputRow } from './InputFields'
+import { withStop } from './panel'
 import { REMOTE_WIDGET_DRAG } from './RemoteGrid'
 import type { ChannelState, RemotePanelState } from './useRemote'
 import type { WidgetDef } from './widgetLibrary'
@@ -31,7 +34,12 @@ function Sample({ def }: { def: WidgetDef }) {
   )
 }
 
-/** The Remote view's left panel: the widget library as tiles, each drawn as it looks. A click puts a widget at the first free place, a drag where it is let go. */
+const STOP_ROWS: readonly InputRow[] = [{ part: 'plus', label: 'Key', ask: 'Press a key…' }, { part: 'pad', label: 'Gamepad', ask: 'Press a button…' }]
+
+/**
+ * The Remote view's left panel: the widget library as tiles, each drawn as it looks, and what stops the board while the user drives. A
+ * click puts a widget at the first free place, a drag where it is let go.
+ */
 export function RemotePalette({ state }: { state: RemotePanelState }) {
   return (
     <div className="remote-palette-panel">
@@ -46,6 +54,10 @@ export function RemotePalette({ state }: { state: RemotePanelState }) {
             </button>
         ))}
       </div>
+      <DisclosureSection label="Safe stop while in control" defaultOpen={state.panel.stop !== undefined}>
+        <ScreenNote>A key or a gamepad button that does what the STOP button does: the program ends, the devices switch off.</ScreenNote>
+        <InputFields rows={STOP_ROWS} input={state.panel.stop ?? {}} onChange={(stop) => state.edit((panel) => withStop(panel, stop))} />
+      </DisclosureSection>
       {state.library.problems.map((problem) => <FieldError key={problem}>{problem}</FieldError>)}
     </div>
   )

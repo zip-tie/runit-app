@@ -8,7 +8,10 @@
 .remote-tile:hover:not(:disabled) { border-color: var(--accent); }
 .remote-tile:disabled { opacity: 0.5; cursor: default; }
 
-.remote-stage { display: flex; width: 100%; height: 100%; overflow: auto; }
+.remote-screen { display: flex; flex-direction: column; width: 100%; height: 100%; background: var(--background); }
+/* The full screen's own bar: the shell's toolbar is not on it. */
+.remote-bar { display: flex; flex: none; align-items: center; gap: 8px; min-height: 40px; padding: 4px 12px; border-bottom: 1px solid var(--divider); background: var(--panel); }
+.remote-stage { display: flex; flex: 1; width: 100%; min-height: 0; overflow: auto; }
 .remote-panel { position: relative; flex: none; margin: auto; }
 .remote-stage:not(.is-driving) .remote-panel { border-radius: 4px; background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px); background-position: calc(var(--cell) / -2) calc(var(--cell) / -2); background-size: var(--cell) var(--cell); }
 .remote-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
@@ -29,3 +32,8 @@
 .remote-bind { display: flex; gap: 6px; min-width: 0; }
 .remote-bind > :first-child { flex: 1; min-width: 0; justify-content: flex-start; }
 .remote-bind-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The toolbar's switch keeps its track where the room is short, and gives up its text first. */
+.remote-guard { display: flex; flex: 0 1 auto; min-width: 56px; }
+.remote-guard .switch { min-width: 0; }
+.remote-guard .switch-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

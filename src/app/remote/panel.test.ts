@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addWidget, COLUMNS, EMPTY_PANEL, isFree, placeWidget, readPanel, removeWidget, updateWidget, withEntry } from './panel'
+import { addWidget, COLUMNS, EMPTY_PANEL, isFree, placeWidget, readPanel, removeWidget, updateWidget, withEntry, withInput, withStop, withStopOnLoss } from './panel'
 import type { RemotePanel } from './panel'
 import { bundledWidgetFiles, widgetLibrary } from './widgetLibrary'
 
@@ -27,7 +27,7 @@ describe('the remote panel', () => {
 
   it('comes back from the project file as it was', () => {
     const bound = updateWidget(two(), 1, (w) => ({
-      ...w, props: { caption: 'Drive' }, bind: { x: { source: { kind: 'variable', id: 'var1' }, from: -1, to: 1 } }, input: { x: { plus: 'KeyD', minus: 'KeyA', pad: { kind: 'axis', index: 0 } } },
+      ...w, props: { caption: 'Drive' }, bind: { x: { source: { kind: 'variable', id: 'var1' }, from: -1, to: 1 } }, input: { x: { plus: 'KeyD', minus: 'KeyA', pad: { kind: 'axis', index: 0 }, padMinus: { kind: 'button', index: 6 }, tune: { deadZone: 0.2, expo: 0.5, travelMs: 400 } } },
     }))
     expect(readPanel(JSON.parse(JSON.stringify(bound)))).toEqual(bound)
   })
@@ -44,5 +44,24 @@ describe('the remote panel', () => {
   it('removes a widget and an entry of a record', () => {
     expect(removeWidget(two(), 1).widgets.map((w) => w.id)).toEqual([2])
     expect(withEntry({ a: 1, b: 2 }, 'a', undefined)).toEqual({ b: 2 })
+  })
+  it('keeps what stops the board through every edit and the project file', () => {
+    const guarded = withStop(withStopOnLoss(two(), false), { pad: { kind: 'button', index: 1 } })
+    const edited = removeWidget(updateWidget(addWidget(guarded, lamp).panel, 1, (w) => ({ ...w, y: 2 })), 2)
+    expect(edited).toMatchObject({ stopOnLoss: false, stop: { pad: { index: 1 } } })
+    expect(readPanel(JSON.parse(JSON.stringify(edited)))).toEqual(edited)
+    expect(readPanel({ widgets: [], stopOnLoss: false })).toEqual({ widgets: [], stopOnLoss: false })
+    expect(withStop(withStopOnLoss(guarded, true), undefined)).toEqual(two())
+  })
+
+  it('does not take an input that is tuned out of bounds', () => {
+    const [first] = two().widgets
+    const inputs = [{ tune: { expo: 2 } }, { tune: { deadZone: 1 } }, { tune: { travelMs: 0 } }, { padMinus: { kind: 'axis' } }]
+    expect(inputs.map((x) => readPanel({ widgets: [{ ...first, input: { x } }] })?.widgets[0]!.input)).toEqual([{}, {}, {}, {}])
+  })
+
+  it('sets and takes off a part of an input', () => {
+    expect(withInput({ plus: 'KeyW' }, 'pad', { kind: 'button', index: 7 })).toEqual({ plus: 'KeyW', pad: { kind: 'button', index: 7 } })
+    expect(withInput({ plus: 'KeyW' }, 'plus', undefined)).toBeUndefined()
   })
 })

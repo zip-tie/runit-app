@@ -23,9 +23,9 @@ const gamepad = (): Gamepad | undefined => navigator.getGamepads().find((pad): p
 
 export const padName = (): string | undefined => gamepad()?.id.replace(/\s*\(.*\)$/, '')
 
-/** The gamepad as it is now; undefined without one, or while the window has no focus: what the user does then is meant for another. */
+/** The gamepad as it is now, whichever window has the focus; undefined without one, or on a hidden page: a browser does not move it on there. */
 export const readPad = (): PadState | undefined => {
-  const pad = document.hasFocus() ? gamepad() : undefined
+  const pad = document.hidden ? undefined : gamepad()
   return pad && { axes: pad.axes, buttons: pad.buttons.map((b) => b.value) }
 }
 

@@ -54,6 +54,8 @@ export interface SessionInfo {
   readonly buildId: number
   /** The board ends this session after this much silence; 0: never. */
   readonly deadmanMs: number
+  /** That end puts the board into its safe state. */
+  readonly safety: boolean
 }
 
 export interface StreamFrame {

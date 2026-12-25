@@ -93,6 +93,7 @@ import { RemoteDetails } from './remote/RemoteDetails'
 import { RemoteGrid } from './remote/RemoteGrid'
 import { RemotePalette } from './remote/RemotePalette'
 import { useRemoteDrive, useRemotePanel, useWidgetLibrary } from './remote/useRemote'
+import { useFullscreen } from './remote/useFullscreen'
 import { useRestBoard, useRestRequest } from './remote/useRestBoard'
 import { ScreensExplorer } from './screens/ScreensExplorer'
 import { WidgetPalette } from './screens/WidgetPalette'
@@ -113,7 +114,7 @@ import { SummaryCard } from './shell/SummaryCard'
 import { ToolbarButton } from './shell/ToolbarButton'
 import { leftViews, ViewButton, ViewTabs } from './shell/ViewTabs'
 import type { ViewName } from './shell/ViewTabs'
-import { CodeTools, ConsoleTools, RemoteTools, ScreensTools } from './shell/ViewTools'
+import { CodeTools, ConsoleTools, RemoteBar, RemoteTools, ScreensTools } from './shell/ViewTools'
 
 /**
  * Code has two screens, switched by the first button of the action bar: the details (lists and forms) and the canvas (a drawing
@@ -391,7 +392,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const live = useMemo(() => (boardAsks ? { ...vm.live, screen: withBoards(vm.live.screen, othersShow) } : vm.live), [boardAsks, othersShow, vm.live])
   const { run: runProgram, replaced } = vm
   useEffect(() => replaced(), [replaced, devices.writes])
-  const remote = useRemoteDrive(remotePanel, { ...vm, start: (fresh) => runProgram('run', undefined, undefined, undefined, fresh) }, project.project.program, vm.live, state === 'connected')
+  const remote = useRemoteDrive(remotePanel, { ...vm, start: (fresh) => runProgram('run', undefined, undefined, undefined, fresh) }, project.project.program, vm.live, state === 'connected', main.link)
+  const remoteScreen = useFullscreen()
   useRestBoard({
     project: projectName, board: boardNameOf(whole.project, id) ?? '', connected: state === 'connected', running: vm.running, safe: vm.safe !== undefined, busy: vm.busy, program: vm.program, values: vm.live.screen,
     write: vm.write, wanted: project.project.program, start: (fresh) => runProgram('run', undefined, undefined, undefined, fresh), stop: vm.safeStop,
@@ -768,7 +770,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               {view === 'Code' && <CodeTools blocks={blocks} canvas={codeMode === 'canvas'} details={details} />}
               {view === 'Console' && <ConsoleTools state={board} shown={consoleShown(board, jumps, consoleShow, consoleSubject)} onClear={() => clearConsole(board, jumps, consoleShow, consoleSubject)} />}
               {view === 'Screens' && <ScreensTools screens={screens} connected={state === 'connected'} details={details} {...(simBoard && screens.display ? { real: { on: pictured !== undefined, toggle: () => setRealPicture(!realPicture), ...(simDisplay ? {} : { none: noPictureText(devices.isPresent(screens.display.id)) }) } } : {})} />}
-              {view === 'Remote' && <RemoteTools state={remotePanel} drive={remote} details={details} />}
+              {view === 'Remote' && <RemoteTools state={remotePanel} drive={remote} screen={remoteScreen} details={details} />}
               {behind && (
                 <ToolbarButton className="remote-mark" label={`Showing board ${shownName}: go to ${connectedName}, the connected board`} help="This view is not of the board the app is connected to: everything here is this board's, reached through the connected one while the two are linked. A click goes to the connected board."
                   title={`Everything here is ${shownName}. The app is connected to ${connectedName}: click to show it`} onClick={() => onShow(connected.board!)}>
@@ -801,7 +803,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
             : view === 'Code' && codeMode === 'details'
             ? (codePalette === 'blocks' ? <BlocksList blocks={blocks} /> : <VariablesEditor code={pickVariable} />)
             : view === 'Remote'
-            ? <RemoteGrid state={remotePanel} drive={remote} onOpenDetails={openDetails} />
+            ? <RemoteGrid state={remotePanel} drive={remote} screen={remoteScreen} bar={<RemoteBar state={remotePanel} drive={remote} screen={remoteScreen} safe={vm.safe !== undefined} stop={safeStopButton} />} onOpenDetails={openDetails} />
             : view === 'Screens' && pictured && simDisplay && screens.display
             ? <BoardPicture hardware={pictured} control={simDisplay} name={screens.display.name} />
             : view === 'Screens'

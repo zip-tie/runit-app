@@ -1,15 +1,15 @@
-import type { ChannelInput } from './panel'
+import type { ChannelInput, PadInput } from './panel'
 import type { ChannelKind } from './widgetLibrary'
 import { restOf } from './panel'
 
 /*
  * What moves the controls, pure: the pointer, a gamepad and the keyboard, as places 0 to 1 of each channel. The pointer comes
  * before the gamepad, the gamepad before the keys. A sprung control follows what holds it and goes to its rest when nothing
- * does; one that stays is moved by keys and gamepad at a pace (`FULL_TRAVEL_MS` from end to end). A flag that stays is flipped by
- * a press.
+ * does; one that stays is moved by keys and gamepad at a pace (`FULL_TRAVEL_MS` from end to end, unless it is tuned). A flag that
+ * stays is flipped by a press.
  *
- * `out` hears every place a control takes. `release` lets everything go and sends the rest of what is sprung: the page calls it
- * when it can no longer hear the user (the window loses the focus, the drive ends).
+ * `out` hears every place a control takes. `releaseHands` lets go of what the page hears only with the focus, the pointer and the
+ * keys; the gamepad goes on. `release` lets everything go, when the drive ends. What is sprung and held by nothing goes to rest.
  */
 
 /** From one end to the other with a key held, ms. */
@@ -34,10 +34,13 @@ export interface PadState {
 const clamp = (n: number) => Math.min(1, Math.max(0, n))
 
 /** An axis past its dead zone, still reaching both ends. */
-export const pastDeadZone = (value: number): number => {
+export const pastDeadZone = (value: number, zone = DEAD_ZONE): number => {
   const size = Math.abs(value)
-  return size <= DEAD_ZONE ? 0 : Math.sign(value) * Math.min(1, (size - DEAD_ZONE) / (1 - DEAD_ZONE))
+  return size <= zone ? 0 : Math.sign(value) * Math.min(1, (size - zone) / (1 - zone))
 }
+
+/** A level -1 to 1 made finer near 0 by `expo` (0: as it is), its ends where they were. */
+export const curved = (level: number, expo = 0): number => (1 - expo) * level + expo * level ** 3
 
 export class Drive {
   private channels = new Map<string, DriveChannel>()
@@ -123,12 +126,19 @@ export class Drive {
         if (on) this.pressed.add(c.key)
         else this.pressed.delete(c.key)
       } else if (c.spring) {
-        if (c.input.pad) this.settle(c.key)
+        if (c.input.pad || c.input.padMinus) this.settle(c.key)
       } else if (!this.touched.has(c.key)) {
         const direction = this.direction(c)
-        if (direction !== 0) this.move(c.key, clamp((this.places.get(c.key) ?? restOf(c.kind)) + (direction * ms) / FULL_TRAVEL_MS))
+        if (direction !== 0) this.move(c.key, clamp((this.places.get(c.key) ?? restOf(c.kind)) + (direction * ms) / (c.input.tune?.travelMs ?? FULL_TRAVEL_MS)))
       }
     }
+  }
+
+  /** Lets go of the pointer and the keys: what is sprung goes where the gamepad has it, or to its rest. */
+  releaseHands(): void {
+    this.touched.clear()
+    this.down.clear()
+    for (const c of this.channels.values()) if (this.places.has(c.key)) this.settle(c.key)
   }
 
   /** Lets everything go: what is sprung goes to its rest. */
@@ -140,11 +150,17 @@ export class Drive {
     for (const c of this.channels.values()) if (c.spring && this.places.has(c.key)) this.move(c.key, restOf(c.kind))
   }
 
-  /** The gamepad's input of a channel: -1 to 1 of an axis, 0 to 1 of a button; 0 without one. */
-  private padLevel({ input: { pad } }: DriveChannel): number {
-    if (!pad || !this.pad) return 0
-    const raw = pad.kind === 'axis' ? pastDeadZone(this.pad.axes[pad.index] ?? 0) : this.pad.buttons[pad.index] ?? 0
-    return pad.invert ? -raw : raw
+  /** The gamepad's inputs of a channel, the one that pushes it back taken off the other: -1 to 1; 0 without one. */
+  private padLevel({ input: { pad, padMinus, tune } }: DriveChannel): number {
+    const level = this.padInput(pad, tune?.deadZone) - this.padInput(padMinus, tune?.deadZone)
+    return curved(Math.min(1, Math.max(-1, level)), tune?.expo)
+  }
+
+  /** One input: -1 to 1 of an axis, 0 to 1 of a button. */
+  private padInput(input: PadInput | undefined, deadZone: number | undefined): number {
+    if (!input || !this.pad) return 0
+    const raw = input.kind === 'axis' ? pastDeadZone(this.pad.axes[input.index] ?? 0, deadZone) : this.pad.buttons[input.index] ?? 0
+    return input.invert ? -raw : raw
   }
 
   /** Which way the gamepad or the keys push a channel, -1 to 1. */

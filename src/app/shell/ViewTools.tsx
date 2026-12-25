@@ -1,11 +1,15 @@
-import { Cast, CheckCheck, ClipboardPaste, Copy, Gamepad2, MonitorCheck, MonitorPlay, Pencil, RotateCw, SquareDashedMousePointer, Trash2 } from 'lucide-react'
-import { ToggleChip } from '@ui/components'
+import type { ReactNode } from 'react'
+import { Cast, CheckCheck, ClipboardPaste, Copy, Gamepad2, Maximize, Minimize, MonitorCheck, MonitorPlay, Pencil, RotateCw, SquareDashedMousePointer, Trash2 } from 'lucide-react'
+import { Switch, ToggleChip } from '@ui/components'
 import type { BlocksState } from '../code/useBlocks'
 import { NEEDS_BOARD } from '../connection/needsBoard'
 import type { consoleShown } from '../console/ConsoleScreen'
 import type { ConsoleState } from '../console/useConsole'
 import { rotationLabel, screensOf } from '../screens/screens'
 import type { ScreensState } from '../screens/useScreens'
+import { LINK_LOSS_MS } from '../remote/linkGuard'
+import { withStopOnLoss } from '../remote/panel'
+import type { Fullscreen } from '../remote/useFullscreen'
 import type { RemoteDriveState, RemotePanelState } from '../remote/useRemote'
 import { ToolbarButton } from './ToolbarButton'
 
@@ -108,13 +112,23 @@ export function ScreensTools({ screens, connected, details, real }: { screens: S
   )
 }
 
-export function RemoteTools({ state, drive, details }: { state: RemotePanelState; drive: RemoteDriveState; details: Details }) {
+function DriveButton({ state, drive }: { state: RemotePanelState; drive: RemoteDriveState }) {
+  const { driving } = state
+  return (
+    <ToolbarButton selected={driving} label="Control" pressed={driving} help="Switches the panel from editing to controlling: the widgets, the keys and the gamepad write the variables they are bound to. The project's program is loaded and run first when it is not the one that runs. Off, sticks and buttons go back to rest; when the window loses the focus, all but the gamepad's do."
+      title={driving ? 'Controlling (press to edit the panel)' : drive.starting ? 'Loading the program…' : drive.why ?? 'Control: the panel, the keys and the gamepad write the variables'} disabled={!driving && (drive.why !== undefined || drive.starting)} onClick={drive.toggle}>
+      <Gamepad2 aria-hidden="true" />
+    </ToolbarButton>
+  )
+}
+
+export function RemoteTools({ state, drive, screen, details }: { state: RemotePanelState; drive: RemoteDriveState; screen: Fullscreen; details: Details }) {
   const { driving, selectedId } = state
   return (
     <>
-      <ToolbarButton selected={driving} label="Control" pressed={driving} help="Switches the panel from editing to controlling: the widgets, the keys and the gamepad write the variables they are bound to. The project's program is loaded and run first when it is not the one that runs. Off, or when the window loses the focus, sticks and buttons go back to rest."
-        title={driving ? 'Controlling (press to edit the panel)' : drive.starting ? 'Loading the program…' : drive.why ?? 'Control: the panel, the keys and the gamepad write the variables'} disabled={!driving && (drive.why !== undefined || drive.starting)} onClick={drive.toggle}>
-        <Gamepad2 aria-hidden="true" />
+      <DriveButton state={state} drive={drive} />
+      <ToolbarButton label="Full screen" help="Shows the panel alone on the whole screen, with Control and Safe stop above it. Esc leaves it." title="Full screen (Esc leaves it)" onClick={screen.toggle}>
+        <Maximize aria-hidden="true" />
       </ToolbarButton>
       <ToolbarButton label="Edit the selected widget" help="Opens the details of the selected widget in the right panel, or hides them; a double-click on it does the same." title="Edit: show or hide the details of the selection (double-click it)"
         selected={details.shown} pressed={details.shown} disabled={!details.any} onClick={details.toggle}>
@@ -123,6 +137,27 @@ export function RemoteTools({ state, drive, details }: { state: RemotePanelState
       <ToolbarButton className="toolbar-danger" label="Remove the selected widget" help="Removes the selected widget from the panel (Delete on it does the same)." title="Remove the selection (Delete)"
         disabled={driving || selectedId === undefined} onClick={() => selectedId !== undefined && state.remove(selectedId)}>
         <Trash2 aria-hidden="true" />
+      </ToolbarButton>
+      <span className="remote-guard" title={`In control, the board goes to its safe state when it hears nothing of the app for ${LINK_LOSS_MS / 1000} s`}
+        data-help="While you are in control, the board stops the program and switches off everything when it hears nothing of the app: the link broke, or the app ended. Boards linked with it stop too. Off, a control keeps the value it had last.">
+        <Switch label="Stop on link loss" checked={state.panel.stopOnLoss !== false} onChange={(on) => state.edit((panel) => withStopOnLoss(panel, on))} />
+      </span>
+    </>
+  )
+}
+
+/** The bar of the panel's full screen: Control, what it has to say, Safe stop (`stop`) and the way out. */
+export function RemoteBar({ state, drive, screen, safe, stop }: { state: RemotePanelState; drive: RemoteDriveState; screen: Fullscreen; safe: boolean; stop: ReactNode }) {
+  const note = drive.problem ?? (safe ? 'The board is in its safe state: leave the full screen to go on.' : undefined)
+  return (
+    <>
+      <DriveButton state={state} drive={drive} />
+      <span className="toolbar-spacer" />
+      {(note ?? drive.pad) && <span className={`bar-note ${note ? 'is-error' : ''}`.trim()} role="status">{note ?? drive.pad}</span>}
+      <span className="toolbar-spacer" />
+      {stop}
+      <ToolbarButton label="Leave the full screen" title="Leave the full screen (Esc)" onClick={screen.toggle}>
+        <Minimize aria-hidden="true" />
       </ToolbarButton>
     </>
   )
