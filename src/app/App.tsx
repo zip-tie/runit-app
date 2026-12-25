@@ -436,7 +436,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const routing = useRouting(link, state === 'connected', providerNames, showError)
   const providers = useMemo(() => buildProviderRegistry({ live: routing.snapshot.providers, project: project.project, devices: devices.devices }), [routing.snapshot.providers, project.project, devices.devices])
   useEffect(() => usedIds.add(devices.writtenProgram), [usedIds, devices.writtenProgram])
-  const blocks = useBlocks(project, code.engine, devices, usedIds, () => providers.freeFrom(FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER))
+  const blocks = useBlocks(project, code.engine, devices, usedIds, () => providers.freeFrom(FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER), providers.name)
   const [codePalette, setCodePalette] = usePersistedChoice<CodePalette>('runit.code.palette', CODE_PALETTES.map(([key]) => key), 'variables')
   const [screenPalette, setScreenPalette] = usePersistedChoice<ScreenPalette>('runit.screens.palette', SCREEN_PALETTES.map(([key]) => key), 'widgets')
   const [pickedScreenSource, setPickedScreenSource] = useState<ScreenSource | undefined>()

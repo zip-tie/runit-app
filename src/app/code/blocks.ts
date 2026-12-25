@@ -40,6 +40,8 @@ export interface BlockContext {
   readonly actionName: (id: number) => string | undefined
   /** The project's screens (Screens view), by their names. */
   readonly screens: readonly { readonly id: number; readonly name: string }[]
+  /** The project's Bluetooth channels the message blocks can use (Project -> Bluetooth), by provider id. */
+  readonly bleChannels?: readonly { readonly id: number; readonly name: string }[]
   /** The project's custom MQTT channels (Project -> Wi-Fi & MQTT), by provider id. */
   readonly mqttChannels?: readonly { readonly id: number; readonly name: string; readonly pubTopic: string; readonly subTopic: string }[]
   readonly language: (type: string) => ExpressionLanguage | undefined
@@ -329,6 +331,7 @@ export const fieldText = (ctx: BlockContext, block: BlockInstance, field: Field)
   if (field.type === 'action') return ctx.actionName(raw) ?? 'a removed action'
   if (field.type === 'screen') return ctx.screens.find((s) => s.id === raw)?.name ?? 'a removed screen'
   if (field.type === 'mqtt_channel') return ctx.mqttChannels?.find((c) => c.id === raw)?.name ?? 'a removed MQTT channel'
+  if (field.type === 'ble_channel') return ctx.bleChannels?.find((c) => c.id === raw)?.name ?? 'a removed Bluetooth channel'
   return numberText(raw, field.unit)
 }
 
