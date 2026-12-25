@@ -177,6 +177,7 @@ const pin = (raw: Json): Pin =>
     required: bool(raw.required) ?? false,
     flow: raw.flow === 'conditional' ? ('conditional' as const) : undefined,
     overrides: str(raw.overrides),
+    overridesText: str(raw.overrides_text),
     writes: bool(raw.writes) ?? false,
     hidden: bool(raw.hidden),
     hints: hints(raw.hints),

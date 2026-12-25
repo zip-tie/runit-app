@@ -9,6 +9,7 @@ import { flattenVariables } from '../model/variables/variables'
 import type { ObjectPath, Target } from '../model/paths/paths'
 import { resolvePath } from '../model/paths/paths'
 import { concretePins } from '../model/program/pins'
+import { standInOf } from '../model/program/standIn'
 import { pointerInput, pointerTarget, resolvePointer } from '../model/program/pointers'
 import type { ConcretePins } from '../model/program/pins'
 import type { BlockInstance, Project, Source } from '../model/program/program'
@@ -378,8 +379,9 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
       if (object !== undefined) outputIds.push(object)
     }
 
+    const text = pins.inputs.flatMap((p) => (instance.inputs[p.index] ? [] : [standInOf(pointers, type, instance, p.pin)])).find((s) => s?.textBytes !== undefined)
     const state = encodeState(
-      { type, instance, pins, variant, span: arrangement.spans.get(id), codecs: ctx.codecs, report: onBlock(id) },
+      { type, instance, pins, variant, span: arrangement.spans.get(id), text, codecs: ctx.codecs, report: onBlock(id) },
       wiredFields,
     )
     if (!state) continue

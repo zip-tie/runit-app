@@ -79,6 +79,8 @@ export interface Pin {
   readonly flow?: 'conditional'
   /** An input: the field whose value stands in while the pin is unwired. */
   readonly overrides?: string
+  /** Beside `overrides`: the text field that stands in when the object the block writes is a text (set). Its bytes follow the block's state. */
+  readonly overridesText?: string
   /** An input the block writes. */
   readonly writes: boolean
   /** The canvas leaves it off the block until it is wired (the details list it always). */

@@ -42,6 +42,21 @@ describe('Engine', () => {
     expect(result.frames.length).toBeGreaterThan(1)
   })
 
+  it('writes the text of a set block into a text variable after its state, and its number into any other', () => {
+    const state = (type: 'str' | 'f32', values: Record<string, number | string>) => {
+      const result = engine.compile({
+        variables: [{ id: 'v1', kind: 'value', name: 'dst', type, count: 4 }],
+        blocks: [newBlock('b1', 'set', { inputs: [null, { kind: 'variable', path: { root: 'v1', steps: [] } }], values })],
+      })
+      return result.ir ? [...result.ir.blocks[0]!.state.slice(8)] : result.diagnostics.map((d) => [d.code, d.where.field])
+    }
+    expect(state('str', { text: 'on' })).toEqual([0x6f, 0x6e, 0])
+    expect(state('str', {})).toEqual([0])
+    expect(state('f32', { text: 'on', value: 2 })).toEqual([])
+    // the variable holds bytes: a letter outside ASCII takes more than one
+    expect(state('str', { text: 'żaba' })).toEqual([['text-too-long', 'text']])
+  })
+
   it('reports invalid project data as diagnostics without throwing', () => {
     const duplicateVars = engine.compile({
       variables: [

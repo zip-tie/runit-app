@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Link2, Minus, Plus, Search, X } from 'lucide-react'
 import { draftForVariable, flattenVariables, formatSteps, outputKey, toPath, variantOf } from '@engine'
-import type { BlockInstance, BlockType, Field, FieldValue, ObjectPath, PathStep, Source } from '@engine'
+import type { BlockInstance, BlockType, Field, FieldValue, ObjectPath, PathStep, Pin, Source } from '@engine'
 import { MQTT_TOPIC_WIRE_SIZE, onboardActions } from '@backend'
 import { Badge, Button, Card, CardStack, ChoiceField, FieldError, FormRow, LinkPicker, NumberField, PanelHeader, SegmentedSwitch, Switch, TextField, TypeLead, useErrorToast } from '@ui/components'
 import type { Choice, LinkChoice } from '@ui/components'
@@ -10,7 +10,7 @@ import { devicePins, pinChoiceLabel, pinHint, pinNumber } from '../devices/devic
 import { childStep, liveTreeSummary, useLive } from '../run/live'
 import type { LiveTreeNode } from '../run/live'
 import { findMqttChannelsByTopic, mqttChannelLabel, mqttTopicError } from '../settings/mqttChannels'
-import { blockDiagnostics, connect, connectWithFlow, disconnect, formulaSources, groupCount, isBlockTarget, messageSource, pinsOf, pointerOptions, sourceLabel, withField, withGroupCount } from './blocks'
+import { blockDiagnostics, connect, connectWithFlow, disconnect, formulaSources, groupCount, isBlockTarget, messageSource, pinsOf, pointerOptions, sourceLabel, standIn, withField, withGroupCount } from './blocks'
 import type { PinTarget } from './blocks'
 import { MessageField } from './MessageField'
 import { ExpressionEditor } from './ExpressionEditor'
@@ -391,9 +391,9 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
   const linkChoices: LinkChoice[] = linking ? flattenVariables(tree).filter((v) => v.kind !== 'folder')
     .map((v) => ({ key: v.id, label: pathOf(tree, v.id) ?? v.name, group: 'Variables', ...(v.kind === 'value' ? { type: v.type } : {}) })) : []
   // The setting a pin stands for while unwired: a field with an input (a device command's argument), or a pin the block lists that
-  // overrides one (Set's source, the Value).
-  const standsFor = (pin: { readonly field?: string; readonly overrides?: string }) => pin.field ?? pin.overrides
-  const onPin = (field: Field) => pins.inputs.some((p) => standsFor(p.pin) === field.id)
+  // overrides one (Set's source: the Value, or the Text into a text variable).
+  const standsFor = (pin: Pin) => standIn(ctx, block, pin)
+  const onPin = (field: Field) => pins.inputs.some(({ pin }) => pin.overrides === field.id || pin.overridesText === field.id)
   const settingsOnly = fields.filter((f) => !onPin(f))
   const inputGroup = groupCount(type, block, 'inputs')
   const outputGroup = groupCount(type, block, 'outputs')
@@ -410,7 +410,7 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
     return { ...b, variant: next, inputs: [], outputs: [], values: {}, ...(stays ? {} : { device: fitting.length === 1 ? fitting[0]!.id : null }) }
   })
   const wiredField = (id: string) => {
-    const pin = pins.inputs.find((p) => standsFor(p.pin) === id)
+    const pin = pins.inputs.find(({ pin }) => pin.overrides === id || pin.overridesText === id)
     const source = pin ? block.inputs[pin.index] : undefined
     return source ? sourceLabel(ctx, source) : undefined
   }
@@ -539,7 +539,7 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
                 // A pin reading a pointer output (iterate's Item) chooses where inside the element it reads.
                 const message = messageSource(ctx, source)
                 const inside = source ? pointerOptions(ctx, source) : undefined
-                const setting = standsFor(p.pin) === undefined ? undefined : fields.find((f) => f.id === standsFor(p.pin))
+                const setting = fields.find((f) => f.id === standsFor(p.pin)?.id)
                 const dropVariable = dropOn(target)
                 // Unwired, a setting's input is its choice itself; the link button wires a variable instead (the one picked in the tree at once).
                 if (setting && !source) {

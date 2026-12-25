@@ -3,6 +3,8 @@ import type { BlockType, Field, Variant } from '../../catalog/types'
 import type { Diagnostic } from '../../model/program/diagnostics'
 import type { ConcretePins } from '../../model/program/pins'
 import type { BlockInstance } from '../../model/program/program'
+import type { StandIn } from '../../model/program/standIn'
+import { utf8 } from '../../wire/format/bytes'
 import { ID_NONE } from '../../wire/format/types'
 import type { CodecRegistry } from './codecs'
 import { floatBits, RAW, wireNumber, writeRaw } from './values'
@@ -10,7 +12,8 @@ import { floatBits, RAW, wireNumber, writeRaw } from './values'
 /*
  * A block's state: the bytes after its pins in the ADD_BLOCK record (`custom_data`, `custom_len` long).
  *
- *   core block      the fields of the descriptor at their offsets; a formula or cases by the block's codec; a loop's span
+ *   core block      the fields of the descriptor at their offsets; a formula or cases by the block's codec; a loop's span;
+ *                   a text constant with its NUL after them (`overrides_text`)
  *   device block    `vm_block_device_data_t` (56 bytes): the device id, the operation, the idle operation, and the constant of
  *                   each input of the operation for while the input is unwired (`k[]`)
  */
@@ -22,6 +25,8 @@ export interface StateContext {
   readonly variant: Variant | undefined
   /** Positions in the execution order of the run a loop block owns. */
   readonly span?: { readonly start: number; readonly end: number }
+  /** The text setting that stands in for an unwired input. */
+  readonly text?: StandIn
   readonly codecs: CodecRegistry
   readonly report: (severity: Diagnostic['severity'], code: string, message: string, extra?: Partial<Diagnostic['where']>) => void
 }
@@ -108,6 +113,19 @@ const encodeDevice = (ctx: StateContext, wired: WiredFields): Uint8Array | null 
   return bytes
 }
 
+/** The state followed by the text constant and its NUL. */
+const withText = (state: Uint8Array, { field, textBytes = 0 }: StandIn, ctx: StateContext): Uint8Array => {
+  const given = ctx.instance.values?.[field.id] ?? field.default ?? ''
+  const text = utf8(String(given))
+  if (text.length > textBytes) {
+    ctx.report('error', 'text-too-long', `The text takes ${text.length} bytes; the variable holds ${textBytes}.`, { field: field.id })
+  }
+  const bytes = new Uint8Array(state.length + text.length + 1)
+  bytes.set(state)
+  bytes.set(text, state.length)
+  return bytes
+}
+
 const encodeCore = (ctx: StateContext, wired: WiredFields): Uint8Array | null => {
   const { type, instance } = ctx
   if (type.stateVariable) {
@@ -132,7 +150,7 @@ const encodeCore = (ctx: StateContext, wired: WiredFields): Uint8Array | null =>
       writeRaw(bytes, type.span.offset + 2, 'u16', ctx.span.end)
     }
   }
-  return bytes
+  return ctx.text ? withText(bytes, ctx.text, ctx) : bytes
 }
 
 /** The block's state bytes, or null (with the reason reported) when they cannot be made. */

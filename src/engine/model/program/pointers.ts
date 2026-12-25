@@ -93,3 +93,13 @@ export const resolvePointer = (ctx: PointerContext, source: Source, depth = 0): 
   if (steps.length) return failure('pointer-into-number', `An element of '${pointed.array.variable.name}' is a number: there is nothing inside it.`)
   return { ok: true, target: { ...pointed.array, element: 0, count: 1, dynamic: true } }
 }
+
+/** What `source` reads: the variable or the element it names. Undefined for a number another block sends, or its When done. */
+export const sourceTarget = (ctx: PointerContext, source: Source): Resolution | undefined => {
+  if (source.kind === 'variable') return resolvePath(ctx.tree, source.path)
+  if (source.kind !== 'output') return undefined
+  const pointed = resolvePointer(ctx, source)
+  if (pointed) return pointed
+  const written = ctx.blocks.find((b) => b.id === source.block)?.outputs[source.pin]
+  return written ? resolvePath(ctx.tree, written.path) : undefined
+}

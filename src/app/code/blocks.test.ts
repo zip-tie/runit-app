@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createEngine, newBlock, type Project } from '@engine'
-import { chipLabel, connect, connectWithFlow, copyBlocks, disconnect, markStands, newBlockId, sentBy, sourceLabel, wiresOf, withField } from './blocks'
+import { chipLabel, connect, connectWithFlow, copyBlocks, disconnect, headline, headlineText, markStands, newBlockId, sentBy, settingOnPin, sourceLabel, wiresOf, withField } from './blocks'
+import type { BlockContext } from './blocks'
 
 describe('blocks helpers', () => {
   const engine = createEngine()
@@ -80,6 +81,16 @@ describe('blocks helpers', () => {
     expect(sourceLabel(ctx, { kind: 'output', block: 'e1', pin: 0 })).toBe('Calc.Result')
     expect(sourceLabel(ctx, { kind: 'eno', block: 'e1' })).toBe('Calc.When done')
     expect(sourceLabel(ctx, { kind: 'output', block: 'e2', pin: 0 })).toBe('speed')
+  })
+
+  it('words the constant of Set as the text it writes into a text variable, else as its number', () => {
+    const block = (root: string) => newBlock('s1', 'set', { inputs: [null, { kind: 'variable', path: { root, steps: [] } }], values: { value: 3, text: 'on' } })
+    const words = (root: string) => {
+      const variables = [{ id: 'v1', kind: 'value' as const, name: 'mode', type: 'str' as const, count: 8 }, { id: 'v2', kind: 'value' as const, name: 'speed', type: 'f32' as const, count: 1 }]
+      const ctx = { catalog: engine.catalog, project: { variables, blocks: [block(root)] } } as unknown as BlockContext
+      return [headlineText(headline(ctx, block(root))), settingOnPin(ctx, block(root), 0)]
+    }
+    expect([words('v1'), words('v2')]).toEqual([['mode = "on"', '"on"'], ['speed = 3', '3']])
   })
 
   it('reads a field of a message: named after it, and a value for any pin once the field is chosen', () => {

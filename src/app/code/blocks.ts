@@ -1,8 +1,8 @@
 import { blockTitle } from '@engine/model'
 import { HOLE } from './formulaNames'
 import type { FormulaSource } from './formulaNames'
-import { childrenOf, concretePins, draftForVariable, flattenVariables, formatPath, formatSteps, pointerTarget, resolvePath, resolvePointer, toPath, variantOf } from '@engine'
-import type { BlockInstance, BlockType, Catalog, ConcretePin, ConcretePins, Diagnostic, ExpressionLanguage, Field, FieldValue, PathStep, Project, Resolution, Source, ValueKind, Variable, Variant } from '@engine'
+import { childrenOf, concretePins, draftForVariable, flattenVariables, formatPath, formatSteps, pointerTarget, resolvePath, resolvePointer, standInOf, toPath, variantOf } from '@engine'
+import type { BlockInstance, BlockType, Catalog, ConcretePin, ConcretePins, Diagnostic, ExpressionLanguage, Field, FieldValue, PathStep, Pin, Project, Resolution, Source, ValueKind, Variable, Variant } from '@engine'
 
 /*
  * The Code view's blocks, pure: new ids, what a block is called and what its pins read, the words of its header, the wires
@@ -244,7 +244,7 @@ const sentOfTarget = (resolved: Resolution): Sent => {
 export const sentBy = (ctx: Pick<BlockContext, 'catalog' | 'project'>, source: Source): Sent => {
   if (source.kind === 'eno') return 'bool'
   if (source.kind === 'output') {
-    const pointer = resolvePointer({ tree: ctx.project.variables, blocks: ctx.project.blocks, typeOf: (b) => ctx.catalog.get(b.type) }, source)
+    const pointer = resolvePointer(pointersOf(ctx), source)
     if (pointer) return pointer.ok && (source.steps?.length || pointer.target.element !== null) ? sentOfTarget(pointer) : 'pointer'
     const block = ctx.project.blocks.find((b) => b.id === source.block)
     const pin = block && pinsOf(ctx.catalog, block)?.outputs[source.pin]
@@ -304,9 +304,19 @@ export interface HeadPart {
 
 const numberText = (value: number, unit?: string): string => `${Number.isInteger(value) ? value : Number(value.toFixed(3))}${unit ? ` ${unit}` : ''}`
 
+/** What the engine's pointers and stand-ins are read in: the program and its block types. */
+const pointersOf = (ctx: Pick<BlockContext, 'catalog' | 'project'>) => ({ tree: ctx.project.variables, blocks: ctx.project.blocks, typeOf: (b: BlockInstance) => ctx.catalog.get(b.type) })
+
+/** The setting that stands for an input while it is not wired (Set's source: its Value, or its Text into a text variable). */
+export const standIn = (ctx: Pick<BlockContext, 'catalog' | 'project'>, block: BlockInstance, pin: Pin): Field | undefined => {
+  const type = ctx.catalog.get(block.type)
+  return type && standInOf(pointersOf(ctx), type, block, pin)?.field
+}
+
 /** A field's value as the header words it: an option's alias, a device or pin by its name, a number with its unit. */
 export const fieldText = (ctx: BlockContext, block: BlockInstance, field: Field): string => {
   const raw: FieldValue | undefined = field.fixed ?? block.values?.[field.id] ?? field.default
+  if (field.type === 'string') return `"${raw ?? ''}"`
   if (raw === undefined) return field.type === 'device' ? 'no device' : '…'
   if (raw === 'any' || (field.any !== undefined && raw === field.any)) return 'any'
   if (field.type === 'enum') {
@@ -385,8 +395,8 @@ export const headline = (ctx: BlockContext, block: BlockInstance, operation = fa
     const input = pins.inputs.find((p) => p.pin.id === name)
     const source = input ? block.inputs[input.index] : undefined
     if (source) return sourceLabel(ctx, source)
-    // An unwired pin that stands for a setting (`overrides`: Set's source, the Value) reads as that setting's value.
-    const stands = input?.pin.overrides ? fields.find((f) => f.id === input.pin.overrides) : undefined
+    // An unwired pin that stands for a setting (Set's source: its Value, or its Text) reads as that setting's value.
+    const stands = input && standIn(ctx, block, input.pin)
     if (stands) return fieldText(ctx, block, stands)
     const field = fields.find((f) => f.id === name)
     if (field) return fieldText(ctx, block, field)
@@ -530,8 +540,7 @@ export const isBlockTarget = (target: unknown, id: string): boolean =>
 export const settingOnPin = (ctx: BlockContext, block: BlockInstance, index: number): string | undefined => {
   const type = ctx.catalog.get(block.type)
   const pin = pinsOf(ctx.catalog, block)?.inputs[index]?.pin
-  const id = pin?.field ?? pin?.overrides
-  if (!type || id === undefined) return undefined
-  const field = [...type.fields, ...(variantOf(type, block.variant)?.fields ?? [])].find((f) => f.id === id)
-  return field && (field.fixed ?? block.values?.[field.id] ?? field.default) !== undefined ? fieldText(ctx, block, field) : undefined
+  if (!type || !pin) return undefined
+  const field = standIn(ctx, block, pin)
+  return field && (field.type === 'string' || (field.fixed ?? block.values?.[field.id] ?? field.default) !== undefined) ? fieldText(ctx, block, field) : undefined
 }
