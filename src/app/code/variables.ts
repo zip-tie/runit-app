@@ -124,7 +124,10 @@ export const parseInitial = (variable: ValueVariable, text: string): ParsedIniti
 }
 
 /** The element types a number has, the smallest first. */
-export const NUMBER_TYPES = ['u8', 'u32', 'i32', 'f32'] as const satisfies readonly ValueType[]
+const NUMBER_TYPES = ['u8', 'u32', 'i32', 'f32'] as const satisfies readonly ValueType[]
+
+/** What the list under a number's or a text's lead offers. No boolean: a click on its lead flips the value, so the list would not lead back. */
+export const LEAD_TYPES: readonly ValueType[] = [...NUMBER_TYPES, 'str']
 
 const isNumber = (type: ValueType): boolean => (NUMBER_TYPES as readonly ValueType[]).includes(type)
 

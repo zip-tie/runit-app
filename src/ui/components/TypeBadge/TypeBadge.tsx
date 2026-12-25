@@ -38,19 +38,18 @@ const pressable = (onPress: ((lead: HTMLElement) => void) | undefined): HTMLAttr
 } : {})
 
 /**
- * The square at the start of a variable's row: `123` a number (a click calls `onOpen` with the square, for a list under it; `open`
- * while that shows), `abc` text, a toggle a boolean (green / red with `value`, a click on it flips it when `onToggle` is given), a
+ * The square at the start of a variable's row: `123` a number, `abc` text (a click on either calls `onOpen` with the square, for a
+ * list under it; `open` while that shows), a toggle a boolean (green / red with `value`, a click on it flips it when `onToggle` is given), a
  * folder, a link a reference.
  */
 export function TypeLead({ kind, value, title, onToggle, onOpen, open }: { kind: LeadKind; value?: boolean; title?: string; onToggle?: () => void; onOpen?: (lead: HTMLElement) => void; open?: boolean }) {
-  if (kind === 'number') {
+  if (kind === 'number' || kind === 'text') {
     return (
-      <span className="object-type-icon number" title={title} aria-label={onOpen && title} {...pressable(onOpen)} {...(onOpen ? { 'aria-haspopup': 'listbox', 'aria-expanded': open === true } : {})}>
-        <span className="object-number-glyph">123</span>
+      <span className={`object-type-icon ${kind}`} title={title} aria-label={onOpen && title} {...pressable(onOpen)} {...(onOpen ? { 'aria-haspopup': 'listbox', 'aria-expanded': open === true } : {})}>
+        <span className={`object-${kind}-glyph`}>{kind === 'number' ? '123' : 'abc'}</span>
       </span>
     )
   }
-  if (kind === 'text') return <span className="object-type-icon text" title={title}><span className="object-text-glyph">abc</span></span>
   if (kind === 'folder') return <span className="object-type-icon folder" title={title}><Folder aria-hidden="true" /></span>
   if (kind === 'reference') return <span className="object-type-icon reference" title={title}><Link2 aria-hidden="true" /></span>
   const state = value === undefined ? '' : value ? ' is-true' : ' is-false'
