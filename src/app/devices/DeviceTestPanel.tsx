@@ -176,7 +176,7 @@ const pinFieldOf = (device: DeviceInfo, command: CommandDef, side: Side) =>
 export function DeviceTestPanel({ device, state, above }: { device: DeviceInfo; state: DevicesState; above?: ReactNode }) {
   // Only what the device answers (its OPS) once the board said; the descriptor's list before that.
   const withPins = devicePins(device) !== undefined
-  const groups = commandGroups(state.catalog, device.type, { ops: state.ops })
+  const groups = commandGroups(state.catalog, device, { ops: state.ops })
     .map(({ entry, commands }) => ({ entry, commands: withPins ? commands.filter(({ command, side }) => !pinFieldOf(device, command, side)) : commands }))
     .filter((group) => group.commands.length > 0)
   return (
@@ -207,7 +207,7 @@ export function ActionCommandAdder({ actionId, state }: { actionId: number; stat
     const command = lifecycle.commands.get(id)
     return command?.write ? [{ command, side: 'write' as const }] : []
   })
-  const writes = device ? commandGroups(state.catalog, device.type).map(({ entry, commands }) => ({ entry, commands: commands.filter(({ side }) => side === 'write') })) : []
+  const writes = device ? commandGroups(state.catalog, device).map(({ entry, commands }) => ({ entry, commands: commands.filter(({ side }) => side === 'write') })) : []
   const groups = device
     ? [{ entry: lifecycle, commands: [...own, ...(writes.find((g) => g.entry === lifecycle)?.commands ?? [])] }, ...writes.filter((g) => g.entry !== lifecycle)].filter((g) => g.commands.length > 0)
     : []
@@ -310,7 +310,7 @@ export function PinPanel({ device, pin, state, above }: { device: DeviceInfo; pi
   const hasSetMode = !device.type?.pins?.fixedModes && (!modeDef || answers(state.catalog, state.ops, io!, modeDef, 'write'))
   // The operations of the device that take a pin (or a channel), for this one: what the pin can do, tried live. The mode and the interrupt are
   // the cards above.
-  const pinOps = !free ? [] : commandGroups(state.catalog, device.type, { ops: state.ops }).map(({ entry, commands }) => ({
+  const pinOps = !free ? [] : commandGroups(state.catalog, device, { ops: state.ops }).map(({ entry, commands }) => ({
     entry,
     commands: commands.flatMap(({ command, side }) => {
       if (entry.id === 'IO' && (command.id === PIN_START_COMMANDS.mode || command.id === PIN_START_COMMANDS.interrupt)) return []

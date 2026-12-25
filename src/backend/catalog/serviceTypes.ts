@@ -103,6 +103,16 @@ export interface PinsVariant {
   readonly labels?: readonly string[]
 }
 
+/** What a device type does not do of one of its contracts (`lacks` of its descriptor); `deviceRuns` and `deviceRaises` (app/devices) read it. */
+export interface DeviceLack {
+  readonly contract: string
+  /** Without a side: neither of the command's. */
+  readonly commands: readonly { readonly id: string; readonly side?: Side }[]
+  readonly events: readonly string[]
+  /** It holds only while none of these places of the config's list of pins is wired. */
+  readonly unwired?: { readonly field: string; readonly slots: readonly number[] }
+}
+
 /** A named set of config values of a device type (`presets` of its descriptor: a common part, a mode). */
 export interface DevicePreset {
   readonly id: string
@@ -154,6 +164,8 @@ export interface CatalogEntry {
   /** A provider type: its type number (`sys_data_provider_type_e`); its config is `config`. */
   readonly providerType?: number
   readonly contracts: readonly string[]
+  /** A device type: what it does not do of them. */
+  readonly lacks?: readonly DeviceLack[]
   readonly config?: Layout
   /** A device type's pins. */
   readonly pins?: DevicePins

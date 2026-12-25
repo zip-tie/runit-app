@@ -26,6 +26,10 @@ const blockMatches = (query: string, block: BlockType): boolean =>
 const variantsShown = (query: string, block: BlockType): readonly Variant[] =>
   !query.trim() || matchesSearch(block.alias, query) || block.tags.some((t) => matchesSearch(t, query)) ? block.variants : block.variants.filter((v) => matchesSearch(v.alias, query))
 
+/** The operations of a device block that fit the search and that a device of the project runs. */
+const operationsShown = (blocks: BlocksState, query: string, block: BlockType): readonly Variant[] =>
+  variantsShown(query, block).filter((v) => hasMatchingDevice(blocks.devices, block, v.id))
+
 /**
  * The block palette (left panel, Blocks): the catalog by category, a device block as a folder of its operations. A click picks the
  * block (a second click on it puts it back): the next click on the canvas places it there. A drag onto the canvas places it where
@@ -43,13 +47,13 @@ export function BlockPalette({ blocks }: { blocks: BlocksState }) {
   const groups = blocks.catalog.categories()
   const categories = CATEGORY_ORDER.filter((c) => groups.has(c))
   const listed = (category: Category) => [...(groups.get(category) ?? [])]
-    .filter((b) => hasMatchingDevice(blocks.devices.devices, b))
+    .filter((b) => hasMatchingDevice(blocks.devices, b))
     .sort((a, b) => a.order - b.order || a.alias.localeCompare(b.alias))
     .filter((b) => blockMatches(query, b))
 
   // Every entry a search can pick, in the order shown: the best one is marked and Enter adds it.
   const entries = categories.flatMap((c) => listed(c).flatMap((b) => (b.variants.length && b.integration !== 'core'
-    ? variantsShown(query, b).map((v) => ({ placement: { type: b.id, variant: v.id } as Placement, names: [v.alias, b.alias] }))
+    ? operationsShown(blocks, query, b).map((v) => ({ placement: { type: b.id, variant: v.id } as Placement, names: [v.alias, b.alias] }))
     : [{ placement: { type: b.id } as Placement, names: [b.alias, ...b.tags] }])))
   const best = query.trim() ? bestMatch(entries, (e) => e.names, query)?.placement : undefined
   const isBest = (p: Placement) => !!best && encodePlacement(best) === encodePlacement(p)
@@ -89,12 +93,12 @@ export function BlockPalette({ blocks }: { blocks: BlocksState }) {
                 const folderOpen = open.has(block.id) || !!query.trim()
                 return (
                   <div key={block.id} className={`block-palette-folder cat-${block.category}`}>
-                    <TreeSlab role="listitem" className={`block-palette-item cat-${block.category}`} isFolder title={block.description} ariaLabel={`${block.alias}: ${block.variants.length} operations`}
+                    <TreeSlab role="listitem" className={`block-palette-item cat-${block.category}`} isFolder title={block.description} ariaLabel={`${block.alias}: ${operationsShown(blocks, '', block).length} operations`}
                       icon={<span className="block-palette-swatch" aria-hidden="true" />} label={block.alias} onClick={() => setOpen((o) => flip(o, block.id))}
                       disclosure={folderOpen ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />} />
                     {folderOpen && (
                       <div className="block-palette-ops">
-                        {variantsShown(query, block).map((variant) => {
+                        {operationsShown(blocks, query, block).map((variant) => {
                           const placement = { type: block.id, variant: variant.id }
                           const kind = kindOf(variant)
                           return (

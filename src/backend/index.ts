@@ -22,7 +22,7 @@ export type { ErrorField, ErrorInfo, IdKindInfo, LinkDefinitions, OnboardAction,
 export { decodeFields, encodeFields, parseRanges, PayloadError, PIN_REF_SIZE, RAW_TYPES, rangesForConfig, rawWidth, readValue, withRanges } from './catalog/codec'
 export type { Choice, EnabledWhen, FieldInput, FieldRanges, FieldRecord, FieldValue, FieldValues, Layout, PinRef, RawType, WireField } from './catalog/codec'
 export { isMirror, ServiceCatalog, sideOf, sidesOf } from './catalog/services'
-export type { CatalogEntry, CommandDef, CommandSide, ControllerKindId, DeviceChannels, DeviceControllerSpec, DevicePins, DevicePreset, DescriptorFile, EntryKind, EventDef, Returns, ReturnsLead, Side } from './catalog/services'
+export type { CatalogEntry, CommandDef, CommandSide, ControllerKindId, DeviceChannels, DeviceControllerSpec, DeviceLack, DevicePins, DevicePreset, DescriptorFile, EntryKind, EventDef, Returns, ReturnsLead, Side } from './catalog/services'
 export { errorText } from './errorText'
 export { decodeFrame, decodeHello, encodeControl, encodeFrame, encodeHello, encodeRequest, frameRequest, requestFrame } from './protocol/frame'
 export type { Frame, FrameHeader, Hello, Request } from './protocol/frame'
