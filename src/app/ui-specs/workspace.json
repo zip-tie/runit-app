@@ -303,7 +303,7 @@
         {
           "kind": "card",
           "title": "REST API",
-          "help": "Other programs on this computer read and write the running program's variables by name over HTTP. Nothing outside this computer reaches it.",
+          "help": "Other programs on this computer read and write the running program's variables by name, over HTTP or a WebSocket. Nothing outside this computer reaches it.",
           "children": [
             { "kind": "slot", "id": "rest-api" }
           ]

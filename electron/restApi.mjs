@@ -1,10 +1,12 @@
 import http from 'node:http'
+import { CLOSE, handshakeProblem, openSocket } from './webSocket.mjs'
 
 /*
  * The running program's variables over HTTP, for whoever is on this computer (docs/remote-api.md). The page knows the program and the
  * board: this only turns a request into a question to it (`ask`) and its answer into a response. It listens on 127.0.0.1 alone and
  * has no login, so it holds off what a web page the user has open could send here: a request must name this computer as its host (a
- * page's own domain pointed at 127.0.0.1 does not), and one a page sends (`Origin`) must come from a page of this computer.
+ * page's own domain pointed at 127.0.0.1 does not), and one a page sends (`Origin`) must come from a page of this computer. The same holds
+ * for its WebSocket, `/ws`, which asks the same questions in messages, on one connection.
  */
 
 export const API = '/api/v1'
@@ -38,21 +40,42 @@ export const question = (method, url, body) => {
   try { name = decodeURIComponent(rest.join('/')) } catch { return no(400, 'The name is not readable.') }
   const only = (allowed) => (allowed.includes(method) ? undefined : { ...no(405, `Use ${allowed.join(' or ')}.`), allow: allowed.join(', ') })
   const given = () => readJson(body)?.value
+  const hold = searchParams.get('hold')
   if (part === 'variables' && name) {
     if (method !== 'PUT') return only(['GET', 'PUT']) ?? { op: 'read', args: { names: [name], one: true } }
     const value = given()
-    return isObject(value) && 'value' in value ? { op: 'write', args: { values: { [name]: value.value } } } : no(400, 'Send {"value": …} as JSON.')
+    return isObject(value) && 'value' in value 
+      ? { op: 'write', args: { values: { [name]: value.value }, hold: value.hold, ...('rest' in value ? { rest: { [name]: value.rest } } : {}) } }
+      : no(400, 'Send {"value": …} as JSON.')
   }
   if (name) return no(404, 'There is nothing here.')
   if (part === 'variables') {
     if (method !== 'PATCH') return only(['GET', 'PATCH']) ?? { op: 'read', args: { names: namesIn(searchParams) } }
     const values = given()
-    return isObject(values) ? { op: 'write', args: { values } } : no(400, 'Send {"name": value, …} as JSON.')
+    return isObject(values) ? { op: 'write', args: { values, hold: hold === null ? undefined : Number(hold) } } : no(400, 'Send {"name": value, …} as JSON.')
   }
   if (part === '' || part === 'status') return only(['GET']) ?? { op: 'status', args: {} }
   if (part === 'events') return only(['GET']) ?? { events: namesIn(searchParams) }
   if (part === 'run' || part === 'stop') return only(['POST']) ?? { op: part, args: {} }
+  if (part === 'ws') return { ...no(426, 'Open a WebSocket here.'), upgrade: true }
   return no(404, 'There is nothing here.')
+}
+
+/** What a message on the WebSocket may ask, and the fields of it that go with it. */
+const MESSAGES = { status: [], read: ['names'], watch: ['names'], write: ['values', 'hold', 'rest'], run: [], stop: [] }
+
+/** A message as a question to the page, with the `id` its answer carries: `{ id, op, args }`, or what is wrong with it. */
+export const messageQuestion = (text) => {
+  const message = readJson(text)?.value
+  if (!isObject(message)) return no(400, 'Send a JSON object.')
+  const { id, op } = message
+  const wrong = (error) => ({ id, ...no(400, error) })
+  if (!Object.hasOwn(MESSAGES, op)) return wrong(`op is one of ${Object.keys(MESSAGES).join(', ')}.`)
+  const args = Object.fromEntries(MESSAGES[op].filter((field) => message[field] !== undefined).map((field) => [field, message[field]]))
+  if (args.names !== undefined && !(Array.isArray(args.names) && args.names.every((name) => typeof name === 'string'))) return wrong('names is a list of names.')
+  if (op === 'write' && !isObject(args.values)) return wrong('values is an object: {"name": value, …}.')
+  if (args.rest !== undefined && !isObject(args.rest)) return wrong('rest is an object: {"name": value, …}.')
+  return { id, op, args }
 }
 
 /** Of `values`, those a stream asked for (all without names); undefined when there is none. */
@@ -73,12 +96,18 @@ const readBody = (request) => new Promise((resolve, reject) => {
   request.on('error', reject)
 })
 
+const valuesOf = (variables) => Object.fromEntries(variables.map((v) => [v.name, v.value]))
+
 /** `ask(op, args)`: the page's answer, `{ ok: true, value }` or `{ ok: false, status, error }`. */
 export const createRestApi = (ask) => {
   let server
+  /** Who hears of the values that change: `names` (all without), `tell(values)`. */
+  const listeners = new Set()
   const streams = new Set()
-  const send = (response, { status, body, allow }) => {
-    response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', ...(allow ? { allow } : {}) })
+  const sockets = new Set()
+  let nextSocket = 1
+  const send = (response, { status, body, allow, upgrade }) => {
+    response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', ...(allow ? { allow } : {}), ...(upgrade ? { upgrade: 'websocket' } : {}) })
     response.end(`${JSON.stringify(body)}\n`)
   }
   const serve = async (request, response) => {
@@ -108,13 +137,59 @@ export const createRestApi = (ask) => {
     const now = await ask('read', { names: asked.events })
     if (!now.ok) return send(response, no(now.status, now.error))
     response.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store' })
-    const stream = { names: asked.events, response, timer: setInterval(() => response.write(': still there\n\n'), STILL_THERE_MS) }
-    response.write(`data: ${JSON.stringify(Object.fromEntries(now.value.map((v) => [v.name, v.value])))}\n\n`)
-    streams.add(stream)
-    response.on('close', () => { clearInterval(stream.timer); streams.delete(stream) })
+    const tell = (values) => response.write(`data: ${JSON.stringify(values)}\n\n`)
+    const listener = { names: asked.events, tell }
+    const timer = setInterval(() => response.write(': still there\n\n'), STILL_THERE_MS)
+    tell(valuesOf(now.value))
+    listeners.add(listener)
+    streams.add(response)
+    response.on('close', () => { clearInterval(timer); listeners.delete(listener); streams.delete(response) })
+  }
+  /** A request to become a WebSocket: refused as any other is, or opened and its messages answered. */
+  const upgrade = (request, raw, head) => {
+    raw.on('error', () => raw.destroy())
+    const here = new URL(request.url, 'http://localhost').pathname === `${API}/ws`
+    const refused = refusal(request.headers)?.body.error
+    const problem = refused ? { status: 403, error: refused } : !here ? { status: 404, error: `The WebSocket is at ${API}/ws.` } : handshakeProblem(request)
+    if (problem) {
+      const body = `${JSON.stringify({ error: problem.error })}\n`
+      raw.end(`HTTP/1.1 ${problem.status} ${http.STATUS_CODES[problem.status]}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`)
+      return
+    }
+    /** Names what this client holds (`hold`): it is let go when the client is gone. */
+    const owner = `ws${nextSocket++}`
+    let listener
+    let closed = false
+    const say = (message) => socket.send(JSON.stringify(message))
+    const answer = async (text) => {
+      const { id, op, args, status, body } = messageQuestion(text)
+      if (status) return say({ id, ok: false, status, error: body.error })
+      const reply = await ask(op === 'watch' ? 'read' : op, op === 'write' ? { ...args, owner } : args)
+      if (closed) return
+      if (!reply.ok) return say({ id, ok: false, status: reply.status, error: reply.error })
+      if (op === 'watch') {
+        listeners.delete(listener)
+        listener = { names: args.names, tell: (changes) => say({ changes }) }
+        listeners.add(listener)
+      }
+      // A client that writes at a pace names no message, and hears of one that went wrong only.
+      if (id !== undefined || op !== 'write') say({ id, ok: true, value: op === 'watch' ? valuesOf(reply.value) : reply.value })
+    }
+    const socket = openSocket(request, raw, head, {
+      max: BODY_MAX,
+      onText: (text) => { answer(text).catch(() => say({ ok: false, status: 500, error: 'The app could not answer.' })) },
+      onClose: () => {
+        closed = true
+        listeners.delete(listener)
+        sockets.delete(socket)
+        void Promise.resolve(ask('gone', { owner })).catch(() => undefined)
+      },
+    })
+    sockets.add(socket)
   }
   const stop = () => {
-    for (const { response } of streams) response.end()
+    for (const response of streams) response.end()
+    for (const socket of [...sockets]) socket.close(CLOSE.leaving)
     server?.closeAllConnections()
     server?.close()
     server = undefined
@@ -127,6 +202,7 @@ export const createRestApi = (ask) => {
         const next = server = http.createServer((request, response) => {
           serve(request, response).catch(() => { if (response.headersSent) response.end(); else send(response, no(500, 'The app could not answer.')) })
         })
+        next.on('upgrade', upgrade)
         next.once('error', (failure) => reject(failure.code === 'EADDRINUSE' ? new Error(`Port ${port} is taken: choose another one.`) : failure))
         next.once('close', () => reject(new Error('Stopped')))
         next.listen(port, '127.0.0.1', () => resolve(next.address().port))
@@ -135,9 +211,9 @@ export const createRestApi = (ask) => {
     stop,
     /** Values that changed on the board, by name. */
     changed: (values) => {
-      for (const { names, response } of streams) {
+      for (const { names, tell } of listeners) {
         const own = wanted(values, names)
-        if (own) response.write(`data: ${JSON.stringify(own)}\n\n`)
+        if (own) tell(own)
       }
     },
   }

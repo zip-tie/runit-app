@@ -17,6 +17,7 @@ import type { GuardedLink } from './linkGuard'
 import { addWidget, channelKey, EMPTY_PANEL, propOf, removeWidget, restOf, springs, updateWidget, usualRange } from './panel'
 import type { RemotePanel, RemoteWidget } from './panel'
 import { given, placeOf, remoteById, valueAt, WriteQueue } from './remoteApi'
+import { RemoteWriter } from './remoteWriter'
 import { bundledWidgetFiles, widgetLibrary } from './widgetLibrary'
 import type { WidgetDef, WidgetLibrary } from './widgetLibrary'
 
@@ -108,13 +109,21 @@ export interface ControlHands {
 const textOf = (value: ReturnType<typeof given>): string =>
   value === undefined ? '—' : typeof value === 'string' ? value : liveText(value as number | boolean | number[] | boolean[])
 
+/** The writes of the panel and of the remote API to the program that runs (`program`: the one they are for; undefined: none): `write` of `useVm`. */
+export function useRemoteWriter(write: (writes: readonly VariableWrite[]) => Promise<void>, program: Project | undefined): RemoteWriter {
+  const latest = useRef(write)
+  latest.current = write
+  const writer = useMemo(() => new RemoteWriter(new WriteQueue((writes) => latest.current(writes))), [])
+  useEffect(() => () => writer.clear(), [writer, program])
+  return writer
+}
+
 /** What the drive needs of the VM (`useVm`). */
 export interface RemoteVm {
   readonly running: boolean
   readonly busy: boolean
-  /** The program on the board that `write` writes to; undefined when it is not certain. */
+  /** The program on the board that the writer writes to; undefined when it is not certain. */
   readonly program: Project | undefined
-  readonly write: (writes: readonly VariableWrite[]) => Promise<void>
   /** Runs the project's program, `fresh`: loaded again whatever is there. */
   readonly start: (fresh: boolean) => Promise<void> | undefined
   readonly safeStop: () => Promise<void>
@@ -127,7 +136,7 @@ export interface RemoteVm {
  * focus lets go of the pointer and the keys only: the gamepad drives on. While it is on, the board the app is connected to (`link`)
  * stops when the app falls silent, unless the panel says not to.
  */
-export function useRemoteDrive(state: RemotePanelState, vm: RemoteVm, program: Project, live: LiveView, connected: boolean, link: GuardedLink) {
+export function useRemoteDrive(state: RemotePanelState, vm: RemoteVm, writer: RemoteWriter, program: Project, live: LiveView, connected: boolean, link: GuardedLink) {
   const { panel, library, driving, setDriving, visible } = state
   const values = live.screen
   const [problem, setProblem] = useState<string | undefined>()
@@ -141,7 +150,6 @@ export function useRemoteDrive(state: RemotePanelState, vm: RemoteVm, program: P
 
   const latest = useRef({ panel, vm })
   latest.current = { panel, vm }
-  const queue = useMemo(() => new WriteQueue((writes) => latest.current.vm.write(writes)), [])
   /** When the user last moved a control. */
   const moved = useRef(new Map<string, number>())
 
@@ -159,9 +167,9 @@ export function useRemoteDrive(state: RemotePanelState, vm: RemoteVm, program: P
     const variable = remoteById(board.program, binding.source.id, binding.source.idx)
     if (!variable) return setProblem('A variable of the panel is no longer in the program: choose another one.')
     if (!variable.writable) return setProblem(`${variable.name} is read only on the board.`)
-    queue.write([{ variable: variable.id, value: valueAt(variable.type, place, binding), ...(variable.element === undefined ? {} : { element: variable.element }) }])
+    writer.write([{ variable: variable.id, value: valueAt(variable.type, place, binding), ...(variable.element === undefined ? {} : { element: variable.element }) }])
       .then(() => setProblem(undefined), (failure) => setProblem(errorText(failure)))
-  }), [queue])
+  }), [writer])
 
   const controls = useMemo(() => [...(panel.stop ? [{ key: STOP_KEY, kind: 'flag' as const, spring: true, input: panel.stop }] : []), ...panel.widgets.flatMap((w) => {
     const def = library.widgets.get(w.type)

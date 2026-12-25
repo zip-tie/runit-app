@@ -1,7 +1,8 @@
 import { FormGrid, FormRow, NumberField, ScreenNote, Switch } from '@ui/components'
 import { REST_PORT, useRestApi } from '../remote/RestApi'
+import { ApiReference } from './ApiReference'
 
-/** App settings: the REST API, on or off, its port and how it is asked (docs/remote-api.md). */
+/** App settings: the remote API, on or off, its port and its requests (docs/remote-api.md). */
 export function RestApiCard() {
   const { available, on, setOn, port, setPort, listening, problem } = useRestApi()
   if (!available) return <ScreenNote>Available in the desktop app: a page in a browser cannot be asked from outside.</ScreenNote>
@@ -17,11 +18,8 @@ export function RestApiCard() {
       <FormRow className="is-wide" label="State">
         <span className={`ui-kv-value ${problem ? 'is-error' : ''}`}>{problem ?? (listening === undefined ? 'It does not listen.' : `Listens at ${at}`)}</span>
       </FormRow>
-      <FormRow className="is-wide" label="Read all variables">
-        <code>curl {at}/variables</code>
-      </FormRow>
-      <FormRow className="is-wide" label="Write one">
-        <code>{`curl -X PUT ${at}/variables/speed -d "{\\"value\\": 5}"`}</code>
+      <FormRow className="is-wide" label="Requests">
+        <ApiReference at={at} />
       </FormRow>
     </FormGrid>
   )
