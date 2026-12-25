@@ -92,7 +92,7 @@ import { noPictureText } from './sim/simView'
 import { RemoteDetails } from './remote/RemoteDetails'
 import { RemoteGrid } from './remote/RemoteGrid'
 import { RemotePalette } from './remote/RemotePalette'
-import { useRemoteDrive, useRemotePanel, useWidgetLibrary } from './remote/useRemote'
+import { useRemoteDrive, useRemotePanel, useRemoteWriter, useWidgetLibrary } from './remote/useRemote'
 import { useFullscreen } from './remote/useFullscreen'
 import { useRestBoard, useRestRequest } from './remote/useRestBoard'
 import { ScreensExplorer } from './screens/ScreensExplorer'
@@ -392,11 +392,12 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const live = useMemo(() => (boardAsks ? { ...vm.live, screen: withBoards(vm.live.screen, othersShow) } : vm.live), [boardAsks, othersShow, vm.live])
   const { run: runProgram, replaced } = vm
   useEffect(() => replaced(), [replaced, devices.writes])
-  const remote = useRemoteDrive(remotePanel, { ...vm, start: (fresh) => runProgram('run', undefined, undefined, undefined, fresh) }, project.project.program, vm.live, state === 'connected', main.link)
+  const remoteWriter = useRemoteWriter(vm.write, vm.running ? vm.program : undefined)
+  const remote = useRemoteDrive(remotePanel, { ...vm, start: (fresh) => runProgram('run', undefined, undefined, undefined, fresh) }, remoteWriter, project.project.program, vm.live, state === 'connected', main.link)
   const remoteScreen = useFullscreen()
   useRestBoard({
     project: projectName, board: boardNameOf(whole.project, id) ?? '', connected: state === 'connected', running: vm.running, safe: vm.safe !== undefined, busy: vm.busy, program: vm.program, values: vm.live.screen,
-    write: vm.write, wanted: project.project.program, start: (fresh) => runProgram('run', undefined, undefined, undefined, fresh), stop: vm.safeStop,
+    writer: remoteWriter, wanted: project.project.program, start: (fresh) => runProgram('run', undefined, undefined, undefined, fresh), stop: vm.safeStop,
   }, direct)
   // The programs whose values this board's screens may show: those of the boards it is linked with, or may be.
   const { links } = project.project

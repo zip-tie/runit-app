@@ -8,6 +8,7 @@ files:
   - electron/main.mjs
   - electron/restApi.mjs
   - electron/simBoard.mjs
+  - electron/webSocket.mjs
   - electron/windowSize.mjs
   - electron/preload.cjs
   - electron/icon.png

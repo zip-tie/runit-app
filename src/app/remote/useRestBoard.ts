@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { flattenVariables } from '@engine'
-import type { Project, VariableWrite } from '@engine'
+import type { Project } from '@engine'
 import { sourceLiveKey } from '../screens/screenBindings'
 import type { TwinValues } from '../screens/twin'
 import type { TwinRequest } from '../useVm'
-import { changesOf, given, remoteVariables, WriteQueue } from './remoteApi'
+import { changesOf, given, remoteVariables } from './remoteApi'
 import type { RemoteValue, RemoteVariable } from './remoteApi'
+import type { RemoteWriter } from './remoteWriter'
 import { useRestApi } from './RestApi'
 import type { RestBoard } from './restAnswers'
 
 /** What the REST API needs of the workspace of the board the app is connected to. */
-export interface RestSource extends Omit<RestBoard, 'read' | 'write' | 'run'> {
+export interface RestSource extends Omit<RestBoard, 'read' | 'write' | 'letGo' | 'run'> {
   readonly values: TwinValues | undefined
-  readonly write: (writes: readonly VariableWrite[]) => Promise<void>
+  readonly writer: RemoteWriter
   /** The project's program, which `run` runs. */
   readonly wanted: Project
   /** Runs it, `fresh`: loaded again whatever is there. */
@@ -36,7 +37,7 @@ export function useRestBoard(source: RestSource, direct: boolean): void {
   const { on, serve, changed } = useRestApi()
   const latest = useRef(source)
   latest.current = source
-  const queue = useMemo(() => new WriteQueue((writes) => latest.current.write(writes)), [])
+  const { writer } = source
 
   useEffect(() => {
     if (!direct) return
@@ -50,8 +51,8 @@ export function useRestBoard(source: RestSource, direct: boolean): void {
         await new Promise((resolve) => { setTimeout(resolve, ASK_EVERY_MS) })
       }
     }
-    return serve(() => ({ ...latest.current, read, run, write: (writes) => queue.write(writes) }))
-  }, [direct, serve, queue])
+    return serve(() => ({ ...latest.current, read, run, write: (writes, hold) => writer.write(writes, hold), letGo: (owner) => writer.letGo(owner) }))
+  }, [direct, serve, writer])
 
   const told = useRef<{ readonly program: Project; readonly values: Map<string, RemoteValue> } | undefined>(undefined)
   const { program, values } = source

@@ -1,0 +1,13 @@
+/* App settings: the remote API's requests. */
+.api-reference { display: flex; flex-direction: column; gap: 6px; }
+.api-reference .ui-disclosure > button { font-family: var(--font-mono); }
+.api-reference p, .api-reference dl { margin: 0 0 10px; color: var(--active); font-size: var(--text-md); line-height: 1.45; }
+.api-reference dl { display: flex; flex-direction: column; gap: 4px; }
+.api-reference dl > div { display: flex; gap: 10px; }
+.api-reference dt { flex: none; min-width: 120px; }
+.api-reference dd { margin: 0; color: var(--muted); }
+.api-reference code { font-family: var(--font-mono); font-size: var(--text-sm); }
+.api-code { position: relative; margin-bottom: 8px; }
+.api-label { color: var(--muted); font-size: var(--text-sm); }
+.api-code pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 0; padding: 8px 44px 8px 10px; border: 1px solid var(--divider); border-radius: 6px; background: var(--terminal-bg); user-select: text; }
+.api-code button { position: absolute; right: 5px; bottom: 3px; }
