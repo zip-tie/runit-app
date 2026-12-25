@@ -20,7 +20,7 @@
 .shell .type-menu .option-menu-option { justify-content: space-between; font-size: var(--text-sm); }
 
 /* Centre: one entry per variable, a folder's entries inside it under a guide line. */
-.code-editor { display: flex; flex-direction: column; gap: 6px; height: 100%; overflow: auto; padding: 16px 20px 32px; }
+.code-editor { container-type: inline-size; display: flex; flex-direction: column; gap: 6px; height: 100%; overflow: auto; padding: 16px 20px 32px; }
 .code-editor > .code-entry-wrap { max-width: 860px; }
 .code-entry { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--divider); border-radius: 10px; background: var(--panel); cursor: pointer; }
 .code-entry:hover { border-color: color-mix(in srgb, var(--active) 22%, var(--divider)); }
@@ -46,6 +46,14 @@
 .shell .code-entry-delete button:hover { background: color-mix(in srgb, var(--color-red) 14%, transparent); color: var(--color-red); }
 .code-entry .field-error { padding-left: 38px; }
 .code-entry-children { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 0 14px; padding-left: 12px; border-left: 1px solid var(--divider); }
+/* Between two open panels: narrower columns, so the delete stays in the card and a switch keeps its word. */
+@container (max-width: 420px) {
+  .code-entry { --code-side: 92px; --code-delete: 26px; }
+  .code-entry .code-entry-name { min-width: 56px; }
+  /* The left panel has the live value beside the name. */
+  .code-entry-row > .live-value { display: none; }
+  .code-entry-initial.is-switch > .switch { gap: 6px; padding-inline: 0; }
+}
 
 /* Right: the selected variable. */
 .code-details { display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 24px; }
