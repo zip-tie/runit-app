@@ -8,7 +8,7 @@ import { restOf } from './panel'
  * does; one that stays is moved by keys and gamepad at a pace (`FULL_TRAVEL_MS` from end to end, unless it is tuned). A flag that
  * stays is flipped by a press.
  *
- * `out` hears every place a control takes. `releaseHands` lets go of what the page hears only with the focus, the pointer and the
+ * `out` hears every place a control takes; one with steps (`snap`) takes only theirs, so a move within a step says nothing. `releaseHands` lets go of what the page hears only with the focus, the pointer and the
  * keys; the gamepad goes on. `release` lets everything go, when the drive ends. What is sprung and held by nothing goes to rest.
  */
 
@@ -22,6 +22,9 @@ export interface DriveChannel {
   readonly kind: ChannelKind
   readonly spring: boolean
   readonly input: ChannelInput
+  /** The nearest place the control may take, and how far apart they are; absent: any. */
+  readonly snap?: (place: number) => number
+  readonly step?: number
 }
 
 export interface PadState {
@@ -44,7 +47,9 @@ export const curved = (level: number, expo = 0): number => (1 - expo) * level + 
 
 export class Drive {
   private channels = new Map<string, DriveChannel>()
+  /** Where each control is, and between two steps where the user moved it to. */
   private readonly places = new Map<string, number>()
+  private readonly moved = new Map<string, number>()
   private readonly touched = new Set<string>()
   private readonly down = new Set<string>()
   private pad: PadState | undefined
@@ -60,6 +65,7 @@ export class Drive {
       if (next.has(key)) continue
       if (channel.spring) this.move(key, restOf(channel.kind))
       this.places.delete(key)
+      this.moved.delete(key)
       this.touched.delete(key)
       this.pressed.delete(key)
     }
@@ -80,7 +86,11 @@ export class Drive {
   /** The board's value of a control nobody holds: where a flip or a key goes on from. */
   follow(key: string, place: number): void {
     const channel = this.channels.get(key)
-    if (channel && !channel.spring && !this.held(key)) this.places.set(key, clamp(place))
+    if (!channel || channel.spring || this.held(key)) return
+    // The board has what was sent, as near as its float is.
+    if (Math.abs(place - (this.places.get(key) ?? NaN)) < 1e-6) return
+    this.places.set(key, clamp(place))
+    this.moved.set(key, clamp(place))
   }
 
   touch(key: string, place: number): void {
@@ -107,6 +117,8 @@ export class Drive {
     for (const c of own) {
       if (c.kind === 'flag' && !c.spring) this.flip(c.key)
       else if (c.spring) this.settle(c.key)
+      // A short press moves a control by a step, however wide that is.
+      else if (c.step && !this.touched.has(c.key)) this.moveBy(c, this.direction(c) * c.step)
     }
     return true
   }
@@ -129,7 +141,7 @@ export class Drive {
         if (c.input.pad || c.input.padMinus) this.settle(c.key)
       } else if (!this.touched.has(c.key)) {
         const direction = this.direction(c)
-        if (direction !== 0) this.move(c.key, clamp((this.places.get(c.key) ?? restOf(c.kind)) + (direction * ms) / (c.input.tune?.travelMs ?? FULL_TRAVEL_MS)))
+        if (direction !== 0) this.moveBy(c, (direction * ms) / (c.input.tune?.travelMs ?? FULL_TRAVEL_MS))
       }
     }
   }
@@ -180,9 +192,15 @@ export class Drive {
     this.move(key, channel.kind === 'flag' ? (direction >= 0.5 ? 1 : 0) : clamp(rest + direction * (1 - rest)))
   }
 
-  private move(key: string, place: number): void {
+  private moveBy(channel: DriveChannel, way: number): void {
+    this.move(channel.key, clamp((this.moved.get(channel.key) ?? restOf(channel.kind)) + way))
+  }
+
+  private move(key: string, to: number): void {
     const channel = this.channels.get(key)
     if (!channel) return
+    this.moved.set(key, to)
+    const place = channel.snap?.(to) ?? to
     // A sprung control nobody moved yet is at rest: going there says nothing new.
     if (place === (this.places.get(key) ?? (channel.spring ? restOf(channel.kind) : undefined))) return
     this.places.set(key, place)

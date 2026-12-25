@@ -16,6 +16,8 @@ export interface ChannelBinding {
   readonly source: ScreenSource
   readonly from: number
   readonly to: number
+  /** A control's values are this far apart; absent: as its range asks for (`stepOf`). */
+  readonly step?: number
 }
 
 /** A gamepad's input: an axis (-1 to 1) or a button (0 to 1), by its number. */
@@ -153,6 +155,7 @@ const isSource = (s: unknown): s is ScreenSource => isObject(s) && (
   (s.kind === 'variable' && typeof s.id === 'string' && (s.idx === undefined || isWhole(s.idx)))
   || (s.kind === 'output' && typeof s.block === 'string' && isWhole(s.pin)) || (s.kind === 'done' && typeof s.block === 'string'))
 const isBinding = (b: unknown): b is ChannelBinding => isObject(b) && isSource(b.source) && Number.isFinite(b.from) && Number.isFinite(b.to)
+  && (b.step === undefined || (Number.isFinite(b.step) && (b.step as number) > 0))
 const isPad = (p: unknown): p is PadInput => isObject(p) && (p.kind === 'axis' || p.kind === 'button') && isWhole(p.index) && p.index >= 0
 const isWithin = (n: unknown, least: number, most: number): boolean => n === undefined || (typeof n === 'number' && n >= least && n <= most)
 const isTune = (t: unknown): t is ChannelTune => isObject(t) && isWithin(t.deadZone, 0, DEAD_ZONE_MAX) && isWithin(t.expo, 0, 1) && isWithin(t.travelMs, TRAVEL_MS.min, TRAVEL_MS.max)

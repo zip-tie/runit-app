@@ -27,7 +27,7 @@ describe('the remote panel', () => {
 
   it('comes back from the project file as it was', () => {
     const bound = updateWidget(two(), 1, (w) => ({
-      ...w, props: { caption: 'Drive' }, bind: { x: { source: { kind: 'variable', id: 'var1' }, from: -1, to: 1 } }, input: { x: { plus: 'KeyD', minus: 'KeyA', pad: { kind: 'axis', index: 0 }, padMinus: { kind: 'button', index: 6 }, tune: { deadZone: 0.2, expo: 0.5, travelMs: 400 } } },
+      ...w, props: { caption: 'Drive' }, bind: { x: { source: { kind: 'variable', id: 'var1' }, from: -1, to: 1, step: 0.05 } }, input: { x: { plus: 'KeyD', minus: 'KeyA', pad: { kind: 'axis', index: 0 }, padMinus: { kind: 'button', index: 6 }, tune: { deadZone: 0.2, expo: 0.5, travelMs: 400 } } },
     }))
     expect(readPanel(JSON.parse(JSON.stringify(bound)))).toEqual(bound)
   })

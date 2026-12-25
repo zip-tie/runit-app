@@ -16,7 +16,7 @@ import { LinkGuard } from './linkGuard'
 import type { GuardedLink } from './linkGuard'
 import { addWidget, channelKey, EMPTY_PANEL, propOf, removeWidget, restOf, springs, updateWidget, usualRange } from './panel'
 import type { RemotePanel, RemoteWidget } from './panel'
-import { accept, given, placeOf, remoteById, typed, valueAt, WriteQueue } from './remoteApi'
+import { accept, given, placeOf, remoteById, snapped, stepOf, typed, valueAt, WriteQueue } from './remoteApi'
 import { RemoteWriter } from './remoteWriter'
 import { bundledWidgetFiles, widgetLibrary } from './widgetLibrary'
 import type { WidgetDef, WidgetLibrary } from './widgetLibrary'
@@ -200,8 +200,14 @@ export function useRemoteDrive(state: RemotePanelState, vm: RemoteVm, writer: Re
 
   const controls = useMemo(() => [...(panel.stop ? [{ key: STOP_KEY, kind: 'flag' as const, spring: true, input: panel.stop }] : []), ...panel.widgets.flatMap((w) => {
     const def = library.widgets.get(w.type)
-    return (def?.channels ?? []).filter((c) => c.dir === 'control' && c.kind !== 'text').map((c) => ({ key: channelKey(w.id, c.id), kind: c.kind, spring: springs(w, def!, c), input: w.input[c.id] ?? {} }))
-  })], [panel, library])
+    return (def?.channels ?? []).filter((c) => c.dir === 'control' && c.kind !== 'text').map((c) => {
+      const binding = w.bind[c.id]
+      const variable = binding?.source.kind === 'variable' ? remoteById(program, binding.source.id, binding.source.idx) : undefined
+      const step = binding && variable && c.kind !== 'flag' ? stepOf(variable.type, binding) : undefined
+      return { key: channelKey(w.id, c.id), kind: c.kind, spring: springs(w, def!, c), input: w.input[c.id] ?? {},
+        ...(step === undefined ? {} : { step: step / Math.abs(binding!.to - binding!.from), snap: (place: number) => snapped(place, binding!, step, restOf(c.kind)) }) }
+    })
+  })], [panel, library, program])
   useEffect(() => drive.configure(controls), [drive, controls])
 
   const toggle = () => {
