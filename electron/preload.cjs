@@ -63,6 +63,18 @@ contextBridge.exposeInMainWorld('runitDesktop', {
   remoteWidgets: {
     load: () => ipcRenderer.invoke('remote-widgets:load'),
   },
+  rest: {
+    start: (port) => ipcRenderer.invoke('rest:start', port),
+    stop: () => ipcRenderer.send('rest:stop'),
+    changed: (values) => ipcRenderer.send('rest:changed', values),
+    onAsk: (handler) => {
+      const listener = (_event, id, op, args) => Promise.resolve(handler(op, args))
+        .catch((failure) => ({ ok: false, status: 500, error: String(failure?.message ?? failure) }))
+        .then((reply) => ipcRenderer.send('rest:answer', id, reply))
+      ipcRenderer.on('rest:ask', listener)
+      return () => ipcRenderer.removeListener('rest:ask', listener)
+    },
+  },
   serial: {
     select: (portId) => ipcRenderer.send('serial:select', portId ?? ''),
     onPorts: (handler) => {

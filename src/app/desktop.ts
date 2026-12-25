@@ -1,4 +1,6 @@
 import type { SimBridge } from '@backend'
+import type { RestAnswer } from './pilot/restAnswers'
+import type { RemoteValue } from './pilot/remoteApi'
 
 /**
  * The desktop app's board chooser (electron/main.mjs, electron/preload.cjs); `undefined` in a browser. A scan result's `id` is
@@ -31,6 +33,15 @@ export interface DesktopMqttBridge {
   onError(handler: (id: number, message: string) => void): () => void
 }
 
+export interface DesktopRestBridge {
+  /** Listens on `port` of this computer; the port it got. */
+  start(port: number): Promise<number>
+  stop(): void
+  /** Values that changed, by name, for those who listen to `events`. */
+  changed(values: Readonly<Record<string, RemoteValue>>): void
+  onAsk(handler: (op: string, args: unknown) => Promise<RestAnswer>): () => void
+}
+
 export interface Desktop {
   /** The board to pick as soon as the scan sees it; `null`: the scan goes to `onDevices` for the user to choose. */
   want(id: string | null): void
@@ -54,6 +65,8 @@ export interface Desktop {
   readonly descriptors?: { load(): Promise<unknown> }
   /** The user's own widgets of the Remote view: the files `widget_*.json` in `<userData>/remote-widgets/`. */
   readonly remoteWidgets?: { load(): Promise<readonly { readonly source: string; readonly json: unknown }[]> }
+  /** The REST API (electron/restApi.mjs): the desktop app serves it, the page answers. */
+  readonly rest?: DesktopRestBridge
   /** USB serial port chooser bridge for Web Serial (`First flash`). */
   readonly serial?: DesktopSerialBridge
 }

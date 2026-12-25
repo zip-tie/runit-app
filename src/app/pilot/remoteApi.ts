@@ -10,7 +10,7 @@ import type { LiveValue } from '../run/live'
  *
  *   remoteVariables, findRemote   what there is, by name
  *   accept                        a value as a write of the variable, or why it cannot be
- *   given                         what the board sent, as JSON has it
+ *   given, changesOf              what the board sent, as JSON has it; what of it is new
  *   WriteQueue                    the writes on their way: the newest of each variable, one batch at a time
  */
 
@@ -92,6 +92,18 @@ export const given = (variable: Pick<RemoteVariable, 'element'>, value: LiveValu
   }
   if (variable.element === undefined) return value as RemoteValue
   return Array.isArray(value) ? (value as readonly (number | boolean)[])[variable.element] : variable.element === 0 ? (value as number | boolean) : undefined
+}
+
+/** The values that are not those `told` last, by name, and `told` with them; undefined when none is. */
+export const changesOf = (told: Map<string, RemoteValue>, variables: readonly RemoteVariable[], read: (variable: RemoteVariable) => RemoteValue | undefined): Record<string, RemoteValue> | undefined => {
+  const news: Record<string, RemoteValue> = {}
+  for (const v of variables) {
+    const value = read(v)
+    if (value === undefined || JSON.stringify(value) === JSON.stringify(told.get(v.name))) continue
+    told.set(v.name, value)
+    news[v.name] = value
+  }
+  return Object.keys(news).length > 0 ? news : undefined
 }
 
 /* ---- a control's place and its value ---- */

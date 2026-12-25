@@ -7,6 +7,7 @@ import type { LayoutNode } from '@ui/framework'
 import workspaceSpec from '../ui-specs/workspace.json'
 import { useAppPrefs } from './AppPrefs'
 import { FirstFlashCard } from './FirstFlashCard'
+import { RestApiCard } from './RestApiCard'
 
 /*
  * The Project view's App settings tab: rendered declaratively from `ui-specs/workspace.json` (`appSettingsLayout`) via
@@ -101,6 +102,7 @@ export function AppSettingsScreen() {
               </FormRow>
             </FormGrid>
           ),
+          'rest-api': () => <RestApiCard />,
           'first-flash': () => <FirstFlashCard />,
           descriptors: () => (
             <>

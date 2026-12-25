@@ -93,6 +93,7 @@ import { RemoteDetails } from './pilot/RemoteDetails'
 import { RemoteGrid } from './pilot/RemoteGrid'
 import { RemotePalette } from './pilot/RemotePalette'
 import { useRemoteDrive, useRemotePanel, useWidgetLibrary } from './pilot/useRemote'
+import { useRestBoard, useRestRequest } from './pilot/useRestBoard'
 import { ScreensExplorer } from './screens/ScreensExplorer'
 import { WidgetPalette } from './screens/WidgetPalette'
 import { BoardPicture } from './screens/BoardPicture'
@@ -365,15 +366,18 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const boundScreens = useMemo(() => programScreens(project.project), [project.project.id, project.project.screens, boardsOf])
   // What another board's twin asks of this program joins this board's own twin (undefined: neither).
   const asked = useSyncExternalStore(twins.onAsk, () => twins.asked(id))
+  const restRequest = useRestRequest(project.project.program, direct)
   const twinRequest = useMemo<TwinRequest | undefined>(() => {
     // One view is open at a time: the display's twin or the remote's panel asks.
     const own = screens.twinRequest ?? remotePanel.request
-    if (!asked) return own
+    const more = [asked, restRequest].filter((r) => r !== undefined)
+    if (more.length === 0) return own
+    // The board follows a limited number of values, the first of these: what the user sees goes before what is asked from outside.
     const trails = new Map(own?.trails)
-    for (const [key, most] of asked.trails) trails.set(key, Math.max(most, trails.get(key) ?? 0))
+    for (const { trails: theirs } of more) for (const [key, most] of theirs) trails.set(key, Math.max(most, trails.get(key) ?? 0))
     const written = own?.written ?? devices.writtenProgram
-    return { sources: [...(own?.sources ?? []), ...asked.sources], trails, ...(written ? { written } : {}) }
-  }, [screens.twinRequest, remotePanel.request, asked, devices.writtenProgram])
+    return { sources: [...(own?.sources ?? []), ...more.flatMap((r) => r.sources)], trails, ...(written ? { written } : {}) }
+  }, [screens.twinRequest, remotePanel.request, asked, restRequest, devices.writtenProgram])
   const vm = useVm(link, state, project.project.program, runSettings.holdMs, showError, validateProgram, boundScreens, twinRequest, foreign ? undefined : devices.writtenProgram)
   useEffect(() => { twins.show(id, asked ? vm.live.screen : undefined) }, [twins, id, asked, vm.live.screen])
   useEffect(() => () => twins.show(id, undefined), [twins, id])
@@ -388,6 +392,10 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const { run: runProgram, replaced } = vm
   useEffect(() => replaced(), [replaced, devices.writes])
   const remote = useRemoteDrive(remotePanel, { ...vm, start: (fresh) => runProgram('run', undefined, undefined, undefined, fresh) }, project.project.program, vm.live, state === 'connected')
+  useRestBoard({
+    project: projectName, board: boardNameOf(whole.project, id) ?? '', connected: state === 'connected', running: vm.running, safe: vm.safe !== undefined, busy: vm.busy, program: vm.program, values: vm.live.screen,
+    write: vm.write, wanted: project.project.program, start: (fresh) => runProgram('run', undefined, undefined, undefined, fresh), stop: vm.safeStop,
+  }, direct)
   // The programs whose values this board's screens may show: those of the boards it is linked with, or may be.
   const { links } = project.project
   const others = useMemo<OtherProgram[]>(() => boardsOf.filter((b) => !elsewhere(links, id, b.id)).map((b) => ({ board: b.id, program: b.part.program, name: b.name })), [boardsOf, links, id])

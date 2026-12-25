@@ -302,6 +302,14 @@
         },
         {
           "kind": "card",
+          "title": "REST API",
+          "help": "Other programs on this computer read and write the running program's variables by name over HTTP. Nothing outside this computer reaches it.",
+          "children": [
+            { "kind": "slot", "id": "rest-api" }
+          ]
+        },
+        {
+          "kind": "card",
           "title": "First flash",
           "help": "Flash the latest bundled runIT firmware image (ESP32-S3 or ESP32) directly onto a board over USB — no ESP-IDF or Python required.",
           "children": [
