@@ -132,8 +132,9 @@ export const pinViews = (ctx: BlockContext, block: BlockInstance): { readonly in
     ...(p.group && (p.group.spec.label === 'hidden' || wired(p.index)) ? { quiet: true } : {}),
   })
   // A pin the descriptor marks hidden is off the block until something is wired to it (the details and the link window list it).
-  // The only input of a block whose header shows its setting (Every's 100 Milliseconds) is off too: the header carries the value.
-  const headed = (p: ConcretePin) => pins?.inputs.length === 1 && p.pin.overrides !== undefined && headerShows(ctx, block, p.pin.id)
+  // The only input of a block (but for hidden ones) whose header shows its setting (Every's 100 Milliseconds) is off too: the header carries the value.
+  const alone = pins?.inputs.filter((p) => !p.pin.hidden).length === 1
+  const headed = (p: ConcretePin) => alone && p.pin.overrides !== undefined && headerShows(ctx, block, p.pin.id)
   const shown = (wired: (index: number) => boolean, off: (p: ConcretePin) => boolean) => (p: ConcretePin) => wired(p.index) || !off(p)
   const wiredIn = (i: number) => !!block.inputs[i]
   const wiredOut = (i: number) => !!block.outputs[i] || ctx.project.blocks.some((b) => b.inputs.some((s) => s?.kind === 'output' && s.block === block.id && s.pin === i))

@@ -209,6 +209,7 @@ const pinSpecs = (v: unknown): readonly PinSpec[] =>
         max: num(group.max) ?? 1,
         label: group.label === 'shown' ? ('shown' as const) : ('hidden' as const),
         required: bool(group.required) ?? false,
+        text: bool(group.text),
         flow: group.flow === 'conditional' ? ('conditional' as const) : undefined,
       }) as PinSpec,
     ]

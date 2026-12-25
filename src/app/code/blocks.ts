@@ -1,8 +1,9 @@
-import { blockTitle } from '@engine/model'
+import { blockTitle, compactTemplate, resizeText, templateRuns, TEXT_EDITOR, textEditorOf } from '@engine/model'
+import type { SlotOf, TemplateOf } from '@engine/model'
 import { HOLE } from './formulaNames'
 import type { FormulaSource } from './formulaNames'
-import { CASES_EDITOR, casesOf, childrenOf, concretePins, draftForVariable, flattenVariables, formatPath, formatSteps, pointerTarget, resizeCases, resolvePath, resolvePointer, standInOf, toPath, variantOf } from '@engine'
-import type { BlockInstance, BlockType, Catalog, ConcretePin, ConcretePins, Diagnostic, ExpressionLanguage, Field, FieldValue, PathStep, Pin, Project, Resolution, Source, ValueKind, Variable, Variant } from '@engine'
+import { CASES_EDITOR, casesOf, childrenOf, concretePins, draftForVariable, flattenVariables, formatPath, formatSteps, pointerTarget, resizeCases, resolvePath, resolvePointer, standInOf, sourceTarget, toPath, variantOf } from '@engine'
+import type { BlockInstance, BlockType, Catalog, ConcretePin, ConcretePins, Diagnostic, ExpressionLanguage, Field, FieldValue, PathStep, Pin, Project, Resolution, Source, ValueKind, ValueType, Variable, Variant } from '@engine'
 
 /*
  * The Code view's blocks, pure: new ids, what a block is called and what its pins read, the words of its header, the wires
@@ -230,7 +231,7 @@ export const wiresOf = (blocks: readonly BlockInstance[]): Wire[] => {
  */
 export type Sent = 'number' | 'bool' | 'text' | 'object' | 'pointer'
 
-const sentOfKind = (value: ValueKind): Sent => (value === 'object' || value === 'cell' ? 'object' : value === 'bool' || value === 'flow' ? 'bool' : 'number')
+const sentOfKind = (value: ValueKind): Sent => (value === 'object' || value === 'cell' ? 'object' : value === 'text' ? 'text' : value === 'bool' || value === 'flow' ? 'bool' : 'number')
 
 const sentOfTarget = (resolved: Resolution): Sent => {
   if (!resolved.ok) return 'number'
@@ -259,6 +260,7 @@ export const sentBy = (ctx: Pick<BlockContext, 'catalog' | 'project'>, source: S
 /** Whether a pin takes what is sent: the enables a boolean or a number, an input by its kind, an output only a variable. */
 export const fits = (pin: ConcretePin | undefined, side: PinTarget['side'], sent: Sent, source: Source): boolean => {
   if (side === 'en') return sent === 'number' || sent === 'bool'
+  if (side === 'out' && pin?.pin.value === 'text') return source.kind === 'variable' && sent === 'text'
   if (side === 'out') return source.kind === 'variable' && ((sent !== 'object' && sent !== 'text') || pin?.pin.value === 'any' || pin?.pin.value === 'object')
   if (!pin) return false
   if (pin.pin.value === 'object') return true
@@ -370,6 +372,17 @@ export const formulaText = (ctx: BlockContext, block: BlockInstance): string | u
   return out + text.slice(at)
 }
 
+const TEMPLATE_SHOWN = 36
+
+/** The text of a Text block with each value written as what it reads (`Temp: {temperature} °C`), cut to what a header holds. */
+export const templateText = (ctx: Pick<BlockContext, 'catalog' | 'project'>, block: BlockInstance): string => {
+  const text = templateRuns(textEditorOf(block.editor).text).map((run) => {
+    const source = run.kind === 'slot' ? block.inputs[run.slot] : undefined
+    return run.kind === 'text' ? run.text : `{${source ? sourceLabel(ctx, source) : HOLE}}`
+  }).join('')
+  return text.length > TEMPLATE_SHOWN ? `${text.slice(0, TEMPLATE_SHOWN - 1)}…` : text
+}
+
 /** The subtitle a header reads: a device block's is its operation's (`operation`), else the variant's own, else the type's. */
 const subtitleOf = (type: BlockType, block: BlockInstance, operation: boolean): string | undefined => {
   const variant = variantFor(type, block)
@@ -393,6 +406,7 @@ export const headline = (ctx: BlockContext, block: BlockInstance, operation = fa
   const fill = (name: string): string => {
     if (name === 'variant') return variant?.alias ?? type.alias
     if (name === 'device') return block.device === undefined || block.device === null ? 'no device' : ctx.deviceName(block.device) ?? `device ${block.device}`
+    if (name === 'template') return templateText(ctx, block) || type.alias
     if (name === 'expression') {
       const formula = formulaText(ctx, block)
       return formula ? formula : '…'
@@ -512,8 +526,9 @@ export const groupCount = (type: BlockType, block: BlockInstance, side: 'inputs'
   return { count, min: group.min, max: group.max, alias: group.alias }
 }
 
-/** A new formula block's editor with its type's starting text (`editor_default`), its input group as many as that text reads. */
+/** A new block of a formula or a text with its type's starting text (`editor_default`), its input group as many as that text reads. */
 export const withStartFormula = (type: BlockType, block: BlockInstance, language: ExpressionLanguage | undefined): BlockInstance => {
+  if (type.editor === TEXT_EDITOR) return withTemplate(block, { text: type.editorDefault ?? '', slots: [{ source: null }] })
   if (!type.editor || !type.opcodes) return block
   const text = type.editorDefault ?? ''
   const compiled = text && language ? language.compile(text, groupCount(type, block, 'inputs')?.max ?? 0) : undefined
@@ -535,9 +550,86 @@ export const withGroupCount = (type: BlockType, block: BlockInstance, side: 'inp
   const next = Math.max(now.min, Math.min(now.max, count))
   const grouped = { ...block, groups: { ...block.groups, [side]: next } }
   const length = concretePins(type, grouped)[side].length
-  if (side === 'inputs') return { ...grouped, inputs: grouped.inputs.slice(0, length) }
+  if (side === 'inputs') return { ...grouped, ...(type.editor === TEXT_EDITOR ? { editor: resizeText(block.editor, next) } : {}), inputs: grouped.inputs.slice(0, length) }
   const cases = type.editor === CASES_EDITOR ? { editor: { cases: resizeCases(casesOf(block.editor, now.count), next) } } : {}
   return { ...grouped, ...cases, outputs: grouped.outputs.slice(0, length) }
+}
+
+/* ---- the text of a Text block ---- */
+
+/** The text of a Text block with its values: slot n reads input n. */
+export const templateOf = (block: BlockInstance): TemplateOf<Source | null> => {
+  const { text, slots } = textEditorOf(block.editor)
+  const count = Math.max(slots.length, block.groups?.inputs ?? 0)
+  return { text, slots: Array.from({ length: count }, (_, n): SlotOf<Source | null> => ({ ...slots[n], source: block.inputs[n] ?? null })) }
+}
+
+/** The block with this text: its inputs are the values the text shows, in their order. */
+export const withTemplate = (block: BlockInstance, template: TemplateOf<Source | null>): BlockInstance => {
+  const { text, slots } = compactTemplate(template.text, template.slots)
+  return {
+    ...block,
+    editor: { text, slots: slots.map(({ source: _source, ...look }) => look) },
+    groups: { ...block.groups, inputs: slots.length },
+    inputs: slots.map((s) => s.source),
+  }
+}
+
+/** `next`, `block` with values another block sends put in its text: it runs when that block has run, as after a wire (`connectWithFlow`). */
+export const keepFlow = (blocks: readonly BlockInstance[], block: BlockInstance, next: BlockInstance): BlockInstance => {
+  const had = new Set(block.inputs.map((s) => JSON.stringify(s)))
+  const index = next.inputs.findIndex((s) => s?.kind === 'output' && !had.has(JSON.stringify(s)))
+  return index < 0 ? next : connectWithFlow(blocks, next, { block: block.id, side: 'in', index }, next.inputs[index]!)
+}
+
+/** The type of the value a source gives; undefined for an object, a list and a source that is gone. A field of a message may be any number. */
+export const sourceType = (ctx: Pick<BlockContext, 'catalog' | 'project'>, source: Source): ValueType | undefined => {
+  if (source.kind === 'eno') return 'bool'
+  const found = sourceTarget(pointersOf(ctx), source)
+  if (found) {
+    if (!found.ok) return undefined
+    const { type, element, unchecked, variable } = found.target
+    if (unchecked) return source.kind === 'output' && !source.steps?.length ? undefined : 'f32'
+    if (type === null || type === 'ptr') return undefined
+    return type !== 'str' && element === null && variable.kind === 'value' && variable.count > 1 ? undefined : type
+  }
+  if (source.kind !== 'output') return undefined
+  const block = ctx.project.blocks.find((b) => b.id === source.block)
+  const kind = block && pinsOf(ctx.catalog, block)?.outputs[source.pin]?.pin.value
+  if (kind === undefined || kind === 'object' || kind === 'cell') return undefined
+  return kind === 'text' ? 'str' : kind === 'int' ? 'i32' : kind === 'float' || kind === 'any' ? 'f32' : 'bool'
+}
+
+/** A value the text editor offers: its short name, its whole one, its type. */
+export interface TextSource {
+  readonly source: Source
+  readonly name: string
+  readonly label: string
+  readonly type?: ValueType
+}
+
+/** What the text of `block` can show: every variable with one value and each element of a list, the outputs of the other blocks and their When done. */
+export const textSources = (ctx: Pick<BlockContext, 'catalog' | 'project'>, block: string): TextSource[] => {
+  const { variables: tree, blocks } = ctx.project
+  const offer = (source: Source): TextSource[] => {
+    const type = sourceType(ctx, source)
+    if (type === undefined) return []
+    const label = sourceLabel(ctx, source)
+    return [{ source, label, name: label.slice(label.lastIndexOf('.') + 1), type }]
+  }
+  const variables = flattenVariables(tree).flatMap((v): TextSource[] => {
+    if (v.kind !== 'value') return []
+    const draft = draftForVariable(tree, v.id)
+    const path = draft && toPath(draft)
+    if (!path) return []
+    if (v.type === 'str' || v.count <= 1) return offer({ kind: 'variable', path })
+    return Array.from({ length: Math.min(v.count, 32) }, (_, index) => offer({ kind: 'variable', path: { ...path, steps: [...path.steps, { kind: 'index', index }] } })).flat()
+  })
+  const outputs = blocks.filter((b) => b.id !== block).flatMap((b) => [
+    ...(pinsOf(ctx.catalog, b)?.outputs ?? []).flatMap((p) => (b.outputs[p.index] ? [] : offer(blockSource(b.id, p.index)))),
+    ...offer({ kind: 'eno', block: b.id }),
+  ])
+  return [...variables, ...outputs]
 }
 
 /* ---- diagnostics ---- */

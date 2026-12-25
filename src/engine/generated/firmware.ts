@@ -54,7 +54,7 @@ export interface FirmwareSpec {
       readonly float: Readonly<Record<string, ExprOpSpec>>
       readonly bit: Readonly<Record<string, ExprOpSpec>>
     }
-    readonly vm_screen_slot_format: Readonly<Record<string, number>>
+    readonly vm_text_format: Readonly<Record<string, number>>
   }
   readonly lvgl: LvglSpec
 }

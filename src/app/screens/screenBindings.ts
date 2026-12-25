@@ -1,8 +1,8 @@
-import { bundledEnumValue, bundledLimit, firmwareConst, getFirmware, requestFrame, serviceCall } from '@backend'
+import { bundledEnumValue, bundledLimit, requestFrame, serviceCall } from '@backend'
 import widgetsSpec from '../ui-specs/widgets.json'
 import type { FieldValues, ServiceCatalog } from '@backend'
-import { doneKey, locate, outputKey, variableKey } from '@engine'
-import type { Catalog, CompileResult, Project, ValueKind, ValueType, Variable } from '@engine'
+import { doneKey, locate, outputKey, SLOT_FORMAT_WIRE, TEMPLATE_DECIMALS_MAX, templateBytes, templateRuns, variableKey } from '@engine'
+import type { Catalog, CompileResult, Project, SlotOf, TemplateOf, ValueKind, ValueType, Variable } from '@engine'
 import { blockName, blockPinName, pinsOf } from '../code/blocks'
 import { VARIABLE_DRAG_TYPE } from '../code/VariablesExplorer'
 import { pathOf } from '../code/variables'
@@ -20,12 +20,6 @@ import type { ProjectScreens, ScreenKind, ScreenObject } from './screens'
  *   - TextTemplate: formatted label text (`{0}`, `{1}` slots in project JSON -> compiled on wire to 0xFF markers +
  *     packed `vm_screen_slot_t` array + UTF-8 bytes for `VM_SCREEN` `BIND_TEMPLATE`; `{}` never reaches the board).
  */
-
-/** Marker byte in compiled template text indicating where the next slot is inserted (`VM_SCREEN_TEMPLATE_SLOT_MARK`, from `firmware.json`). */
-export const TEMPLATE_SLOT_MARK = firmwareConst('VM_SCREEN_TEMPLATE_SLOT_MARK')
-
-/** Maximum decimal places accepted by firmware (`VM_SCREEN_TEMPLATE_DECIMALS_MAX`, from `firmware.json`). */
-export const TEMPLATE_DECIMALS_MAX = firmwareConst('VM_SCREEN_TEMPLATE_DECIMALS_MAX')
 
 /** DataTransfer MIME type for dragging any VM source (variable, array element, or block output) onto a widget property or template. */
 export const SCREEN_SOURCE_DRAG_TYPE = 'application/x-runit-screen-source'
@@ -71,28 +65,12 @@ export interface PropertyBinding {
   readonly mode?: BindMode
 }
 
-/**
- * How a slot shows a number (`vm_screen_slot_format_e`): in decimal, as a time of day (`HH:MM:SS` of seconds, the day
- * dropped: the Clock block's Time) or as a duration (`H:MM:SS` of seconds, the hours unbounded: an uptime).
- */
-export type SlotFormat = 'number' | 'time' | 'duration'
-
-/** The wire value of each format (`vm_screen_slot_format_e`, from `firmware.json`). */
-export const SLOT_FORMAT_WIRE: Readonly<Record<SlotFormat, number>> =
-  getFirmware().tables.vm_screen_slot_format as Readonly<Record<SlotFormat, number>>
-
 /** One formatted slot inside a label's text template. */
-export interface TemplateSlot {
-  readonly source: ScreenSource
-  /** Float decimal places (0..6) of a number; omitted uses default (1 for floats, 0 otherwise). */
-  readonly decimals?: number
-  /** Omitted: `number`. */
-  readonly format?: SlotFormat
-}
+export type TemplateSlot = SlotOf<ScreenSource>
 
 const pad2 = (n: number): string => String(n).padStart(2, '0')
 
-/** Seconds as the board shows a `time` or `duration` slot (`vm_screen_template.c`). */
+/** Seconds as the board shows a `time` or `duration` slot (`vm_text.c`). */
 export const formatSlotSeconds = (seconds: number, format: 'time' | 'duration'): string => {
   if (!Number.isFinite(seconds) || Math.abs(seconds) > 1e15) return '--'
   if (format === 'time') {
@@ -104,9 +82,7 @@ export const formatSlotSeconds = (seconds: number, format: 'time' | 'duration'):
 }
 
 /** Formatted label text with `{0}`, `{1}`, ... tokens referencing `slots[i]`. */
-export interface TextTemplate {
-  readonly text: string
-  readonly slots: readonly TemplateSlot[]
+export interface TextTemplate extends TemplateOf<ScreenSource> {
   readonly mode?: BindMode
 }
 
@@ -162,7 +138,7 @@ export const sourceLiveKey = (s: ScreenSource): string =>
 
 /** Maps a block pin's `ValueKind` to the `ValueType` the board creates for its owned output object. */
 const pinValueType = (kind: ValueKind): ValueType =>
-  kind === 'float' || kind === 'any' ? 'f32' : kind === 'int' ? 'i32' : 'bool'
+  kind === 'float' || kind === 'any' ? 'f32' : kind === 'int' ? 'i32' : kind === 'text' ? 'str' : 'bool'
 
 /**
  * Every bindable VM source in `program`: scalar/string variables (and array elements) + block outputs and When done;
@@ -300,24 +276,6 @@ export const readDragSource = (dt: DataTransfer): ScreenSource | undefined => {
 
 /* ---- template helpers & preview ---- */
 
-const SLOT_RE = /\{(\d+)\}/g
-
-/** Byte length of the compiled template format string (UTF-8 literals + 1 byte `0xFF` per slot). */
-export const templateFormatBytes = (template: TextTemplate): number => {
-  const enc = new TextEncoder()
-  let bytes = 0
-  let at = 0
-  SLOT_RE.lastIndex = 0
-  for (const m of template.text.matchAll(SLOT_RE)) {
-    const idx = m.index ?? 0
-    if (idx > at) bytes += enc.encode(template.text.slice(at, idx)).length
-    bytes += 1 // 0xFF marker
-    at = idx + m[0].length
-  }
-  if (at < template.text.length) bytes += enc.encode(template.text.slice(at)).length
-  return bytes
-}
-
 /** Whether `o` has any VM binding or text template. */
 export const hasBindings = (o: ScreenObject): boolean =>
   (o.bindings !== undefined && Object.keys(o.bindings).length > 0) ||
@@ -409,29 +367,19 @@ export const compileTemplatePayload = (
   catalog?: Catalog,
 ): { readonly slot_n: number; readonly data: number[] } | undefined => {
   const limits = bindingLimits()
-  const enc = new TextEncoder()
   const slotBytes: number[] = []
-  const textBytes: number[] = []
-  let slotCount = 0
-  let at = 0
-  SLOT_RE.lastIndex = 0
-  for (const m of template.text.matchAll(SLOT_RE)) {
-    const idx = m.index ?? 0
-    if (idx > at) textBytes.push(...enc.encode(template.text.slice(at, idx)))
-    const slot = template.slots[Number(m[1])]
-    if (!slot) return undefined
-    const ref = resolveSourceRef(result, slot.source)
-    if (!ref) return undefined
+  const shown = templateRuns(template.text).flatMap((run) => (run.kind === 'slot' ? [run.slot] : []))
+  for (const n of shown) {
+    const slot = template.slots[n]
+    const ref = slot && resolveSourceRef(result, slot.source)
+    if (!slot || !ref) return undefined
     const fallbackDec = program && catalog ? defaultSlotDecimals(screenSourceType(program, catalog, slot.source)) : 0
     const decimals = Math.max(0, Math.min(TEMPLATE_DECIMALS_MAX, slot.decimals ?? fallbackDec))
     slotBytes.push(ref.obj_id & 0xff, (ref.obj_id >> 8) & 0xff, ref.idx & 0xff, (ref.idx >> 8) & 0xff, decimals, SLOT_FORMAT_WIRE[slot.format ?? 'number'])
-    textBytes.push(TEMPLATE_SLOT_MARK)
-    slotCount++
-    at = idx + m[0].length
   }
-  if (at < template.text.length) textBytes.push(...enc.encode(template.text.slice(at)))
-  if (slotCount < 1 || slotCount > limits.slots || textBytes.length > limits.templateText) return undefined
-  return { slot_n: slotCount, data: [...slotBytes, ...textBytes] }
+  const text = templateBytes(template.text)
+  if (shown.length < 1 || shown.length > limits.slots || text.length > limits.templateText) return undefined
+  return { slot_n: shown.length, data: [...slotBytes, ...text] }
 }
 
 /** Whether the board has screens, as `SCREEN SHOWN` answers: one is always shown once they are made. An answer that says nothing counts as yes. */
@@ -513,7 +461,7 @@ export const bindingProblems = (targets: readonly BoundScreens[], program: Proje
       const sources = [...bound, ...(own?.slots.map((slot) => slot.source) ?? [])]
       if (sources.some((source) => !hasValue(program, catalog, unmarked(source)))) problems.push(`${name} shows a value the program does not have any more: choose another one, or take it off.`)
       if (own && own.slots.length > limits.slots) problems.push(`${name}: its text shows ${own.slots.length} values, the board takes ${limits.slots}.`)
-      if (own && templateFormatBytes(own) > limits.templateText) problems.push(`${name}: its text is longer than ${limits.templateText} bytes.`)
+      if (own && templateBytes(own.text).length > limits.templateText) problems.push(`${name}: its text is longer than ${limits.templateText} bytes.`)
       if (own) templates++
       binds += bound.length + (own ? 1 : 0)
     }

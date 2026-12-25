@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Link2, Minus, Plus, Search, X } from 'lucide-react'
-import { CASES_EDITOR, casesOf, draftForVariable, flattenVariables, formatSteps, outputKey, sourceReads, toPath, variantOf } from '@engine'
+import { CASES_EDITOR, TEXT_EDITOR, casesOf, draftForVariable, flattenVariables, formatSteps, outputKey, sourceReads, toPath, variantOf } from '@engine'
 import type { BlockInstance, BlockType, CaseValue, Field, FieldValue, ObjectPath, PathStep, Pin, Source, SourceReads } from '@engine'
 import { MQTT_TOPIC_WIRE_SIZE, onboardActions } from '@backend'
 import { Badge, Button, Card, CardStack, ChoiceField, FieldError, FormRow, LinkPicker, NumberField, PanelHeader, SegmentedSwitch, Switch, TextField, TypeLead, useErrorToast } from '@ui/components'
@@ -10,8 +10,9 @@ import { devicePins, pinChoiceLabel, pinHint, pinNumber } from '../devices/devic
 import { childStep, liveTreeSummary, useLive } from '../run/live'
 import type { LiveTreeNode } from '../run/live'
 import { findMqttChannelsByTopic, mqttChannelLabel, mqttTopicError } from '../settings/mqttChannels'
-import { blockDiagnostics, connect, connectWithFlow, disconnect, formulaSources, groupCount, isBlockTarget, messageSource, pinsOf, pointerOptions, pointersOf, sourceLabel, standIn, withField, withGroupCount, withKind } from './blocks'
+import { blockDiagnostics, connect, connectWithFlow, disconnect, formulaSources, groupCount, isBlockTarget, messageSource, pinsOf, pointerOptions, pointersOf, sourceLabel, standIn, keepFlow, withField, withGroupCount, withKind, withTemplate } from './blocks'
 import type { PinTarget } from './blocks'
+import { TextEditor } from './TextEditor'
 import { MessageField } from './MessageField'
 import { ExpressionEditor } from './ExpressionEditor'
 import { pathOf } from './variables'
@@ -527,6 +528,13 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
                 for (const link of links) next = connectWithFlow(ctx.project.blocks, next, { block: b.id, side: 'in', index: link.pin }, link.source)
                 return next
               })} />
+          </Card>
+        )}
+
+        {type.editor === TEXT_EDITOR && (
+          <Card title="Text">
+            <TextEditor ctx={ctx} block={block} max={inputGroup?.max ?? 0} picked={chosen}
+              onChange={(template) => change((b) => keepFlow(ctx.project.blocks, b, withTemplate(b, template)))} />
           </Card>
         )}
 

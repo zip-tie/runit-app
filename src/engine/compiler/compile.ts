@@ -10,7 +10,8 @@ import type { ObjectPath, Target } from '../model/paths/paths'
 import { resolvePath } from '../model/paths/paths'
 import { concretePins } from '../model/program/pins'
 import { standInOf } from '../model/program/standIn'
-import { pointerInput, pointerTarget, resolvePointer, sourceReads } from '../model/program/pointers'
+import { BLOCK_TEXT_MAX } from '../model/program/textTemplate'
+import { givesText, pointerInput, pointerTarget, resolvePointer, sourceReads } from '../model/program/pointers'
 import type { ConcretePins } from '../model/program/pins'
 import type { BlockInstance, Project, Source } from '../model/program/program'
 import { checkVariables } from '../model/variables/variables'
@@ -86,9 +87,10 @@ export interface CompileResult {
   readonly order: readonly string[]
 }
 
-// An `object` output is a pointer cell the block links (iterate's Item), one element.
-const ownedType = (value: ValueKind): ObjType =>
-  value === 'float' || value === 'any' ? 'f32' : value === 'int' ? 'i32' : value === 'object' ? 'ptr' : 'bool'
+// An `object` output is a pointer cell the block links (iterate's Item), one element; a `text` one a buffer for the longest text.
+const owned = (value: ValueKind): { readonly type: ObjType; readonly count: number } =>
+  value === 'text' ? { type: 'str', count: BLOCK_TEXT_MAX }
+    : { type: value === 'float' || value === 'any' ? 'f32' : value === 'int' ? 'i32' : value === 'object' ? 'ptr' : 'bool', count: 1 }
 
 export const compile = (ctx: CompileContext, project: Project, options: CompileOptions = {}): CompileResult => {
   const limits = ctx.limits ?? DEFAULT_LIMITS
@@ -169,14 +171,18 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
         { pin: { side: 'out', index: pin } })
       return undefined
     }
+    if (pinValue === 'text' && t.type !== 'str') {
+      here('error', 'output-not-a-text', `This output writes a text: '${t.variable.name}' is no text variable.`, { pin: { side: 'out', index: pin } })
+      return undefined
+    }
     const id = layout.ids.get(t.variable.id)
     if (id === undefined) here('error', 'not-in-program', `'${t.variable.name}' is not part of the program.`, { pin: { side: 'out', index: pin } })
     return id
   }
 
-  const newObject = (type: ObjType): number => {
+  const newObject = ({ type, count }: ReturnType<typeof owned>): number => {
     const id = objects.length
-    objects.push({ id, type, count: 1, flags: { mutable: true, usrProtected: true }, name: '' })
+    objects.push({ id, type, count, flags: { mutable: true, usrProtected: true }, name: '' })
     return id
   }
 
@@ -192,10 +198,10 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
     for (let i = 0; i < count; i++) {
       const target = instance.outputs[i]
       const pin = pins.outputs[i]!.pin
-      const object = target ? targetObject(id, i, pin.value, target.path) : newObject(ownedType(pin.value))
+      const object = target ? targetObject(id, i, pin.value, target.path) : newObject(owned(pin.value))
       written.out[i] = object
     }
-    if (usedEno.has(id) || options.allEnableOuts) written.eno = newObject('bool')
+    if (usedEno.has(id) || options.allEnableOuts) written.eno = newObject(owned('bool'))
   }
 
   /* cells a block may re-link, and what the user marks as known only at run time: no path is folded through them */
@@ -272,6 +278,10 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
     if (pointed === undefined) {
       if (source.steps?.length) {
         here('error', 'output-not-a-pointer', 'Only an output that points at an object (Item, Message) can be read into.', at)
+        return undefined
+      }
+      if (givesText(pointers, source) && (side === 'en' || (pin && pin.value !== 'object' && !pin.text))) {
+        here('error', 'ERR_VM_ACCESSOR_TYPE_MISMATCH', `Block '${producer.name ?? producerResolved.type.alias}' gives a text: this pin reads a number.`, at)
         return undefined
       }
       return table.whole(object)

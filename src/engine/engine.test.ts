@@ -110,6 +110,49 @@ describe('Engine', () => {
     }
   })
 
+  it('writes a text with its values into a text of its own or a text variable', () => {
+    const variables = [
+      { id: 'v1', kind: 'value' as const, name: 'temp', type: 'f32' as const, count: 1 },
+      { id: 'v2', kind: 'value' as const, name: 'line', type: 'str' as const, count: 16 },
+    ]
+    const at = (root: string) => ({ kind: 'variable' as const, path: { root, steps: [] } })
+    const text = (editor: unknown, patch: object = {}) => newBlock('b1', 'text', { inputs: [at('v1')], groups: { inputs: 1 }, editor, ...patch })
+    const compile = (...blocks: ReturnType<typeof newBlock>[]) => engine.compile({ variables, blocks })
+    const temp = { text: '{0} °C', slots: [{ decimals: 2 }] }
+
+    const own = compile(text(temp))
+    expect([...own.ir!.blocks[0]!.state]).toEqual([1, 5, 0, 0, 2, 0, 0xff, 0x20, 0xc2, 0xb0, 0x43])
+    expect(own.ir!.objects[own.ids.outputs.get('b1')!.out[0]!]).toMatchObject({ type: 'str', count: 128 })
+    const time = compile(text({ text: 'at {0}', slots: [{ format: 'time' }] }))
+    expect([...time.ir!.blocks[0]!.state].slice(4, 6)).toEqual([1, 1])
+    expect(compile(text(temp, { outputs: [{ path: { root: 'v2', steps: [] } }] })).ok).toBe(true)
+
+    const codes = (result: ReturnType<typeof compile>) => result.diagnostics.filter((d) => d.severity === 'error').map((d) => d.code)
+    expect(codes(compile(text(temp, { outputs: [{ path: { root: 'v1', steps: [] } }] })))).toEqual(['output-not-a-text'])
+    expect(codes(compile(text({ text: '' }, { inputs: [], groups: { inputs: 0 } })))).toEqual(['text-empty'])
+    expect(codes(compile(text({ text: 'no value', slots: [{}] })))).toEqual(['text-slots'])
+    expect(codes(compile(text({ text: `{0}${'x'.repeat(128)}`, slots: [{}] })))).toEqual(['text-too-long'])
+    expect(codes(compile(text(temp, { inputs: [] })))).toEqual(['pin-unwired'])
+  })
+
+  it('takes the text of a block where a text is taken, not where a number is', () => {
+    const made = newBlock('t1', 'text', { editor: { text: 'on', slots: [] } })
+    const source = { kind: 'output' as const, block: 't1', pin: 0 }
+    const errors = (type: string, patch: object) =>
+      engine.compile({ variables: [], blocks: [made, newBlock('b1', type, { inputs: [source], ...patch })] }).diagnostics.filter((d) => d.severity === 'error').map((d) => d.code)
+    expect(errors('on_change', {})).toEqual([])
+    expect(errors('switch', { groups: { outputs: 1 }, editor: { cases: ['on'] } })).toEqual([])
+    expect(errors('text', { groups: { inputs: 1 }, editor: { text: 'is {0}', slots: [{}] } })).toEqual([])
+    expect(errors('threshold', { values: { on_at: 2, off_at: 1 } })).toEqual(['ERR_VM_ACCESSOR_TYPE_MISMATCH'])
+  })
+
+  it('keeps the preset of a timer its first input, and its reset the second', () => {
+    const variables = [{ id: 'v1', kind: 'value' as const, name: 'stop', type: 'bool' as const, count: 1 }]
+    const reset = { kind: 'variable' as const, path: { root: 'v1', steps: [] } }
+    const block = engine.compile({ variables, blocks: [newBlock('b1', 'timer', { inputs: [null, reset], values: { pt: 500 } })] }).ir!.blocks[0]!
+    expect([block.inputs.length, block.inputs[0], [...block.state].slice(8, 12)]).toEqual([2, 0xffff, [0xf4, 1, 0, 0]])
+  })
+
   it('reports invalid project data as diagnostics without throwing', () => {
     const duplicateVars = engine.compile({
       variables: [
