@@ -1,7 +1,6 @@
-import { ScreenNote, PageShell } from '@ui/components'
 import type { SimControl, SimHardware } from '@backend'
 import { DisplayPicture } from '../sim/DisplayPicture'
-import { noPictureText, simText } from '../sim/simView'
+import { simText } from '../sim/simView'
 import { useStage } from './useStage'
 import './Screens.css'
 
@@ -9,18 +8,14 @@ import './Screens.css'
  * The Screens view's centre with the simulated board's own picture: the pixels its firmware drew and sent to the display, not the
  * app's drawing of the design (ScreenCanvas.tsx). Read only; the design is still edited in the panels, and Live shows it here.
  */
-export function BoardPicture({ hardware, control, name, present }: {
+export function BoardPicture({ hardware, control, name }: {
   hardware: SimHardware
-  control: SimControl | undefined
+  control: SimControl
   name: string
-  /** The board has the display. */
-  present: boolean
 }) {
-  const size = control?.width && control.height ? { w: control.width, h: control.height } : undefined
+  const size = control.width && control.height ? { w: control.width, h: control.height } : undefined
   const { takeStage, zoom } = useStage(size)
-  if (!control || !size) {
-    return <PageShell><ScreenNote>{noPictureText(present)}</ScreenNote></PageShell>
-  }
+  if (!size) return null
   return (
     <div className="screens-stage" ref={takeStage}>
       <div className="screens-frame" style={{ width: size.w * zoom, height: size.h * zoom }}>

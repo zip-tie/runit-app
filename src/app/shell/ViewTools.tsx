@@ -65,6 +65,8 @@ export function ConsoleTools({ state, shown, onClear }: { state: ConsoleState; s
 export interface RealPicture {
   readonly on: boolean
   readonly toggle: () => void
+  /** Why there is no picture to show. */
+  readonly none?: string
 }
 
 export function ScreensTools({ screens, connected, details, real }: { screens: ScreensState; connected: boolean; details: Details; real?: RealPicture }) {
@@ -83,8 +85,8 @@ export function ScreensTools({ screens, connected, details, real }: { screens: S
         <MonitorPlay aria-hidden="true" />
       </ToolbarButton>
       {real && (
-        <ToolbarButton selected={real.on} label="Real picture" pressed={real.on} help="Shows the pixels the simulated board's firmware sends to its display, instead of the app's drawing of the design. Read only; Live and Write still change what the board draws."
-          title={real.on ? "The simulated board's real picture (press for the design again)" : "Show the simulated board's real picture"} onClick={real.toggle}>
+        <ToolbarButton selected={real.on} label="Real picture" pressed={real.on} help="Shows the pixels the simulated board's firmware sends to its display, instead of the app's drawing of the design, with the left panel collapsed. Read only; Live and Write still change what the board draws."
+          title={real.none ?? (real.on ? "The simulated board's real picture (press for the design again)" : "Show the simulated board's real picture")} disabled={real.none !== undefined} onClick={real.toggle}>
           <MonitorCheck aria-hidden="true" />
         </ToolbarButton>
       )}

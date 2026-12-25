@@ -88,6 +88,7 @@ import type { CodeState } from './code/useCode'
 import { useScreens } from './screens/useScreens'
 import { useSimDisplay } from './sim/DisplayPicture'
 import { SimulatedHardware } from './sim/SimulatedHardware'
+import { noPictureText } from './sim/simView'
 import { ScreensExplorer } from './screens/ScreensExplorer'
 import { WidgetPalette } from './screens/WidgetPalette'
 import { BoardPicture } from './screens/BoardPicture'
@@ -280,7 +281,6 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   /** It runs a power manager: read from the connected board; a linked one is taken to. */
   const powerRuns = !direct || connected.read?.power === true
   const { theme } = useAppPrefs()
-  const panels = usePanels()
   const runSettings = useRunSettings()
   const [usedIds] = useState(() => new UsedIds())
   useEffect(() => usedIds.add(project.project.program), [usedIds, project.project.program])
@@ -347,10 +347,14 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     [code.engine.catalog, project.project, devices.devices, devices.live],
   )
   const screens = useScreens(project, devices, showError, view === 'Screens', link, devices.writtenProgram)
-  // The simulated board's own picture of its display, on the canvas instead of the design while `realPicture` is on.
+  // The simulated board's own picture of its display, on the canvas instead of the design while `realPicture` is on (at first).
   const simBoard = direct && state === 'connected' ? main.hardware : undefined
   const simDisplay = useSimDisplay(simBoard, screens.display?.id)
-  const [realPicture, setRealPicture] = usePersistedFlag('runit.screens.real', false)
+  const [realPicture, setRealPicture] = usePersistedFlag('runit.screens.real', true)
+  /** The simulated board whose picture the Screens view shows; undefined: the design (its display draws nothing before Write or Live puts it there). */
+  const pictured = realPicture && simDisplay ? simBoard : undefined
+  // The picture is read only: nothing in the left panel's Screens view can be put on it.
+  const panels = usePanels(leftView === 'Screens' && pictured !== undefined)
   // The screens the program sets: this board's, and its values on the other boards' screens.
   const boundScreens = useMemo(() => programScreens(project.project), [project.project.id, project.project.screens, boardsOf])
   // What another board's twin asks of this program joins this board's own twin (undefined: neither).
@@ -702,7 +706,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                 )}
             </div>
           )
-          : <div className="side-panel-icons"><ViewTabs view={leftView} onView={(next) => { showView(next); openLeft() }} profile={profileMode} /></div>}
+          : <div className="side-panel-icons"><ViewTabs view={leftView} onView={(next) => { showView(next); if (next === leftView || next !== 'Screens' || !pictured) openLeft() }} profile={profileMode} /></div>}
       </ExplorerPanel>
 
       {frame.leftShown && (
@@ -740,7 +744,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               )}
               {view === 'Code' && <CodeTools blocks={blocks} canvas={codeMode === 'canvas'} details={details} />}
               {view === 'Console' && <ConsoleTools state={board} shown={consoleShown(board, jumps, consoleShow, consoleSubject)} onClear={() => clearConsole(board, jumps, consoleShow, consoleSubject)} />}
-              {view === 'Screens' && <ScreensTools screens={screens} connected={state === 'connected'} details={details} {...(simBoard && screens.display ? { real: { on: realPicture, toggle: () => setRealPicture(!realPicture) } } : {})} />}
+              {view === 'Screens' && <ScreensTools screens={screens} connected={state === 'connected'} details={details} {...(simBoard && screens.display ? { real: { on: pictured !== undefined, toggle: () => setRealPicture(!realPicture), ...(simDisplay ? {} : { none: noPictureText(devices.isPresent(screens.display.id)) }) } } : {})} />}
               {behind && (
                 <ToolbarButton className="remote-mark" label={`Showing board ${shownName}: go to ${connectedName}, the connected board`} help="This view is not of the board the app is connected to: everything here is this board's, reached through the connected one while the two are linked. A click goes to the connected board."
                   title={`Everything here is ${shownName}. The app is connected to ${connectedName}: click to show it`} onClick={() => onShow(connected.board!)}>
@@ -770,8 +774,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
             ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenBoards={() => { openTab(BOARDS_TAB) }} /></div>
             : view === 'Code' && codeMode === 'details'
             ? (codePalette === 'blocks' ? <BlocksList blocks={blocks} /> : <VariablesEditor code={pickVariable} />)
-            : view === 'Screens' && realPicture && simBoard && screens.display
-            ? <BoardPicture hardware={simBoard} control={simDisplay} name={screens.display.name} present={devices.isPresent(screens.display.id)} />
+            : view === 'Screens' && pictured && simDisplay && screens.display
+            ? <BoardPicture hardware={pictured} control={simDisplay} name={screens.display.name} />
             : view === 'Screens'
             ? <ScreenCanvas state={screens} program={project.project.program} others={others} catalog={code.engine.catalog} onOpenDisplay={() => openTab(DISPLAY_TAB)} onOpenDetails={openDetails} />
             : view === 'Code'

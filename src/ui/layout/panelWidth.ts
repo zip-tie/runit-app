@@ -52,6 +52,19 @@ export const KEY_STEP = 16
 export const clampWidth = (width: number, other: number, view: number, max = MAX_PANEL): number =>
   Math.round(Math.min(Math.max(MIN_PANEL, view - other - MIN_CENTER - FRAME_SPACE), max, Math.max(MIN_PANEL, width)))
 
+/** The left panel, open or collapsed: `usual`ly, and `anyway` while the centre has no use for it. */
+export interface LeftOpen {
+  readonly usual: boolean
+  readonly anyway: boolean
+}
+
+/** Whether the left panel is open; `unused`: what the centre shows has no use for it, so it is collapsed unless opened there. */
+export const leftIsOpen = (left: LeftOpen, unused: boolean): boolean => (unused ? left.anyway : left.usual)
+
+/** The left panel opened or collapsed by the user. Collapsed while `unused`, it is as it was once the centre has a use for it. */
+export const leftAfter = (left: LeftOpen, unused: boolean, open: boolean): LeftOpen =>
+  ({ usual: unused && !open ? left.usual : open, anyway: unused && open })
+
 export interface FrameWants {
   readonly view: number
   readonly leftOpen: boolean
