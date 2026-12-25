@@ -16,7 +16,7 @@ import type { ControllerKind } from '../interfaces/interfaces'
 
 export const PROJECT_TAB = 'project'
 export const BOARDS_TAB = 'boards'
-export const CONNECTIONS_TAB = 'connections'
+export const BLUETOOTH_TAB = 'bluetooth'
 export const WIFI_MQTT_TAB = 'wifi-mqtt'
 export const UART_TAB = 'interfaces:uart'
 export const I2C_TAB = 'interfaces:i2c'
@@ -89,7 +89,7 @@ export function ProjectTabs({ tab, onTab, sections, state, free, profile = false
   const slab = (id: string, Icon: LucideIcon, label: string, title?: string, count?: FreeCount) => {
     const on = sectionsOn(sections, id)
     const unread = on.reduce((n, s) => n + (s.service.key === undefined || !errors ? 0 : errors.console.unread(`router_key:${s.service.key}`)), 0)
-    const changed = on.some((s) => differs(s, state)) || (id === CONNECTIONS_TAB && state.mqttChannelsDiffers())
+    const changed = on.some((s) => differs(s, state)) || (id === WIFI_MQTT_TAB && state.mqttChannelsDiffers())
     return (
       <TreeSlab key={id} icon={<DeviceTile size="small" icon={Icon} />} label={label} {...(title ? { title } : {})} selected={tab === id} isError={unread > 0}
         badges={<>

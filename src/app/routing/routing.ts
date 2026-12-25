@@ -87,7 +87,7 @@ export interface LiveProvider {
 export { UART_PROVIDER_BASE }
 const UART_PROVIDER_MAX = firmwareConst('SYS_DEVICE_COUNT')
 
-/** The names of those providers: their device's (a UART's mode is framed unless it says otherwise). The user's own names come over them. */
+/** The names of those providers: their device's (a UART's mode is framed unless it says otherwise). */
 export const uartProviderNames = (devices: readonly DeviceInfo[]): Record<string, string> => {
   const framed = bundledEnums().sys_uart_mode_e?.members.find((m) => m.name === 'SYS_UART_MODE_FRAMED')
   const isFramed = (mode: unknown): boolean => mode === undefined || mode === framed?.value || mode === framed?.name || mode === framed?.alias
@@ -136,7 +136,6 @@ export const decodeProviderRows = (data: Uint8Array): LiveProvider[] => {
 export interface ModulePortSpec {
   readonly moduleId: number
   readonly name: string
-  readonly short: string
   readonly description: string
   readonly canIn: boolean
   readonly canOut: boolean
@@ -144,12 +143,12 @@ export interface ModulePortSpec {
 
 /** The firmware's standard module ports registered in the data matrix (runit.md "The board's data"). */
 export const standardModulePorts = (defs: LinkDefinitions): ModulePortSpec[] => [
-  { moduleId: defs.keys.router!, name: 'Router', short: 'ROUTER', description: 'Incoming commands to the board router', canIn: true, canOut: false },
-  { moduleId: defs.keys.errors!, name: 'Errors', short: 'ERRORS', description: 'Error records (outbound + relayed from other boards)', canIn: true, canOut: true },
-  { moduleId: defs.keys.sys_event!, name: 'Events', short: 'EVENTS', description: 'Notify events stream (bidirectional across boards)', canIn: true, canOut: true },
-  { moduleId: defs.keys.watch!, name: 'Watch', short: 'WATCH', description: 'Periodic / on-change watch telemetry entries', canIn: true, canOut: true },
-  { moduleId: defs.keys.log!, name: 'Logs', short: 'LOGS', description: 'Captured ESP_LOG text lines (output only)', canIn: false, canOut: true },
-  { moduleId: defs.keys.remote!, name: 'Remote', short: 'REMOTE', description: 'Cross-board remote device frames (the answers find their way back by themselves)', canIn: true, canOut: false },
+  { moduleId: defs.keys.router!, name: 'Commands', description: 'Commands to the board: whoever is on it may do anything the app can', canIn: true, canOut: false },
+  { moduleId: defs.keys.errors!, name: 'Errors', description: "The board's errors, and those other boards sent it", canIn: true, canOut: true },
+  { moduleId: defs.keys.sys_event!, name: 'Events', description: 'What happens on the board (a button, a device), and on boards linked with it', canIn: true, canOut: true },
+  { moduleId: defs.keys.watch!, name: 'Live values', description: 'Values the board sends by itself, on time or when they change', canIn: true, canOut: true },
+  { moduleId: defs.keys.log!, name: 'Logs', description: "The board's log lines", canIn: false, canOut: true },
+  { moduleId: defs.keys.remote!, name: 'Remote devices', description: 'Use of the devices of this board from another one', canIn: true, canOut: false },
 ]
 
 export interface RoutingSnapshot {
@@ -159,16 +158,44 @@ export interface RoutingSnapshot {
   readonly gatt: readonly LiveGattService[]
 }
 
-/** The providers every board makes for itself (`runit_ids.h`), by their type. */
-const OWN_PROVIDERS: readonly (readonly [id: number, type: number])[] = [
-  [firmwareConst('RUNIT_PROVIDER_CONSOLE'), PROV_TYPE.console],
-  ...['RUNIT_PROVIDER_BLE', 'RUNIT_PROVIDER_BLE_LOGS', 'RUNIT_PROVIDER_BLE_TELEMETRY', 'RUNIT_PROVIDER_BLE_BRIDGE'].map((name) => [firmwareConst(name), PROV_TYPE.ble] as const),
-  ...Object.values(MQTT_PROVIDER_IDS).map((id) => [id, PROV_TYPE.mqtt] as const),
+/** The connections every board has, each made of the providers it makes for itself. */
+export type BoardConnection = 'cable' | 'bluetooth' | 'mqtt'
+
+/** What a provider of the board's own carries: Bluetooth and MQTT have the same four. */
+export type ChannelRole = 'session' | 'logs' | 'telemetry' | 'bridge'
+
+export interface OwnProvider {
+  readonly id: number
+  readonly type: number
+  readonly connection: BoardConnection
+  readonly role: ChannelRole
+  /** Its characteristic, for a Bluetooth one. */
+  readonly uuid?: number
+}
+
+const CHANNEL_ROLES: readonly ChannelRole[] = ['session', 'logs', 'telemetry', 'bridge']
+const BLE_OWN: Readonly<Record<ChannelRole, readonly [provider: string, uuid: string]>> = {
+  session: ['RUNIT_PROVIDER_BLE', 'RUNIT_BLE_SESSION'],
+  logs: ['RUNIT_PROVIDER_BLE_LOGS', 'RUNIT_BLE_LOGS'],
+  telemetry: ['RUNIT_PROVIDER_BLE_TELEMETRY', 'RUNIT_BLE_TELEMETRY'],
+  bridge: ['RUNIT_PROVIDER_BLE_BRIDGE', 'RUNIT_BLE_BRIDGE'],
+}
+
+/** The providers every board makes for itself (`runit_ids.h`), in the order a connection lists them. */
+export const OWN_PROVIDERS: readonly OwnProvider[] = [
+  { id: firmwareConst('RUNIT_PROVIDER_CONSOLE'), type: PROV_TYPE.console, connection: 'cable', role: 'session' },
+  ...CHANNEL_ROLES.map((role): OwnProvider => {
+    const [provider, uuid] = BLE_OWN[role]
+    return { id: firmwareConst(provider), type: PROV_TYPE.ble, connection: 'bluetooth', role, uuid: bundledEnumValue('ble_runit_uuid', uuid) }
+  }),
+  ...CHANNEL_ROLES.map((role): OwnProvider => ({ id: MQTT_PROVIDER_IDS[role], type: PROV_TYPE.mqtt, connection: 'mqtt', role })),
 ]
+
+export const ownProvider = (id: number): OwnProvider | undefined => OWN_PROVIDERS.find((p) => p.id === id)
 
 /** What the app knows of a board's routing before it is read: its own providers, not what they carry. */
 export const unreadSnapshot = (): RoutingSnapshot => ({
-  providers: OWN_PROVIDERS.map(([id, type]) => providerOf(id, type, PROV_STATE.system)).sort((a, b) => a.id - b.id),
+  providers: OWN_PROVIDERS.map(({ id, type }) => providerOf(id, type, PROV_STATE.system)).sort((a, b) => a.id - b.id),
   sessions: [],
   links: [],
   gatt: [],

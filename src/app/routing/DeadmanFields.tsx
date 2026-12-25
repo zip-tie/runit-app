@@ -2,7 +2,7 @@ import { FormGrid, FormRow, SegmentedSwitch, Switch } from '@ui/components'
 import { deadmanChoices, deadmanLabel } from './connections'
 
 /**
- * Shared dead-man timeout + safe-state toggle used by both UART board links (Interfaces) and sessions (Connections).
+ * Shared dead-man timeout + safe-state toggle used by both UART board links (Interfaces) and sessions (ProviderRoutes.tsx).
  */
 export function DeadmanFields({ deadmanMs, safety, safetyEditable = true, disabled = false, onDeadman, onSafety }: {
   deadmanMs: number

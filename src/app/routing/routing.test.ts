@@ -73,7 +73,7 @@ describe('routing', () => {
   })
 
   it("shows a session's module as the app's only when the session lists it", () => {
-    const spec = { moduleId: 5, name: 'Watch', short: 'WATCH', description: '', canIn: true, canOut: true }
+    const spec = { moduleId: 5, name: 'Watch', description: '', canIn: true, canOut: true }
     const links = chipLinks(spec, { kind: 'session', provider: 3 })
     expect(links).toHaveLength(2)
     const listed = { provider: 3, modules: [5] }

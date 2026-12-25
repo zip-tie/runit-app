@@ -76,7 +76,7 @@ export type ProgramPlace = Pick<BoardView, 'id' | 'program' | 'actions' | 'scree
 const GONE = {
   action: { code: 'action-unknown', message: 'The action it runs is not in the project any more. Choose another one.' },
   screen: { code: 'screen-unknown', message: 'The screen it shows is not in the project any more. Choose another one.' },
-  mqtt_channel: { code: 'mqtt-channel-unknown', message: 'This MQTT channel is not in the project. Add one in Project → Connections or choose an existing channel.' },
+  mqtt_channel: { code: 'mqtt-channel-unknown', message: 'This MQTT channel is not in the project. Add one in Project → Wi-Fi & MQTT or choose an existing channel.' },
 } as const
 
 /**

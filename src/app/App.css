@@ -97,7 +97,6 @@
 .shell button[aria-pressed='true']:not(.status-ok, .status-warn, .status-lost, .is-primary) { color: var(--accent); }
 /* The board's settings (Project screen): one form per setting of a service, apart. */
 .settings-actions { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
-.settings-group-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .settings-list { margin: 0; padding-left: 18px; font-size: var(--text-md); }
 .settings-tabs { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .settings-tabs .palette-section-header:not(:first-child) { margin-top: 8px; }
@@ -105,13 +104,6 @@
 .settings-table { width: 100%; border-collapse: collapse; font-size: var(--text-md); }
 .settings-table th { text-align: left; font-weight: 500; color: var(--muted); padding: 4px 8px 4px 0; white-space: nowrap; }
 .settings-table td { padding: 3px 4px; min-width: 140px; }
-/* A characteristic sits inside its service: indented under a rule, its fields close together. */
-.settings-char { margin: 12px 0 0 6px; padding: 4px 0 2px 14px; border-left: 2px solid var(--accent); }
-.settings-char .settings-group-head { align-items: flex-end; gap: 8px; margin-bottom: 8px; }
-.settings-char .settings-group-head .form-row { flex: 0 1 220px; margin-bottom: 0; }
-.settings-char .form-grid { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px 12px; }
-.settings-char .form-row { margin-bottom: 0; gap: 3px; font-size: var(--text-sm); }
-.settings-char .form-row:last-child { grid-column: 1 / -1; }
 
 /* ---------- the Console view ---------- */
 .console-explorer { display: flex; flex-direction: column; gap: 4px; padding: 8px 8px 16px; }

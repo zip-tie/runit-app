@@ -7,6 +7,7 @@ import { projectDiagnostics } from '../code/useBlocks'
 import { customProviders, removeProviders } from '../settings/customProviders'
 import { gattProblems } from '../settings/gatt'
 import { mqttChannelProblems } from '../settings/mqttChannels'
+import { routesSection } from '../settings/channelRoutes'
 import { settingsRecords } from '../settings/settingsRecords'
 import { powerManagerSection, powerRecordId } from './boardProfile'
 import { RENDER, screenDisplay, screenProblems, screensOf, screensSection } from '../screens/screens'
@@ -145,14 +146,16 @@ const projectRecords = (defs: LinkDefinitions, catalog: ServiceCatalog, board: B
   // The screens after the devices: their record starts the render adapter on the display.
   const display = view.screens && screensOf(view.screens).length > 0 ? screenDisplay(deviceList(view, catalog, board)) : undefined
   const screens = view.screens && display ? [screensSection(catalog, view.screens, display.id)] : []
-  const sections = [...settings, ...deviceSections(catalog, view, board), ...screens]
+  // What the channels carry comes after the devices: a channel may forward to a UART's provider.
+  const routes = routesSection(defs, catalog, view.settings, deviceList(view, catalog, board))
+  const sections = [...settings, ...deviceSections(catalog, view, board), ...screens, ...(routes ? [routes] : [])]
   const program = programBootSections(defs, catalog, board, view)
   const made = linksOfBoard(view)
   const links: Section | undefined = made.length > 0 ? { id: linksRecordId(), frames: linkFrames(defs, catalog, made) } : undefined
   const boot: Section | undefined = sections.length > 0 || program.sections.length > 0
     ? { id: PROJECT_RECORD_ID, frames: projectBootFrames(catalog, sections, program.sections) }
     : undefined
-  return { settings, screens, sections, program, links, boot }
+  return { settings: [...settings, ...(routes ? [routes] : [])], screens, sections, program, links, boot }
 }
 
 /** Which project the board runs, and which board of it this one is (its id there). */

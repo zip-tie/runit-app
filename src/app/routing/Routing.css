@@ -1,8 +1,33 @@
-/* The Connections screen (ConnectionsScreen.tsx) */
+/* The cards of the board's connections (ConnectionCards.tsx, ProviderRoutes.tsx) */
 
-.connections .ui-chip,
-.connections .segmented-switch button {
+.connections-chips .ui-chip,
+.connections-deadman .segmented-switch button {
   min-height: 36px;
+}
+
+/* One channel of a connection, under its Advanced. */
+.ui-screen-note + .connections-channel {
+  margin-top: 14px;
+}
+
+.connections-channel + .connections-channel {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--divider);
+}
+
+.connections-channel h4 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.connections-channel h4 code {
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--muted);
 }
 
 /* The card's title is the name field: with no name of its own the default one reads as a title, not as a hint. */
