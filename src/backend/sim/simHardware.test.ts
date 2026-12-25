@@ -84,6 +84,7 @@ describe('SimHardware', () => {
 
 describe('the picture of a simulated display', () => {
   const PICTURE = { id: '21.picture', device: 21, type: 0x50, name: 'Picture', kind: 'display', unit: '%', scale: 10, min: 0, max: 1000, driven: false, value: 1000, width: 3, height: 2 }
+  const WHOLE = { id: PICTURE.id, shown: true }
   const BLACK = [0, 0, 0, 255]
   const pixels = (hardware: SimHardware) => {
     const { width, pixels: all } = hardware.picture(PICTURE.id)!
@@ -93,15 +94,27 @@ describe('the picture of a simulated display', () => {
   it('draws the rows the board sends, black until then', () => {
     const { hardware, tells } = board()
 
-    tells(PICTURE, { id: PICTURE.id, row: 1, runs: '02f80001001f' })
+    tells(PICTURE, { id: PICTURE.id, row: 1, runs: '02f80001001f' }, WHOLE)
 
     expect(pixels(hardware)).toEqual([[BLACK, BLACK, BLACK], [[255, 0, 0, 255], [255, 0, 0, 255], [0, 0, 255, 255]]])
+  })
+
+  it('shows the next picture once it is whole: no part of it before', () => {
+    const { hardware, tells } = board()
+    tells(PICTURE)
+    const before = hardware.picture(PICTURE.id)
+    tells({ id: PICTURE.id, row: 0, runs: '03ffff' })
+    const half = hardware.picture(PICTURE.id)
+    expect([half === before, half!.pixels[0]]).toEqual([true, 0])
+
+    tells({ id: PICTURE.id, row: 1, runs: '03ffff' }, WHOLE)
+    expect([hardware.picture(PICTURE.id)!.pixels[0], hardware.picture(PICTURE.id)!.pixels[12]]).toEqual([255, 255])
   })
 
   it('keeps to its size: a row or a run past it draws nothing there', () => {
     const { hardware, tells } = board()
 
-    tells(PICTURE, { id: PICTURE.id, row: 0, runs: 'ffffff' }, { id: PICTURE.id, row: 2, runs: '03ffff' })
+    tells(PICTURE, { id: PICTURE.id, row: 0, runs: 'ffffff' }, { id: PICTURE.id, row: 2, runs: '03ffff' }, WHOLE)
 
     expect(pixels(hardware)).toEqual([[[255, 255, 255, 255], [255, 255, 255, 255], [255, 255, 255, 255]], [BLACK, BLACK, BLACK]])
   })
@@ -114,7 +127,7 @@ describe('the picture of a simulated display', () => {
     hardware.subscribePictures(heard.picture)
     hardware.subscribe(heard.controls)
 
-    tells({ id: PICTURE.id, row: 0, runs: '03ffff' }, { id: PICTURE.id, row: 1, runs: '03ffff' })
+    tells({ id: PICTURE.id, row: 0, runs: '03ffff' }, { id: PICTURE.id, row: 1, runs: '03ffff' }, WHOLE)
 
     expect([heard.picture.mock.calls.length, heard.controls.mock.calls.length]).toEqual([1, 0])
     expect(hardware.picture(PICTURE.id)).not.toBe(before.picture)
@@ -123,7 +136,7 @@ describe('the picture of a simulated display', () => {
 
   it('starts afresh when the display is turned, and ends with its device and with the board', () => {
     const { hardware, tells, ends } = board()
-    tells(PICTURE, { id: PICTURE.id, row: 0, runs: '03ffff' })
+    tells(PICTURE, { id: PICTURE.id, row: 0, runs: '03ffff' }, WHOLE)
 
     tells({ ...PICTURE, width: 2, height: 3 })
     expect(pixels(hardware)).toEqual([[BLACK, BLACK], [BLACK, BLACK], [BLACK, BLACK]])

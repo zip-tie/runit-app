@@ -76,6 +76,8 @@ export class SimHardware {
   private readonly wanted = new Map<string, number>()
   private readonly texts = new Map<string, string>()
   private readonly pictures = new Map<string, SimPicture>()
+  /** The rows of a display's next picture, until the board says that it is whole. */
+  private readonly rows = new Map<string, Told[]>()
   private readonly handlers = new Set<() => void>()
   private readonly pictureHandlers = new Set<() => void>()
   private rest = ''
@@ -148,6 +150,7 @@ export class SimHardware {
     this.table.clear()
     this.texts.clear()
     this.pictures.clear()
+    this.rows.clear()
   }
 
   private say(line: string): Promise<void> {
@@ -158,24 +161,33 @@ export class SimHardware {
     const lines = (this.rest + text).split('\n')
     this.rest = lines.pop()!
     let changed = false
-    const drawn = new Set<string>()
+    let drawn = false
     for (const line of lines) {
       const told = parse(line)
       if (told?.id !== undefined && told.row !== undefined) {
-        const picture = this.pictures.get(told.id)
-        if (picture) drawRow(picture, told.row, unhex(told.runs ?? ''))
-        drawn.add(told.id)
+        const rows = this.rows.get(told.id)
+        if (rows) rows.push(told)
+        else this.rows.set(told.id, [told])
+      } else if (told?.id !== undefined && told.shown) {
+        this.draw(told.id)
+        drawn = true
       } else if (told) {
         this.apply(told)
         changed = true
       }
     }
-    for (const id of drawn) {
-      const picture = this.pictures.get(id)
-      if (picture) this.pictures.set(id, { ...picture })
-    }
     if (changed) this.tell()
-    if (changed || drawn.size > 0) this.tellPictures()
+    if (changed || drawn) this.tellPictures()
+  }
+
+  /** Every row at once: a picture never shows with a part of the next one. */
+  private draw(id: string): void {
+    const picture = this.pictures.get(id)
+    if (picture) {
+      for (const { row, runs } of this.rows.get(id) ?? []) drawRow(picture, row!, unhex(runs ?? ''))
+      this.pictures.set(id, { ...picture })
+    }
+    this.rows.delete(id)
   }
 
   private apply(told: Told): void {
@@ -208,8 +220,8 @@ export class SimHardware {
   }
 }
 
-/** A line of the board: its start, a control's description, its new value, its end, bytes of a serial line in hex, or a row of a display's picture. */
-type Told = Partial<SimControl> & { readonly boot?: number; readonly gone?: boolean; readonly tx?: string; readonly row?: number; readonly runs?: string }
+/** A line of the board: its start, a control's description, its new value, its end, bytes of a serial line in hex, a row of a display's next picture, or that this one is whole. */
+type Told = Partial<SimControl> & { readonly boot?: number; readonly gone?: boolean; readonly tx?: string; readonly row?: number; readonly runs?: string; readonly shown?: boolean }
 
 /** A line cut by the board's restart is no JSON: undefined. */
 const parse = (line: string): Told | undefined => {
