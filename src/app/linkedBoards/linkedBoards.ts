@@ -1,7 +1,7 @@
 import type { BlePlatform, LinkTarget, RemoteTarget } from '@backend'
 import { linkBetween } from '../project/projectFile'
 import type { BoardLink, BoardView, ProjectFile } from '../project/projectFile'
-import type { RemoteBoard } from './useRemotes'
+import type { RemoteBoard } from './useLinkedBoards'
 
 /*
  * How a link between two boards is told apart, and what the app tells the user when the board on its other end does not

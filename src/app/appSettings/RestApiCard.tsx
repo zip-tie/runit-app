@@ -1,5 +1,5 @@
 import { FormGrid, FormRow, NumberField, ScreenNote, Switch } from '@ui/components'
-import { REST_PORT, useRestApi } from '../pilot/RestApi'
+import { REST_PORT, useRestApi } from '../remote/RestApi'
 
 /** App settings: the REST API, on or off, its port and how it is asked (docs/remote-api.md). */
 export function RestApiCard() {

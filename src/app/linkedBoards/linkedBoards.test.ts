@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyPart } from '../project/projectFile'
 import type { BoardLink } from '../project/projectFile'
-import { boardLinkKind, farEnd, linkedBoardRow, linkKey, linkMet, linkStatus, targetFrom } from './remote'
+import { boardLinkKind, farEnd, linkedBoardRow, linkKey, linkMet, linkStatus, targetFrom } from './linkedBoards'
 
 const wire = { uart: 1, tx: 17, rx: 18, baud: 115200 }
 const uart: BoardLink = { kind: 'uart', wire, from: 1, to: 2 }

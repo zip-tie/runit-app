@@ -16,7 +16,7 @@ import { safeReasonOf, STEP_MS_BOARD } from '../useVm'
 import { actionRecordOf, DEVICE_CLASS, DEVICE_COMMANDS, deviceList, deviceProblems, deviceSections, PROJECT_CLASS, PROJECT_RECORD_ID, recordClass, SETTINGS_CLASS, stepFrame, usedDevices, USER_CLASS } from './devices'
 import type { Section } from './devices'
 import { boardProblems } from '../boards/boards'
-import { boardLinkKind, targetFrom } from '../remote/remote'
+import { boardLinkKind, targetFrom } from '../linkedBoards/linkedBoards'
 import type { BoardDescriptor } from './boardDescriptor'
 
 /*

@@ -3,7 +3,7 @@ import { errorText, BoardLinks, isBoardPeer, ProxyPlatform, REMOTE_BOARD, RunitL
 import type { LinkState, LinkStatus, LinkTarget, RemoteTarget, SessionPeer } from '@backend'
 import { linksOf } from '../project/projectFile'
 import type { BoardLink, ProjectFile } from '../project/projectFile'
-import { farEnd, linkKey, linkMet, remoteReason, targetFrom } from './remote'
+import { farEnd, linkKey, linkMet, remoteReason, targetFrom } from './linkedBoards'
 
 /*
  * The connected board's links to the project's other boards (`ProjectFile.links`), over which the app reaches them. The
@@ -72,7 +72,7 @@ const letGo = (link: RunitLink): Promise<void> => (isUp(link) ? link.disconnect(
  * `own`: which board of the project the app is connected to; undefined while it is not known (nothing is linked then).
  * `onMet`: board `own` is found on the other end of link `key`, which another board makes.
  */
-export function useRemotes(
+export function useLinkedBoards(
   main: RunitLink,
   mainState: LinkState,
   own: number | undefined,
@@ -291,4 +291,4 @@ export function useRemotes(
   return { own, boards, connect, disconnect, apply, finishDetect, setWriting }
 }
 
-export type RemotesState = ReturnType<typeof useRemotes>
+export type LinkedBoardsState = ReturnType<typeof useLinkedBoards>

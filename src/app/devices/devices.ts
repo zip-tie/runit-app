@@ -5,7 +5,7 @@ import type { CatalogEntry, CommandDef, DevicePins, FieldRanges, FieldValues, Pi
 import type { BoardPart, BoardView, ProjectBoard, ProjectDevice, Step } from '../project/projectFile'
 import { freshId, moveNamed, namedIds, POLICY, policyActions } from '../project/references'
 import type { BoardDescriptor, BoardDevice } from './boardDescriptor'
-import { boardLinkKind } from '../remote/remote'
+import { boardLinkKind } from '../linkedBoards/linkedBoards'
 import { isMissing } from './fields'
 import { BATCH_READS } from './livePins'
 import type { LiveKind } from './livePins'

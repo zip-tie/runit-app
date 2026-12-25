@@ -3,8 +3,8 @@ import { decodeErrorRecord, errorCatalog } from '@backend'
 import type { RunitLink, ServiceCatalog } from '@backend'
 import { readProjectText } from '../project/projectStore'
 import type { ProjectState } from '../project/useProject'
-import { targetFrom } from '../remote/remote'
-import type { RemotesState } from '../remote/useRemotes'
+import { targetFrom } from '../linkedBoards/linkedBoards'
+import type { LinkedBoardsState } from '../linkedBoards/useLinkedBoards'
 import { withLinkEnd } from './boards'
 import { meetLinked, meetOwn, OWN_PLACE } from './meet'
 import type { LinkedBoard, MeetContext } from './meet'
@@ -35,7 +35,7 @@ export function useBoards(
   project: ProjectState,
   main: RunitLink,
   connected: ConnectedBoard,
-  remotes: RemotesState,
+  remotes: LinkedBoardsState,
   catalog: ServiceCatalog,
   renumber: (from: number, to: number) => void,
   refreshKey = 0,

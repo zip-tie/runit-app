@@ -6,8 +6,8 @@ import type { BleBoardLink, BridgeWire, FieldValues, LinkTarget } from '@backend
 import { EMPTY_LAYOUT, readLayout } from '../code/canvas/layout'
 import type { CanvasLayout } from '../code/canvas/layout'
 import type { BoardPower } from '../devices/boardDescriptor'
-import { readPanel } from '../pilot/panel'
-import type { RemotePanel } from '../pilot/panel'
+import { readPanel } from '../remote/panel'
+import type { RemotePanel } from '../remote/panel'
 import { renumberSources } from '../screens/screenBindings'
 import { readScreens, saysSomething } from '../screens/screens'
 import type { ProjectScreens } from '../screens/screens'
@@ -210,7 +210,7 @@ export interface BoardPart {
    * devices (the render adapter started on the display, the screens made, the start screen shown). Absent: none.
    */
   readonly screens?: ProjectScreens
-  /** The Remote view's panel of controls and displays (pilot/panel.ts). The app's own, like the canvas. Absent: none. */
+  /** The Remote view's panel of controls and displays (remote/panel.ts). The app's own, like the canvas. Absent: none. */
   readonly remote?: RemotePanel
   /** Whether Write saves the compiled VM program to start automatically at boot (default: true). */
   readonly autorun?: boolean

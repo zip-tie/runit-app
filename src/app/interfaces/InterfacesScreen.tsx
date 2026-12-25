@@ -14,8 +14,8 @@ import type { DeviceInfo } from '../devices/devices'
 import { I2C_SCAN, scanAddresses, scanBitmap } from '../devices/i2cScan'
 import type { BoardProject } from '../project/useProject'
 import { boardNameOf } from '../boards/boards'
-import { farEnd, linkKey } from '../remote/remote'
-import type { RemotesState } from '../remote/useRemotes'
+import { farEnd, linkKey } from '../linkedBoards/linkedBoards'
+import type { LinkedBoardsState } from '../linkedBoards/useLinkedBoards'
 import { DeadmanFields } from '../routing/DeadmanFields'
 import { activate, busAddress, controllerKindOf, controllers, devicesOnBus, holder, isInterfaceType } from './interfaces'
 import type { Controller, ControllerKind } from './interfaces'
@@ -50,7 +50,7 @@ interface Props {
    * The links between boards: one this board makes on a UART is set up here (made at once on the connected board, else
    * at its Write).
    */
-  remotes: RemotesState
+  remotes: LinkedBoardsState
   onOpenDevice: (id: number) => void
   /** Opened from the board profile: a controller turned on goes into the profile (the board makes it at its next start, after
    *  Write), nothing is changed while the profile is locked, and the project's own (the board link, Install, Turn off) is not here. */

@@ -1,6 +1,6 @@
 import type { SimBridge } from '@backend'
-import type { RestAnswer } from './pilot/restAnswers'
-import type { RemoteValue } from './pilot/remoteApi'
+import type { RestAnswer } from './remote/restAnswers'
+import type { RemoteValue } from './remote/remoteApi'
 
 /**
  * The desktop app's board chooser (electron/main.mjs, electron/preload.cjs); `undefined` in a browser. A scan result's `id` is

@@ -6,7 +6,7 @@ import type { consoleShown } from '../console/ConsoleScreen'
 import type { ConsoleState } from '../console/useConsole'
 import { rotationLabel, screensOf } from '../screens/screens'
 import type { ScreensState } from '../screens/useScreens'
-import type { RemoteDriveState, RemotePanelState } from '../pilot/useRemote'
+import type { RemoteDriveState, RemotePanelState } from '../remote/useRemote'
 import { ToolbarButton } from './ToolbarButton'
 
 /* The top bar's buttons of one view: what they do is to what is selected in it. */
