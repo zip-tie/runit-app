@@ -131,6 +131,19 @@ export const placeOf = (value: RemoteValue | undefined, { from, to }: { readonly
   return Math.min(1, Math.max(0, (value - from) / (to - from)))
 }
 
+/** How far apart the values of a control are: its own step, else 1 for a whole number and 100 to 1000 steps from end to end for a float; undefined for a bool. */
+export const stepOf = (type: ValueType, { from, to, step }: { readonly from: number; readonly to: number; readonly step?: number }): number | undefined => {
+  if (type === 'bool' || from === to) return undefined
+  return step ?? (INTEGER_RANGE[type] ? 1 : 10 ** Math.floor(Math.log10(Math.abs(to - from) / 100) + 1e-9))
+}
+
+/** The place of the step's multiple nearest to `place`. The ends and the place at `rest` stay reachable, whatever the step. */
+export const snapped = (place: number, { from, to }: { readonly from: number; readonly to: number }, step: number, rest: number): number => {
+  if (place <= 0 || place >= 1 || place === rest) return place
+  const value = Math.round((from + (to - from) * place) / step) * step
+  return Math.min(1, Math.max(0, (value - from) / (to - from)))
+}
+
 /* ---- the writes on their way ---- */
 
 /** Two batches are this far apart at least, ms: a pass of the program takes the last value of what came before it. */

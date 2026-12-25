@@ -12,7 +12,7 @@ import { InputFields } from './InputFields'
 import type { InputRow } from './InputFields'
 import { DEAD_ZONE_MAX, hasRange, propOf, springs, TRAVEL_MS, usualRange, withEntry, withInput } from './panel'
 import type { ChannelInput, ChannelTune, RemoteWidget } from './panel'
-import { isWritable } from './remoteApi'
+import { isWritable, stepOf } from './remoteApi'
 import type { RemotePanelState } from './useRemote'
 import type { WidgetChannel, WidgetDef, WidgetProp } from './widgetLibrary'
 
@@ -100,6 +100,15 @@ export function RemoteDetails({ state, widget, def, program, catalog }: { state:
           const range = usualRange(c.kind)
           const gone = binding?.source.kind === 'variable' && !findVariable(program.variables, binding.source.id)
           const set = (change: { from?: number; to?: number }) => binding && update((w) => ({ ...w, bind: { ...w.bind, [c.id]: { ...binding, ...change } } }), `remote-range:${widget.id}.${c.id}`)
+          const bound = binding?.source.kind === 'variable' ? findVariable(program.variables, binding.source.id) : undefined
+          const type = bound?.kind === 'value' ? bound.type : undefined
+          /** The step its range asks for; undefined when it has none. */
+          const usual = type && binding && stepOf(type, { from: binding.from, to: binding.to })
+          const whole = type !== undefined && type !== 'f32'
+          const setStep = (step: number) => update((w) => {
+            const { step: _old, ...rest } = w.bind[c.id]!
+            return { ...w, bind: { ...w.bind, [c.id]: step === usual ? rest : { ...rest, step } } }
+          }, `remote-range:${widget.id}.${c.id}`)
           const spring = springs(widget, def, c)
           const input = widget.input[c.id] ?? {}
           const setInput = (next: ChannelInput | undefined, key?: string) => update((w) => ({ ...w, input: withEntry(w.input, c.id, next) }), key)
@@ -115,6 +124,11 @@ export function RemoteDetails({ state, widget, def, program, catalog }: { state:
                 <FormGrid>
                   <FormRow label={c.kind === 'flag' ? 'Off' : 'Lowest'}><NumberField aria-label={`${c.label}: value at its start`} value={binding?.from ?? range.from} disabled={!binding} onCommit={(from) => set({ from })} /></FormRow>
                   <FormRow label={c.kind === 'flag' ? 'On' : 'Highest'}><NumberField aria-label={`${c.label}: value at its end`} value={binding?.to ?? range.to} disabled={!binding} onCommit={(to) => set({ to })} /></FormRow>
+                  {c.dir === 'control' && c.kind !== 'flag' && (
+                    <FormRow label="Step" note="How far apart the values are that the control takes. A move within a step writes nothing, so a wider one sends less. It follows the range until it is set to another one.">
+                      <NumberField aria-label={`${c.label}: step`} integer={whole} min={whole ? 1 : (usual ?? 1) / 1000} step={whole ? 1 : (usual ?? 1) / 10} value={usual && (binding?.step ?? usual)} disabled={usual === undefined} onCommit={setStep} />
+                    </FormRow>
+                  )}
                 </FormGrid>
               )}
               {c.dir === 'control' && c.kind !== 'text' && <InputFields rows={rowsOf(c, spring)} input={input} onChange={setInput} />}

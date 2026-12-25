@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Project, VariableWrite } from '@engine'
-import { accept, findRemote, given, placeOf, remoteById, remoteVariables, typed, valueAt, WRITE_TRIES, WriteQueue } from './remoteApi'
+import { accept, findRemote, given, placeOf, remoteById, remoteVariables, snapped, stepOf, typed, valueAt, WRITE_TRIES, WriteQueue } from './remoteApi'
 
 const PROGRAM: Project = {
   blocks: [],
@@ -60,6 +60,20 @@ describe('a value for a variable', () => {
     const range = { from: -100, to: 100 }
     expect([valueAt('i32', 0.75, range), valueAt('u8', 0, range), valueAt('bool', 1, range), valueAt('f32', 0.5, { from: 1, to: 0 })]).toEqual([50, 0, true, 0.5])
     expect([placeOf(50, range), placeOf(500, range), placeOf(true, range), placeOf('x', range), placeOf(1, { from: 1, to: 1 })]).toEqual([0.75, 1, 1, undefined, undefined])
+  })
+})
+
+describe('the steps of a control', () => {
+  it('are as its range asks for, or its own', () => {
+    const steps = [[0, 100], [-100, 100], [0, 1], [1, 0], [0, 255], [0, 0]].map(([from, to]) => stepOf('f32', { from: from!, to: to! }))
+    expect(steps).toEqual([1, 1, 0.01, 0.01, 1, undefined])
+    expect([stepOf('i32', { from: 0, to: 5000 }), stepOf('f32', { from: 0, to: 100, step: 0.5 }), stepOf('bool', { from: 0, to: 1 })]).toEqual([1, 0.5, undefined])
+  })
+
+  it('leave the ends and the rest reachable', () => {
+    const range = { from: -100, to: 100 }
+    expect([0.837525, 0.83, 0, 1, 0.5].map((place) => Math.round(valueAt('f32', snapped(place, range, 5, 0.5), range) as number))).toEqual([70, 65, -100, 100, 0])
+    expect([0.9, 0.99, 0.5].map((place) => Math.round(255 * snapped(place, { from: 0, to: 255 }, 100, 0.5) * 10) / 10)).toEqual([200, 255, 127.5])
   })
 })
 
