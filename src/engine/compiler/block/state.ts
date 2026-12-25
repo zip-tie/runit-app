@@ -6,7 +6,7 @@ import type { BlockInstance } from '../../model/program/program'
 import type { StandIn } from '../../model/program/standIn'
 import { utf8 } from '../../wire/format/bytes'
 import { ID_NONE } from '../../wire/format/types'
-import type { CodecRegistry } from './codecs'
+import type { CodecContext, CodecRegistry } from './codecs'
 import { floatBits, RAW, wireNumber, writeRaw } from './values'
 
 /*
@@ -27,6 +27,7 @@ export interface StateContext {
   readonly span?: { readonly start: number; readonly end: number }
   /** The text setting that stands in for an unwired input. */
   readonly text?: StandIn
+  readonly reads: CodecContext['reads']
   readonly codecs: CodecRegistry
   readonly report: (severity: Diagnostic['severity'], code: string, message: string, extra?: Partial<Diagnostic['where']>) => void
 }
@@ -138,7 +139,8 @@ const encodeCore = (ctx: StateContext, wired: WiredFields): Uint8Array | null =>
       type,
       instance,
       pins: ctx.pins,
-      report: (severity, code, message) => ctx.report(severity, code, message),
+      report: ctx.report,
+      reads: ctx.reads,
     })
   }
   const bytes = new Uint8Array(type.stateLength)

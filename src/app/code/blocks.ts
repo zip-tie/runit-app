@@ -1,7 +1,7 @@
 import { blockTitle } from '@engine/model'
 import { HOLE } from './formulaNames'
 import type { FormulaSource } from './formulaNames'
-import { childrenOf, concretePins, draftForVariable, flattenVariables, formatPath, formatSteps, pointerTarget, resolvePath, resolvePointer, standInOf, toPath, variantOf } from '@engine'
+import { CASES_EDITOR, casesOf, childrenOf, concretePins, draftForVariable, flattenVariables, formatPath, formatSteps, pointerTarget, resizeCases, resolvePath, resolvePointer, standInOf, toPath, variantOf } from '@engine'
 import type { BlockInstance, BlockType, Catalog, ConcretePin, ConcretePins, Diagnostic, ExpressionLanguage, Field, FieldValue, PathStep, Pin, Project, Resolution, Source, ValueKind, Variable, Variant } from '@engine'
 
 /*
@@ -223,10 +223,10 @@ export const wiresOf = (blocks: readonly BlockInstance[]): Wire[] => {
 /* ---- what fits where ---- */
 
 /**
- * What travels: numbers and booleans cast to each other; a whole object does not. A pointer (iterate's Item, a message, no path
+ * What travels: numbers and booleans cast to each other; a whole object does not, and a text goes only where one is taken. A pointer (iterate's Item, a message, no path
  * into it yet) is an object a path can still narrow to a value (`Item.x`, `Message.temp`), so it goes on a value pin too.
  */
-export type Sent = 'number' | 'bool' | 'object' | 'pointer'
+export type Sent = 'number' | 'bool' | 'text' | 'object' | 'pointer'
 
 const sentOfKind = (value: ValueKind): Sent => (value === 'object' || value === 'cell' ? 'object' : value === 'bool' || value === 'flow' ? 'bool' : 'number')
 
@@ -236,6 +236,7 @@ const sentOfTarget = (resolved: Resolution): Sent => {
   if (resolved.target.unchecked) return 'number'
   const { variable, element } = resolved.target
   if (variable.kind !== 'value') return 'object'
+  if (element === null && variable.type === 'str') return 'text'
   if (element === null && variable.count > 1) return 'object'
   return variable.type === 'bool' ? 'bool' : 'number'
 }
@@ -256,12 +257,12 @@ export const sentBy = (ctx: Pick<BlockContext, 'catalog' | 'project'>, source: S
 /** Whether a pin takes what is sent: the enables a boolean or a number, an input by its kind, an output only a variable. */
 export const fits = (pin: ConcretePin | undefined, side: PinTarget['side'], sent: Sent, source: Source): boolean => {
   if (side === 'en') return sent === 'number' || sent === 'bool'
-  if (side === 'out') return source.kind === 'variable' && (sent !== 'object' || pin?.pin.value === 'any' || pin?.pin.value === 'object')
+  if (side === 'out') return source.kind === 'variable' && ((sent !== 'object' && sent !== 'text') || pin?.pin.value === 'any' || pin?.pin.value === 'object')
   if (!pin) return false
   if (pin.pin.value === 'object') return true
   // A cell names an element of a folder: only a variable path can.
   if (pin.pin.value === 'cell') return source.kind === 'variable'
-  return sent !== 'object'
+  return sent === 'text' ? !!pin.pin.text : sent !== 'object'
 }
 
 /**
@@ -305,7 +306,7 @@ export interface HeadPart {
 const numberText = (value: number, unit?: string): string => `${Number.isInteger(value) ? value : Number(value.toFixed(3))}${unit ? ` ${unit}` : ''}`
 
 /** What the engine's pointers and stand-ins are read in: the program and its block types. */
-const pointersOf = (ctx: Pick<BlockContext, 'catalog' | 'project'>) => ({ tree: ctx.project.variables, blocks: ctx.project.blocks, typeOf: (b: BlockInstance) => ctx.catalog.get(b.type) })
+export const pointersOf = (ctx: Pick<BlockContext, 'catalog' | 'project'>) => ({ tree: ctx.project.variables, blocks: ctx.project.blocks, typeOf: (b: BlockInstance) => ctx.catalog.get(b.type) })
 
 /** The setting that stands for an input while it is not wired (Set's source: its Value, or its Text into a text variable). */
 export const standIn = (ctx: Pick<BlockContext, 'catalog' | 'project'>, block: BlockInstance, pin: Pin): Field | undefined => {
@@ -523,7 +524,9 @@ export const withGroupCount = (type: BlockType, block: BlockInstance, side: 'inp
   const next = Math.max(now.min, Math.min(now.max, count))
   const grouped = { ...block, groups: { ...block.groups, [side]: next } }
   const length = concretePins(type, grouped)[side].length
-  return side === 'inputs' ? { ...grouped, inputs: grouped.inputs.slice(0, length) } : { ...grouped, outputs: grouped.outputs.slice(0, length) }
+  if (side === 'inputs') return { ...grouped, inputs: grouped.inputs.slice(0, length) }
+  const cases = type.editor === CASES_EDITOR ? { editor: { cases: resizeCases(casesOf(block.editor, now.count), next) } } : {}
+  return { ...grouped, ...cases, outputs: grouped.outputs.slice(0, length) }
 }
 
 /* ---- diagnostics ---- */

@@ -81,6 +81,8 @@ export interface Pin {
   readonly overrides?: string
   /** Beside `overrides`: the text field that stands in when the object the block writes is a text (set). Its bytes follow the block's state. */
   readonly overridesText?: string
+  /** An input that takes a text besides a number (switch: Selector). */
+  readonly text?: boolean
   /** An input the block writes. */
   readonly writes: boolean
   /** The canvas leaves it off the block until it is wired (the details list it always). */

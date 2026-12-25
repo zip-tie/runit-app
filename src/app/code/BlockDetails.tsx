@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Link2, Minus, Plus, Search, X } from 'lucide-react'
-import { draftForVariable, flattenVariables, formatSteps, outputKey, toPath, variantOf } from '@engine'
-import type { BlockInstance, BlockType, Field, FieldValue, ObjectPath, PathStep, Pin, Source } from '@engine'
+import { CASES_EDITOR, casesOf, draftForVariable, flattenVariables, formatSteps, outputKey, sourceReads, toPath, variantOf } from '@engine'
+import type { BlockInstance, BlockType, CaseValue, Field, FieldValue, ObjectPath, PathStep, Pin, Source, SourceReads } from '@engine'
 import { MQTT_TOPIC_WIRE_SIZE, onboardActions } from '@backend'
 import { Badge, Button, Card, CardStack, ChoiceField, FieldError, FormRow, LinkPicker, NumberField, PanelHeader, SegmentedSwitch, Switch, TextField, TypeLead, useErrorToast } from '@ui/components'
 import type { Choice, LinkChoice } from '@ui/components'
@@ -10,7 +10,7 @@ import { devicePins, pinChoiceLabel, pinHint, pinNumber } from '../devices/devic
 import { childStep, liveTreeSummary, useLive } from '../run/live'
 import type { LiveTreeNode } from '../run/live'
 import { findMqttChannelsByTopic, mqttChannelLabel, mqttTopicError } from '../settings/mqttChannels'
-import { blockDiagnostics, connect, connectWithFlow, disconnect, formulaSources, groupCount, isBlockTarget, messageSource, pinsOf, pointerOptions, sourceLabel, standIn, withField, withGroupCount } from './blocks'
+import { blockDiagnostics, connect, connectWithFlow, disconnect, formulaSources, groupCount, isBlockTarget, messageSource, pinsOf, pointerOptions, pointersOf, sourceLabel, standIn, withField, withGroupCount } from './blocks'
 import type { PinTarget } from './blocks'
 import { MessageField } from './MessageField'
 import { ExpressionEditor } from './ExpressionEditor'
@@ -106,6 +106,14 @@ function FieldInput({ field, block, blocks, onChange }: { field: Field; block: B
       {field.unit && <span className="block-unit">{field.unit}</span>}
     </span>
   )
+}
+
+/** The value of a switch's case: a number, a text when the selector is one, either when what it reads is known only at run time. */
+function CaseField({ value, place, reads, onChange }: { value: CaseValue; place: number; reads: SourceReads; onChange: (value: CaseValue) => void }) {
+  const label = `Value of case ${place + 1}`
+  if (reads === 'number' && typeof value !== 'string') return <NumberField aria-label={label} integer value={value ?? place} onCommit={(n) => onChange(n === place ? null : n)} />
+  const typed = (text: string): CaseValue => (text === '' ? null : reads !== 'text' && String(Number(text)) === text ? Number(text) : text)
+  return <TextField aria-label={label} value={value === null ? '' : String(value)} placeholder={reads === 'text' ? 'A text' : String(place)} onChange={(event) => onChange(typed(event.target.value))} />
 }
 
 /** Setting editor for a Bluetooth channel: pick one of the project's, or make a new one without leaving Code. */
@@ -395,6 +403,8 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
   const standsFor = (pin: Pin) => standIn(ctx, block, pin)
   const onPin = (field: Field) => pins.inputs.some(({ pin }) => pin.overrides === field.id || pin.overridesText === field.id)
   const settingsOnly = fields.filter((f) => !onPin(f))
+  const cases = type.editor === CASES_EDITOR ? casesOf(block.editor, pins.outputs.length) : undefined
+  const setCase = (index: number, value: CaseValue) => change((b) => ({ ...b, editor: { cases: casesOf(b.editor, pins.outputs.length).map((v, i) => (i === index ? value : v)) } }), `block-case:${block.id}:${index}`)
   const inputGroup = groupCount(type, block, 'inputs')
   const outputGroup = groupCount(type, block, 'outputs')
   const devices = type.integration === 'core' ? [] : deviceChoicesFor(blocks.devices, type, block.variant)
@@ -598,7 +608,9 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
                 const open = active?.side === 'out' && active.index === p.index
                 return (
                   <div key={`out${p.index}`} className={`block-pin is-output ${open ? 'is-editing' : ''}`}>
-                    <span className="block-pin-name" title={p.pin.description}><TypeLead kind={pinLead(p.pin.value)} title={p.pin.value} />{p.pin.alias}</span>
+                    <span className={`block-pin-name ${cases ? 'is-case' : ''}`} title={p.pin.description}><TypeLead kind={pinLead(p.pin.value)} title={p.pin.value} />
+                      {cases ? <CaseField value={cases[p.index]!} place={p.index} reads={sourceReads(pointersOf(ctx), block.inputs[0])} onChange={(v) => setCase(p.index, v)} /> : p.pin.alias}
+                    </span>
                     <span className={`block-pin-target ${written ? 'is-wired' : ''}`} role="button" tabIndex={0}
                       title={chosen && !written ? `Click to write it to ${chosenName}` : 'Click to choose the variable it writes'}
                       onClick={() => {

@@ -1,7 +1,9 @@
 import type { BlockType } from '../../catalog/types'
 import type { Diagnostic } from '../../model/program/diagnostics'
 import type { ConcretePins } from '../../model/program/pins'
+import type { SourceReads } from '../../model/program/pointers'
 import type { BlockInstance } from '../../model/program/program'
+import { switchCasesCodec } from './switchCodec'
 
 /*
  * Codecs: what turns the part of a block that is not a plain field into the bytes of its state. A core block names its
@@ -15,7 +17,9 @@ export interface CodecContext {
   readonly instance: BlockInstance
   readonly pins: ConcretePins
   /** Report a problem with the block; `error` stops the program from being built. */
-  readonly report: (severity: Diagnostic['severity'], code: string, message: string) => void
+  readonly report: (severity: Diagnostic['severity'], code: string, message: string, extra?: Partial<Diagnostic['where']>) => void
+  /** What the input at this position reads. */
+  readonly reads: (input: number) => SourceReads
 }
 
 export interface BlockCodec {
@@ -26,12 +30,6 @@ export interface BlockCodec {
 }
 
 export type CodecRegistry = ReadonlyMap<string, BlockCodec>
-
-/** The cases of a switch are only names the user gives the outputs: the block has no state. */
-const switchCasesCodec: BlockCodec = {
-  editor: 'switch-cases',
-  encode: () => new Uint8Array(),
-}
 
 /** The registry of codecs the engine ships with, plus any given: a later one replaces an earlier one of the same editor. */
 export const codecRegistry = (...more: readonly BlockCodec[]): CodecRegistry => new Map([switchCasesCodec, ...more].map((c) => [c.editor, c]))

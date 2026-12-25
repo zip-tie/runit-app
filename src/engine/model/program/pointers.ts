@@ -103,3 +103,14 @@ export const sourceTarget = (ctx: PointerContext, source: Source): Resolution | 
   const written = ctx.blocks.find((b) => b.id === source.block)?.outputs[source.pin]
   return written ? resolvePath(ctx.tree, written.path) : undefined
 }
+
+/** What a pin gets from its source: a text, a number, or either (what the source names is known only at run time, or it reads nothing). */
+export type SourceReads = 'text' | 'number' | 'unknown'
+
+export const sourceReads = (ctx: PointerContext, source: Source | null | undefined): SourceReads => {
+  if (!source) return 'unknown'
+  const found = sourceTarget(ctx, source)
+  if (!found) return 'number'
+  if (!found.ok || found.target.unchecked) return 'unknown'
+  return found.target.type === 'str' && found.target.element === null ? 'text' : 'number'
+}
