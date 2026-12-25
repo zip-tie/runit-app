@@ -10,7 +10,7 @@ import { devicePins, pinChoiceLabel, pinHint, pinNumber } from '../devices/devic
 import { childStep, liveTreeSummary, useLive } from '../run/live'
 import type { LiveTreeNode } from '../run/live'
 import { findMqttChannelsByTopic, mqttChannelLabel, mqttTopicError } from '../settings/mqttChannels'
-import { blockDiagnostics, connect, connectWithFlow, disconnect, formulaSources, groupCount, isBlockTarget, messageSource, pinsOf, pointerOptions, pointersOf, sourceLabel, standIn, withField, withGroupCount } from './blocks'
+import { blockDiagnostics, connect, connectWithFlow, disconnect, formulaSources, groupCount, isBlockTarget, messageSource, pinsOf, pointerOptions, pointersOf, sourceLabel, standIn, withField, withGroupCount, withKind } from './blocks'
 import type { PinTarget } from './blocks'
 import { MessageField } from './MessageField'
 import { ExpressionEditor } from './ExpressionEditor'
@@ -419,7 +419,7 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
   const setOperation = (next: string) => change((b) => {
     const fitting = type.integration === 'core' ? [] : deviceChoicesFor(blocks.devices, type, next)
     const stays = !own || runsOperation(blocks.devices.catalog, own, type, next)
-    return { ...b, variant: next, inputs: [], outputs: [], values: type.integration === 'core' ? b.values ?? {} : {}, ...(stays ? {} : { device: fitting.length === 1 ? fitting[0]!.id : null }) }
+    return { ...withKind(type, b, next), ...(stays ? {} : { device: fitting.length === 1 ? fitting[0]!.id : null }) }
   })
   const wiredField = (id: string) => {
     const pin = pins.inputs.find(({ pin }) => pin.overrides === id || pin.overridesText === id)

@@ -521,6 +521,13 @@ export const withStartFormula = (type: BlockType, block: BlockInstance, language
   return withGroupCount(type, { ...block, editor: { text } }, 'inputs', needed)
 }
 
+/**
+ * The block set to another kind of itself. A core block's pins and values are the same in every kind, so its wires stay; a device
+ * block's are those of the operation, so they go.
+ */
+export const withKind = (type: BlockType, block: BlockInstance, variant: string): BlockInstance =>
+  type.integration === 'core' ? { ...block, variant } : { ...block, variant, inputs: [], outputs: [], values: {} }
+
 /** The block with its group grown or shrunk to `count`; what was wired past the new end goes. */
 export const withGroupCount = (type: BlockType, block: BlockInstance, side: 'inputs' | 'outputs', count: number): BlockInstance => {
   const now = groupCount(type, block, side)
