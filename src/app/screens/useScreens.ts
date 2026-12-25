@@ -95,7 +95,7 @@ export function useScreens(project: BoardProject, devices: DevicesState, onError
     editProject((p) => withScreens(p, change(p.screens ?? EMPTY_SCREENS)), key), [editProject])
 
   /** The screens the program's blocks name: a new object never takes the ID of one that is gone. */
-  const named = () => namedIds(project.project, 'screen')
+  const named = () => new Set([...namedIds(project.project, 'screen'), ...namedIds(project.project, 'screen_element')])
   const newScreen = () => {
     const made = addScreen(screens, named())
     if (made.id === undefined) return

@@ -28,6 +28,11 @@ describe('what a part names by its id', () => {
     expect(moveNamed(naming, named, () => 13).program.blocks[0]!.values).toEqual({ [field]: 13 })
   })
 
+  it('is an element of a screen by a block that shows or hides it, and no screen', () => {
+    const naming = part({ program: program(newBlock('b', 'show_screen', { variant: 'element_on', values: { element: 12, screen: 3 } })) })
+    expect([[...namedIds(naming, 'screen_element')], [...namedIds(naming, 'screen')]]).toEqual([[12], []])
+  })
+
   it('is no device by a block that waits for the events of any', () => {
     expect(namedIds(part({ program: program(newBlock('b', 'on_event', { values: { source: 65535 } })) }), 'device').size).toBe(0)
   })

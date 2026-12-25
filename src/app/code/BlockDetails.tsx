@@ -90,6 +90,8 @@ function FieldInput({ field, block, blocks, onChange }: { field: Field; block: B
     case 'screen':
       // A screen by its name; one removed from the project is said so, never by its ID.
       return choose(blocks.ctx.screens.map((s) => ({ value: String(s.id), label: s.name })), undefined, () => 'A removed screen')
+    case 'screen_element':
+      return choose(blocks.ctx.elements.map((e) => ({ value: String(e.id), label: e.name, group: e.screen })), undefined, () => 'A removed element')
     case 'mqtt_channel':
       return <MqttChannelField field={field} block={block} blocks={blocks} onChange={onChange} />
     case 'ble_channel':
@@ -417,7 +419,7 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
   const setOperation = (next: string) => change((b) => {
     const fitting = type.integration === 'core' ? [] : deviceChoicesFor(blocks.devices, type, next)
     const stays = !own || runsOperation(blocks.devices.catalog, own, type, next)
-    return { ...b, variant: next, inputs: [], outputs: [], values: {}, ...(stays ? {} : { device: fitting.length === 1 ? fitting[0]!.id : null }) }
+    return { ...b, variant: next, inputs: [], outputs: [], values: type.integration === 'core' ? b.values ?? {} : {}, ...(stays ? {} : { device: fitting.length === 1 ? fitting[0]!.id : null }) }
   })
   const wiredField = (id: string) => {
     const pin = pins.inputs.find(({ pin }) => pin.overrides === id || pin.overridesText === id)

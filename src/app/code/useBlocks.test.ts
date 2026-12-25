@@ -33,6 +33,13 @@ describe('what a program names of the project', () => {
     expect(wrong([ble], gatt(false))).toEqual([])
   })
 
+  it('is a mistake for an element of a screen that is gone, a screen in its place included', () => {
+    const hide = newBlock('h', 'show_screen', { variant: 'element_off', values: { element: 4 } })
+    const screens = (kind: 'bar' | 'screen') => ({ screens: { objects: [{ id: 3, kind: 'screen' as const, name: 'Main' }, { id: 4, kind, name: 'Speed', ...(kind === 'bar' ? { parent: 3 } : {}) }] } })
+    const gone = [['screen-element-unknown', 'h', 'element']]
+    expect([wrong([hide]), wrong([hide], screens('screen')), wrong([hide], screens('bar'))]).toEqual([gone, gone, []])
+  })
+
   it('is none while it is there', () => {
     expect(wrong([run, show, send], {
       actions: [{ id: 900, name: 'Stop', steps: [] }],

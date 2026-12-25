@@ -5,7 +5,7 @@ import type { BlockInstance, Catalog } from '@engine'
 import type { BoardPart, BoardView, Step } from './projectFile'
 
 /*
- * Where a board's part names a thing by its id: a device, an action, a screen, an MQTT or Bluetooth channel (the board knows them by
+ * Where a board's part names a thing by its id: a device, an action, a screen or an element of one, an MQTT or Bluetooth channel (the board knows them by
  * a number), a variable, a block (the project's own ids). The one list of these places:
  *
  *   moveNamed   a thing has another id: every mention follows
@@ -15,7 +15,7 @@ import type { BoardPart, BoardView, Step } from './projectFile'
  */
 
 /** The kinds of things a part names by a number (each is a block field's type too). */
-export type Named = 'device' | 'action' | 'screen' | 'mqtt_channel' | 'ble_channel'
+export type Named = 'device' | 'action' | 'screen' | 'screen_element' | 'mqtt_channel' | 'ble_channel'
 
 type Move = (id: number) => number
 

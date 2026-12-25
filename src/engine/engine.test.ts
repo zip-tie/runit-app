@@ -84,6 +84,17 @@ describe('Engine', () => {
     expect([kind([1, 2]), kind([1, 'on'])]).toEqual([0, 1])
   })
 
+  it('shows a screen, or an element while the block is active or not', () => {
+    const state = (variant: string | undefined, values: Record<string, number>) => {
+      const result = engine.compile({ variables: [], blocks: [newBlock('b1', 'show_screen', { ...(variant ? { variant } : {}), values })] })
+      return result.ir ? [...result.ir.blocks[0]!.state] : result.diagnostics.map((d) => [d.code, d.where.field])
+    }
+    expect(state(undefined, { screen: 3 })).toEqual([3, 0, 0, 0])
+    expect(state('element_on', { element: 9 })).toEqual([9, 0, 1, 0])
+    expect(state('element_off', { element: 9, screen: 3 })).toEqual([9, 0, 2, 0])
+    expect(state('element_on', { screen: 3 })).toEqual([['field-missing', 'element']])
+  })
+
   it('reports invalid project data as diagnostics without throwing', () => {
     const duplicateVars = engine.compile({
       variables: [
