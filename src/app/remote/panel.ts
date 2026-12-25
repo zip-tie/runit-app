@@ -25,11 +25,23 @@ export interface PadInput {
   readonly invert?: boolean
 }
 
-/** What moves a control besides the pointer: keys (`KeyboardEvent.code`; a flag has only `plus`) and a gamepad's input. */
+/** How a control answers to the gamepad and the keys; what is absent is as usual (drive.ts). */
+export interface ChannelTune {
+  /** A stick this near its middle is in it, 0 to 1. */
+  readonly deadZone?: number
+  /** 0: straight; 1: the finest near the middle, the ends still reached. */
+  readonly expo?: number
+  /** From one end to the other of a control that stays, ms. */
+  readonly travelMs?: number
+}
+
+/** What moves a control besides the pointer: keys (`KeyboardEvent.code`) and a gamepad's inputs, one each way; a flag has no `minus`, `padMinus` and `tune`. */
 export interface ChannelInput {
   readonly plus?: string
   readonly minus?: string
   readonly pad?: PadInput
+  readonly padMinus?: PadInput
+  readonly tune?: ChannelTune
 }
 
 export interface Place { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
@@ -43,9 +55,19 @@ export interface RemoteWidget extends Place {
   readonly input: Readonly<Record<string, ChannelInput>>
 }
 
-export interface RemotePanel { readonly widgets: readonly RemoteWidget[] }
+export interface RemotePanel {
+  readonly widgets: readonly RemoteWidget[]
+  /** False: the board goes on when the app falls silent while the user drives. Absent: it goes to its safe state. */
+  readonly stopOnLoss?: false
+  /** What stops the board while the user drives (Safe stop), as a flag's input. */
+  readonly stop?: ChannelInput
+}
 
 export const EMPTY_PANEL: RemotePanel = { widgets: [] }
+
+/** What a control may be tuned to (`ChannelTune`): a dead zone past this leaves too little of the stick. */
+export const DEAD_ZONE_MAX = 0.9
+export const TRAVEL_MS = { min: 50, max: 60_000 }
 
 /** The values at a channel's ends when it is bound. */
 export const usualRange = (kind: ChannelKind): { readonly from: number; readonly to: number } =>
@@ -75,17 +97,29 @@ export const addWidget = (panel: RemotePanel, def: WidgetDef, at?: { readonly x:
   const wanted = at && { x: Math.min(Math.max(0, at.x), COLUMNS - w), y: Math.max(0, at.y), w, h }
   const place = wanted && isFree(panel, wanted) ? wanted : freePlace(panel, { w, h })
   const id = Math.max(0, ...panel.widgets.map((widget) => widget.id)) + 1
-  return { panel: { widgets: [...panel.widgets, { id, type: def.id, ...place, props: {}, bind: {}, input: {} }] }, id }
+  return { panel: { ...panel, widgets: [...panel.widgets, { id, type: def.id, ...place, props: {}, bind: {}, input: {} }] }, id }
 }
 
-export const removeWidget = (panel: RemotePanel, id: number): RemotePanel => ({ widgets: panel.widgets.filter((w) => w.id !== id) })
+export const removeWidget = (panel: RemotePanel, id: number): RemotePanel => ({ ...panel, widgets: panel.widgets.filter((w) => w.id !== id) })
 
 export const updateWidget = (panel: RemotePanel, id: number, change: (widget: RemoteWidget) => RemoteWidget): RemotePanel =>
-  ({ widgets: panel.widgets.map((w) => (w.id === id ? change(w) : w)) })
+  ({ ...panel, widgets: panel.widgets.map((w) => (w.id === id ? change(w) : w)) })
 
 /** The widget moved or resized; the panel as it is when the place is taken or off the grid. */
 export const placeWidget = (panel: RemotePanel, id: number, place: Place): RemotePanel =>
   isFree(panel, place, id) ? updateWidget(panel, id, (w) => ({ ...w, ...place })) : panel
+
+/** Whether the board goes to its safe state when the app falls silent while the user drives. */
+export const withStopOnLoss = ({ stopOnLoss: _old, ...panel }: RemotePanel, on: boolean): RemotePanel => (on ? panel : { ...panel, stopOnLoss: false })
+
+export const withStop = ({ stop: _old, ...panel }: RemotePanel, stop: ChannelInput | undefined): RemotePanel => (stop ? { ...panel, stop } : panel)
+
+/** An input with `part` set, or taken off when it is undefined; undefined when nothing is left of it. */
+export const withInput = <K extends keyof ChannelInput>(input: ChannelInput, part: K, value: ChannelInput[K] | undefined): ChannelInput | undefined => {
+  const { [part]: _old, ...rest } = input
+  const next = value === undefined ? rest : { ...rest, [part]: value }
+  return Object.keys(next).length > 0 ? next : undefined
+}
 
 /** `record` with `key` set, or without it when `value` is undefined. */
 export const withEntry = <T>(record: Readonly<Record<string, T>>, key: string, value: T | undefined): Readonly<Record<string, T>> => {
@@ -120,7 +154,10 @@ const isSource = (s: unknown): s is ScreenSource => isObject(s) && (
   || (s.kind === 'output' && typeof s.block === 'string' && isWhole(s.pin)) || (s.kind === 'done' && typeof s.block === 'string'))
 const isBinding = (b: unknown): b is ChannelBinding => isObject(b) && isSource(b.source) && Number.isFinite(b.from) && Number.isFinite(b.to)
 const isPad = (p: unknown): p is PadInput => isObject(p) && (p.kind === 'axis' || p.kind === 'button') && isWhole(p.index) && p.index >= 0
-const isInput = (i: unknown): i is ChannelInput => isObject(i) && [i.plus, i.minus].every((k) => k === undefined || typeof k === 'string') && (i.pad === undefined || isPad(i.pad))
+const isWithin = (n: unknown, least: number, most: number): boolean => n === undefined || (typeof n === 'number' && n >= least && n <= most)
+const isTune = (t: unknown): t is ChannelTune => isObject(t) && isWithin(t.deadZone, 0, DEAD_ZONE_MAX) && isWithin(t.expo, 0, 1) && isWithin(t.travelMs, TRAVEL_MS.min, TRAVEL_MS.max)
+const isInput = (i: unknown): i is ChannelInput => isObject(i) && [i.plus, i.minus].every((k) => k === undefined || typeof k === 'string')
+  && [i.pad, i.padMinus].every((p) => p === undefined || isPad(p)) && (i.tune === undefined || isTune(i.tune))
 const isProp = (p: unknown): p is PropValue => ['string', 'number', 'boolean'].includes(typeof p)
 
 const readable = <T>(raw: unknown, is: (value: unknown) => value is T): Record<string, T> =>
@@ -129,13 +166,13 @@ const readable = <T>(raw: unknown, is: (value: unknown) => value is T): Record<s
 /** The panel in a project's file: what is not readable is left out, a widget on a taken place gets a free one. */
 export const readPanel = (raw: unknown): RemotePanel | undefined => {
   if (!isObject(raw) || !Array.isArray(raw.widgets)) return undefined
-  let panel = EMPTY_PANEL
+  let panel: RemotePanel = { widgets: [], ...(raw.stopOnLoss === false ? { stopOnLoss: false } : {}), ...(isInput(raw.stop) ? { stop: raw.stop } : {}) }
   for (const w of raw.widgets as unknown[]) {
     if (!isObject(w) || !isWhole(w.id) || typeof w.type !== 'string' || ![w.x, w.y, w.w, w.h].every(isWhole)) continue
     if (panel.widgets.some((other) => other.id === w.id)) continue
     const size = { w: Math.min(COLUMNS, Math.max(1, w.w as number)), h: Math.max(1, w.h as number) }
     const place = { x: w.x as number, y: w.y as number, ...size }
-    panel = { widgets: [...panel.widgets, { id: w.id, type: w.type, ...(isFree(panel, place) ? place : freePlace(panel, size)), props: readable(w.props, isProp), bind: readable(w.bind, isBinding), input: readable(w.input, isInput) }] }
+    panel = { ...panel, widgets: [...panel.widgets, { id: w.id, type: w.type, ...(isFree(panel, place) ? place : freePlace(panel, size)), props: readable(w.props, isProp), bind: readable(w.bind, isBinding), input: readable(w.input, isInput) }] }
   }
-  return panel.widgets.length > 0 ? panel : undefined
+  return panel.widgets.length > 0 || panel.stop || panel.stopOnLoss === false ? panel : undefined
 }

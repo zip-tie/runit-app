@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Gamepad2, Keyboard, Link2, X } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
+import { Link2, X } from 'lucide-react'
 import { findVariable } from '@engine'
 import type { Catalog, Project } from '@engine'
-import { ActionRow, Button, Card, CardStack, ChoiceField, ColorField, FieldError, FormGrid, FormRow, LinkPicker, NumberField, PanelHeader, Switch, TextField } from '@ui/components'
+import { ActionRow, Button, Card, CardStack, ChoiceField, ColorField, DisclosureSection, FieldError, FormGrid, FormRow, LinkPicker, NumberField, PanelHeader, Switch, TextField } from '@ui/components'
 import type { LinkChoice } from '@ui/components'
 import { resolveIcon } from '@ui/framework'
 import { listScreenSources, screenSourceLabel } from '../screens/screenBindings'
 import type { ScreenSource } from '../screens/screenBindings'
-import { keyName, movedInput, padInputName, readPad } from './inputs'
-import { hasRange, propOf, springs, usualRange, withEntry } from './panel'
-import type { ChannelInput, RemoteWidget } from './panel'
+import { DEAD_ZONE, FULL_TRAVEL_MS } from './drive'
+import { InputFields } from './InputFields'
+import type { InputRow } from './InputFields'
+import { DEAD_ZONE_MAX, hasRange, propOf, springs, TRAVEL_MS, usualRange, withEntry, withInput } from './panel'
+import type { ChannelInput, ChannelTune, RemoteWidget } from './panel'
 import { isWritable } from './remoteApi'
 import type { RemotePanelState } from './useRemote'
 import type { WidgetChannel, WidgetDef, WidgetProp } from './widgetLibrary'
@@ -41,61 +43,34 @@ function BindField({ label, bound, choices, onPick, onClear }: { label: string; 
   )
 }
 
-type Waiting = 'plus' | 'minus' | 'pad'
+/** The inputs that may move a control, by its kind. */
+const rowsOf = (channel: WidgetChannel, spring: boolean): readonly InputRow[] => (channel.kind === 'flag'
+  ? [{ part: 'plus', label: spring ? 'Key, held' : 'Key, flips it', ask: 'Press a key…' }, { part: 'pad', label: 'Gamepad', ask: 'Press a button…' }]
+  : [
+    { part: 'plus', label: 'Key, higher', ask: 'Press a key…' },
+    { part: 'minus', label: 'Key, lower', ask: 'Press a key…' },
+    { part: 'pad', label: 'Gamepad, higher', ask: 'Push it to the highest…' },
+    { part: 'padMinus', label: 'Gamepad, lower', ask: 'Push it to the lowest…' },
+  ])
 
-/** The keys and the gamepad's input that move a control: a press on a button waits for the key or the input the user moves then. */
-function InputFields({ channel, spring, input, onChange }: { channel: WidgetChannel; spring: boolean; input: ChannelInput; onChange: (input: ChannelInput | undefined) => void }) {
-  const [waiting, setWaiting] = useState<Waiting>()
-  const latest = useRef({ input, onChange })
-  latest.current = { input, onChange }
-  useEffect(() => {
-    if (!waiting) return
-    const take = (part: ChannelInput) => { latest.current.onChange({ ...latest.current.input, ...part }); setWaiting(undefined) }
-    const key = (event: KeyboardEvent) => {
-      event.preventDefault()
-      event.stopPropagation()
-      if (event.key === 'Escape') setWaiting(undefined)
-      else if (waiting !== 'pad') take({ [waiting]: event.code })
-    }
-    const away = () => setWaiting(undefined)
-    window.addEventListener('keydown', key, true)
-    window.addEventListener('blur', away)
-    let before = readPad()
-    let frame = 0
-    if (waiting === 'pad') {
-      frame = requestAnimationFrame(function look() {
-        const now = readPad()
-        const moved = before && now && movedInput(before, now)
-        if (moved) return take({ pad: moved })
-        before ??= now
-        frame = requestAnimationFrame(look)
-      })
-    }
-    return () => { cancelAnimationFrame(frame); window.removeEventListener('keydown', key, true); window.removeEventListener('blur', away) }
-  }, [waiting])
+const percent = (part: number): number => Math.round(part * 100)
 
-  const clear = (part: Waiting) => {
-    const { [part]: _gone, ...rest } = input
-    onChange(Object.keys(rest).length > 0 ? rest : undefined)
-  }
-  const field = (part: Waiting, label: string, value: string | undefined, ask: string) => (
-    <FormRow label={label}>
-      <span className="remote-bind">
-        <Button size="sm" aria-pressed={waiting === part} variant={waiting === part ? 'primary' : 'default'} title={ask} onClick={() => setWaiting(waiting === part ? undefined : part)}>
-          {part === 'pad' ? <Gamepad2 aria-hidden="true" /> : <Keyboard aria-hidden="true" />}<span className="remote-bind-name">{waiting === part ? ask : value ?? 'None'}</span>
-        </Button>
-        <Button size="sm" aria-label={`Clear ${label}`} title="Clear" disabled={value === undefined} onClick={() => clear(part)}><X aria-hidden="true" /></Button>
-      </span>
-    </FormRow>
-  )
-  const flag = channel.kind === 'flag'
-  const named = (code: string | undefined) => (code === undefined ? undefined : keyName(code))
+/** How the control answers to its inputs: of a stick its dead zone and its curve, of a control that stays its pace. */
+function TuneFields({ spring, tune, onChange }: { spring: boolean; tune: ChannelTune; onChange: (tune: ChannelTune) => void }) {
   return (
-    <>
-      {field('plus', flag ? (spring ? 'Key, held' : 'Key, flips it') : 'Key, higher', named(input.plus), 'Press a key…')}
-      {!flag && field('minus', 'Key, lower', named(input.minus), 'Press a key…')}
-      {field('pad', 'Gamepad', input.pad && padInputName(input.pad), flag ? 'Press a button…' : 'Push it to the highest…')}
-    </>
+    <FormGrid>
+      <FormRow label="Dead zone, %" note="How far a stick must leave its middle before the control moves, so that one that does not come back exactly does nothing.">
+        <NumberField aria-label="Dead zone in percent" integer min={0} max={percent(DEAD_ZONE_MAX)} value={percent(tune.deadZone ?? DEAD_ZONE)} onCommit={(n) => onChange({ ...tune, deadZone: n / 100 })} />
+      </FormRow>
+      <FormRow label="Expo, %" note="Makes the gamepad finer near the middle, the ends still reached: 0 is straight, 100 the finest.">
+        <NumberField aria-label="Expo in percent" integer min={0} max={100} value={percent(tune.expo ?? 0)} onCommit={(n) => onChange({ ...tune, expo: n / 100 })} />
+      </FormRow>
+      {!spring && (
+        <FormRow label="Full travel, ms" note="How long a key or the gamepad, held at its end, takes to move the control from its lowest to its highest.">
+          <NumberField aria-label="Full travel in ms" integer min={TRAVEL_MS.min} max={TRAVEL_MS.max} value={tune.travelMs ?? FULL_TRAVEL_MS} onCommit={(travelMs) => onChange({ ...tune, travelMs })} />
+        </FormRow>
+      )}
+    </FormGrid>
   )
 }
 
@@ -125,6 +100,9 @@ export function RemoteDetails({ state, widget, def, program, catalog }: { state:
           const range = usualRange(c.kind)
           const gone = binding?.source.kind === 'variable' && !findVariable(program.variables, binding.source.id)
           const set = (change: { from?: number; to?: number }) => binding && update((w) => ({ ...w, bind: { ...w.bind, [c.id]: { ...binding, ...change } } }), `remote-range:${widget.id}.${c.id}`)
+          const spring = springs(widget, def, c)
+          const input = widget.input[c.id] ?? {}
+          const setInput = (next: ChannelInput | undefined, key?: string) => update((w) => ({ ...w, input: withEntry(w.input, c.id, next) }), key)
           return (
             <Card key={c.id} title={c.label} help={c.dir === 'control' ? 'The variable this control writes while the panel is in control, the values at its ends, and the keys and the gamepad input that move it.' : 'The value this shows.'}>
               <FormRow label={c.dir === 'control' ? 'Writes' : 'Shows'}>
@@ -139,7 +117,12 @@ export function RemoteDetails({ state, widget, def, program, catalog }: { state:
                   <FormRow label={c.kind === 'flag' ? 'On' : 'Highest'}><NumberField aria-label={`${c.label}: value at its end`} value={binding?.to ?? range.to} disabled={!binding} onCommit={(to) => set({ to })} /></FormRow>
                 </FormGrid>
               )}
-              {c.dir === 'control' && <InputFields channel={c} spring={springs(widget, def, c)} input={widget.input[c.id] ?? {}} onChange={(input) => update((w) => ({ ...w, input: withEntry(w.input, c.id, input) }))} />}
+              {c.dir === 'control' && <InputFields rows={rowsOf(c, spring)} input={input} onChange={setInput} />}
+              {c.dir === 'control' && c.kind !== 'flag' && (
+                <DisclosureSection label="Advanced">
+                  <TuneFields spring={spring} tune={input.tune ?? {}} onChange={(tune) => setInput(withInput(input, 'tune', tune), `remote-tune:${widget.id}.${c.id}`)} />
+                </DisclosureSection>
+              )}
             </Card>
           )
         })}

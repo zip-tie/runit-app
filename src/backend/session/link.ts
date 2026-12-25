@@ -141,7 +141,7 @@ export class RunitLink {
     const call = serviceCall(this.catalog, DEADMAN_COMMANDS.service, DEADMAN_COMMANDS.set, { [DEADMAN_COMMANDS.timeout]: ms }, 'write')
     await this.commands.request(call.request, { label: call.label })
     if (!this.sessionInfo) return
-    this.sessionInfo = { ...this.sessionInfo, deadmanMs: ms }
+    this.sessionInfo = { ...this.sessionInfo, deadmanMs: ms, safety: ms > 0 }
     this.startPings()
   }
 
@@ -301,12 +301,12 @@ export class RunitLink {
     } finally {
       this.helloWaiter = undefined
     }
-    this.sessionInfo = { clientId: this.clientId, boardId: hello.id, bootId: hello.bootId, buildId: hello.buildId, deadmanMs: 0 }
+    this.sessionInfo = { clientId: this.clientId, boardId: hello.id, bootId: hello.bootId, buildId: hello.buildId, deadmanMs: 0, safety: false }
     if (!hello.open) await this.sendHello(true) // the board opens its side with it, before the requests come
     const call = peersCall(this.catalog)
     const peers = readPeers(call, await this.commands.request(call.request, { label: call.label }), this.defs.src.none)
     const mine = peers.find((peer) => peer.open && peer.peerId === this.clientId)
-    this.sessionInfo = { ...this.sessionInfo, deadmanMs: mine?.deadmanMs ?? 0 }
+    this.sessionInfo = { ...this.sessionInfo, deadmanMs: mine?.deadmanMs ?? 0, safety: mine?.safety ?? false }
     this.startPings()
   }
 

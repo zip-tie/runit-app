@@ -12,6 +12,8 @@ import { STEP_MS_BOARD } from '../useVm'
 import type { TwinRequest } from '../useVm'
 import { Drive } from './drive'
 import { padName, readPad } from './inputs'
+import { LinkGuard } from './linkGuard'
+import type { GuardedLink } from './linkGuard'
 import { addWidget, channelKey, EMPTY_PANEL, propOf, removeWidget, restOf, springs, updateWidget, usualRange } from './panel'
 import type { RemotePanel, RemoteWidget } from './panel'
 import { given, placeOf, remoteById, valueAt, WriteQueue } from './remoteApi'
@@ -21,6 +23,10 @@ import type { WidgetDef, WidgetLibrary } from './widgetLibrary'
 /** The time a chart shows that says none, s, and the most values the board sends of one in a second: one a pass. */
 const CHART_SECONDS = 10
 const PASSES_A_SECOND = Math.ceil(1000 / STEP_MS_BOARD)
+/** The drive's channel that stops the board: no widget has this key (`channelKey`). */
+const STOP_KEY = 'stop'
+/** The gamepad is looked at this often, ms: about once a frame, with a timer, which a window behind others keeps too. */
+const LOOK_MS = 16
 /** The panel shows a control where the user left it this long, ms: the board's answer is on its way. */
 const ANSWER_MS = 500
 
@@ -111,15 +117,17 @@ export interface RemoteVm {
   readonly write: (writes: readonly VariableWrite[]) => Promise<void>
   /** Runs the project's program, `fresh`: loaded again whatever is there. */
   readonly start: (fresh: boolean) => Promise<void> | undefined
+  readonly safeStop: () => Promise<void>
 }
 
 /**
  * The drive: while it is on, the pointer, the keys and the gamepad move the panel's controls and each goes to the variable it is
  * bound to. `toggle` starts it, with the project's `program` loaded and run first when it is not the one that runs (`why`: what is
- * missing for it). It ends when the program does, or the view is left; what is sprung goes to its rest then, as when the window
- * loses the focus.
+ * missing for it). It ends when the program does, or the view is left; what is sprung goes to its rest then. A window that loses the
+ * focus lets go of the pointer and the keys only: the gamepad drives on. While it is on, the board the app is connected to (`link`)
+ * stops when the app falls silent, unless the panel says not to.
  */
-export function useRemoteDrive(state: RemotePanelState, vm: RemoteVm, program: Project, live: LiveView, connected: boolean) {
+export function useRemoteDrive(state: RemotePanelState, vm: RemoteVm, program: Project, live: LiveView, connected: boolean, link: GuardedLink) {
   const { panel, library, driving, setDriving, visible } = state
   const values = live.screen
   const [problem, setProblem] = useState<string | undefined>()
@@ -138,6 +146,10 @@ export function useRemoteDrive(state: RemotePanelState, vm: RemoteVm, program: P
   const moved = useRef(new Map<string, number>())
 
   const drive = useMemo(() => new Drive((key, place) => {
+    if (key === STOP_KEY) {
+      if (place === 1) void latest.current.vm.safeStop()
+      return
+    }
     moved.current.set(key, performance.now())
     redraw((n) => n + 1)
     const { panel: now, vm: board } = latest.current
@@ -151,10 +163,10 @@ export function useRemoteDrive(state: RemotePanelState, vm: RemoteVm, program: P
       .then(() => setProblem(undefined), (failure) => setProblem(errorText(failure)))
   }), [queue])
 
-  const controls = useMemo(() => panel.widgets.flatMap((w) => {
+  const controls = useMemo(() => [...(panel.stop ? [{ key: STOP_KEY, kind: 'flag' as const, spring: true, input: panel.stop }] : []), ...panel.widgets.flatMap((w) => {
     const def = library.widgets.get(w.type)
     return (def?.channels ?? []).filter((c) => c.dir === 'control').map((c) => ({ key: channelKey(w.id, c.id), kind: c.kind, spring: springs(w, def!, c), input: w.input[c.id] ?? {} }))
-  }), [panel, library])
+  })], [panel, library])
   useEffect(() => drive.configure(controls), [drive, controls])
 
   const toggle = () => {
@@ -181,24 +193,33 @@ export function useRemoteDrive(state: RemotePanelState, vm: RemoteVm, program: P
       event.stopPropagation()
     }
     const up = (event: KeyboardEvent) => drive.keyUp(event.code)
-    const release = () => drive.release()
+    const away = () => drive.releaseHands()
     window.addEventListener('keydown', down, true)
     window.addEventListener('keyup', up, true)
-    window.addEventListener('blur', release)
+    window.addEventListener('blur', away)
     let last = performance.now()
-    let frame = requestAnimationFrame(function step(now) {
+    const looks = setInterval(() => {
+      const now = performance.now()
       drive.tick(Math.min(100, now - last), readPad())
       last = now
-      frame = requestAnimationFrame(step)
-    })
+    }, LOOK_MS)
     return () => {
-      cancelAnimationFrame(frame)
+      clearInterval(looks)
       window.removeEventListener('keydown', down, true)
       window.removeEventListener('keyup', up, true)
-      window.removeEventListener('blur', release)
+      window.removeEventListener('blur', away)
       drive.release()
     }
   }, [driving, drive])
+
+  const guard = useMemo(() => new LinkGuard(link), [link])
+  const guarded = driving && panel.stopOnLoss !== false
+  useEffect(() => {
+    if (!guarded) return
+    guard.on().catch((failure) => setProblem(`The board does not stop when the link is lost: ${errorText(failure)}`))
+    // A link that is lost here took the dead-man with it.
+    return () => { guard.off().catch(() => undefined) }
+  }, [guarded, guard])
 
   useEffect(() => {
     const look = () => setPad(padName())

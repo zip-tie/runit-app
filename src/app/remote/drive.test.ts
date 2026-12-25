@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Drive, FULL_TRAVEL_MS, pastDeadZone } from './drive'
+import { curved, Drive, FULL_TRAVEL_MS, pastDeadZone } from './drive'
 import type { DriveChannel, PadState } from './drive'
 
 const STICK: DriveChannel = { key: 'stick', kind: 'axis', spring: true, input: { plus: 'KeyW', minus: 'KeyS', pad: { kind: 'axis', index: 1, invert: true } } }
@@ -101,5 +101,44 @@ describe('the drive', () => {
     removed.drive.touch('stick', 0.9)
     removed.drive.configure([])
     expect(removed.sent.at(-1)).toEqual(['stick', 0.5])
+  })
+  it('takes one gamepad input for each way: gas on a trigger, back on the other', () => {
+    const { drive, sent } = driving({ ...STICK, input: { pad: { kind: 'button', index: 7 }, padMinus: { kind: 'button', index: 6 } } })
+    const triggers = (lt: number, rt: number): PadState => ({ axes: [], buttons: [0, 0, 0, 0, 0, 0, lt, rt] })
+    for (const [lt, rt] of [[0, 1], [0, 0.5], [1, 0], [1, 1], [0, 0]] as const) drive.tick(16, triggers(lt, rt))
+    expect(sent.map(([, place]) => place)).toEqual([1, 0.75, 0, 0.5])
+    expect(drive.held('stick')).toBe(false)
+  })
+
+  it('goes to rest without the second input too', () => {
+    const { drive, sent } = driving({ ...STICK, input: { padMinus: { kind: 'button', index: 0 } } })
+    drive.tick(16, pad(0, 1))
+    drive.tick(16, undefined)
+    expect(sent.map(([, place]) => place)).toEqual([0, 0.5])
+  })
+
+  it('answers as it is tuned', () => {
+    const stick = driving({ ...STICK, input: { pad: { kind: 'axis', index: 1 }, tune: { deadZone: 0.5, expo: 1 } } })
+    stick.drive.tick(16, pad(0.5))
+    stick.drive.tick(16, pad(0.75))
+    stick.drive.tick(16, pad(1))
+    expect(stick.sent.map(([, place]) => place)).toEqual([0.5 + 0.5 * 0.125, 1])
+    expect([curved(-0.5, 0), curved(-0.5, 1), curved(-1, 0.4)]).toEqual([-0.5, -0.125, -1])
+
+    const slider = driving({ ...SLIDER, input: { plus: 'KeyE', tune: { travelMs: 200 } } })
+    slider.drive.keyDown('KeyE')
+    slider.drive.tick(50, undefined)
+    expect(slider.sent).toEqual([['slider', 0.25]])
+  })
+
+  it('keeps what the gamepad holds when the window loses the focus, and lets go of the rest', () => {
+    const { drive, sent } = driving(STICK, BUTTON, SLIDER)
+    drive.tick(16, pad(-1))
+    drive.touch('stick', 0.2)
+    drive.keyDown('KeyH')
+    drive.touch('slider', 0.7)
+    drive.releaseHands()
+    drive.tick(16, pad(-1))
+    expect(sent).toEqual([['stick', 1], ['stick', 0.2], ['button', 1], ['slider', 0.7], ['stick', 1], ['button', 0]])
   })
 })

@@ -57,7 +57,7 @@
 /* An empty canvas: the dot grid the canvas will draw on. */
 
 /* A line in the action bar: what the last Run or Stop got back from the board. */
-.bar-note { flex: 0 100 auto; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
+.bar-note { flex: 0 10000 auto; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
 .bar-note.is-error { color: var(--color-red-soft); }
 
 /* The safe stop is the one button that must not be missed, and must not be taken for the program's Pause: a road stop
