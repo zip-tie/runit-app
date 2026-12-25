@@ -16,6 +16,19 @@ describe('live values', () => {
     expect(liveTreeSummary({ id: 1, name: 'a', type: 'ptr', children: [{ id: 2, name: '[0]', type: 'u32', valueText: '1', changed: false }], changed: false })).toBe('[1]')
   })
 
+  it('knows that it lacks values, after a clear too: they have to be asked for again', () => {
+    const live = new LiveValues(500)
+    const plan: WatchPlan = { ids: [1, 2], targets: new Map([[1, ['a']], [2, ['b']]]), dropped: 0 }
+    const comes = (id: number) => live.apply({ objects: [], values: [{ id, start: 0, bytes: new Uint8Array(0), type: 'u32', value: 7 }] }, plan, 1000)
+    comes(1)
+    expect(live.lacks(plan)).toBe(true)
+    comes(2)
+    expect(live.lacks(plan)).toBe(false)
+    live.clear()
+    expect(live.lacks(plan)).toBe(true)
+    expect(live.lacks({ ids: [] })).toBe(false)
+  })
+
   it('tracks pulses, hold windows, trails and dynamic pointer trees', () => {
     const live = new LiveValues(500)
     const plan: WatchPlan = {
