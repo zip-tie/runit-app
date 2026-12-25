@@ -92,7 +92,7 @@ export const initialText = (variable: ValueVariable): string => {
 }
 
 /** The range of an integer type (`vm_types.h`: u8, u32, i32). */
-const INTEGER_RANGE: Partial<Record<ValueType, readonly [number, number]>> = {
+export const INTEGER_RANGE: Partial<Record<ValueType, readonly [number, number]>> = {
   u8: [0, 0xff],
   u32: [0, 0xffffffff],
   i32: [-0x80000000, 0x7fffffff],

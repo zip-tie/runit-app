@@ -60,6 +60,9 @@ contextBridge.exposeInMainWorld('runitDesktop', {
   descriptors: {
     load: () => ipcRenderer.invoke('descriptors:load'),
   },
+  remoteWidgets: {
+    load: () => ipcRenderer.invoke('remote-widgets:load'),
+  },
   serial: {
     select: (portId) => ipcRenderer.send('serial:select', portId ?? ''),
     onPorts: (handler) => {

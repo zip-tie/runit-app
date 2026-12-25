@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "kind": "remote-widget",
+  "id": "joystick",
+  "label": "Joystick",
+  "icon": "joystick",
+  "help": "two values at once, back to the middle when it is let go",
+  "size": {
+    "w": 6,
+    "h": 6,
+    "minW": 4,
+    "minH": 4
+  },
+  "channels": [
+    {
+      "id": "x",
+      "label": "X axis",
+      "dir": "control",
+      "kind": "axis",
+      "spring": "spring-x"
+    },
+    {
+      "id": "y",
+      "label": "Y axis",
+      "dir": "control",
+      "kind": "axis",
+      "spring": "spring-y"
+    }
+  ],
+  "props": [
+    {
+      "id": "caption",
+      "label": "Caption",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "id": "color",
+      "label": "Colour",
+      "type": "color",
+      "default": "#0e86d4"
+    },
+    {
+      "id": "spring-x",
+      "label": "X back to the middle",
+      "type": "switch",
+      "default": true
+    },
+    {
+      "id": "spring-y",
+      "label": "Y back to the middle",
+      "type": "switch",
+      "default": true
+    }
+  ],
+  "html": "<div class=\"card\"><div class=\"head\"><span class=\"caption\" data-prop=\"caption\"></span><span class=\"read\"><span class=\"now\" data-text=\"x\"></span><span class=\"unit\">/</span> <span class=\"now\" data-text=\"y\"></span></span></div><div class=\"fit\"><div class=\"pad\" data-drag=\"x:right y:up\" data-inset=\"0.18\"><div class=\"middle\"></div><div class=\"knob\"></div></div></div></div>",
+  "css": ".card { display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; width: 100%; height: 100%; padding: 10px 14px; border: 1px solid var(--divider); border-radius: 12px; background: var(--panel); } .head { display: flex; flex: none; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; line-height: 1.2; } .caption { overflow: hidden; min-width: 0; line-height: 1.4; color: var(--muted); font-size: var(--text-md); text-overflow: ellipsis; white-space: nowrap; } .now { font-variant-numeric: tabular-nums; } .read { flex: none; margin-left: auto; font-size: var(--text-md); font-weight: 600; } .unit { margin-left: 3px; color: var(--muted); font-weight: 400; } .unit:empty { display: none; } .fit { display: flex; align-items: center; justify-content: center; flex: 1; min-height: 0; container-type: size; } .pad { position: relative; width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); border-radius: 50%; background: color-mix(in srgb, var(--p-color) 12%, transparent); } .middle { position: absolute; inset: 0; width: 6px; height: 6px; margin: auto; border-radius: 50%; background: color-mix(in srgb, var(--p-color) 45%, transparent); } .knob { position: absolute; left: calc(18% + var(--x) * 64%); top: calc(82% - var(--y) * 64%); width: 32%; height: 32%; border-radius: 50%; background: var(--p-color); transform: translate(-50%, -50%); transition: box-shadow 120ms; } :host([data-held-x]) .knob, :host([data-held-y]) .knob { box-shadow: 0 0 0 6px color-mix(in srgb, var(--p-color) 25%, transparent); }"
+}

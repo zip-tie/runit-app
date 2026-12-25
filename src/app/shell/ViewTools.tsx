@@ -1,4 +1,4 @@
-import { Cast, CheckCheck, ClipboardPaste, Copy, MonitorCheck, MonitorPlay, Pencil, RotateCw, SquareDashedMousePointer, Trash2 } from 'lucide-react'
+import { Cast, CheckCheck, ClipboardPaste, Copy, Gamepad2, MonitorCheck, MonitorPlay, Pencil, RotateCw, SquareDashedMousePointer, Trash2 } from 'lucide-react'
 import { ToggleChip } from '@ui/components'
 import type { BlocksState } from '../code/useBlocks'
 import { NEEDS_BOARD } from '../connection/needsBoard'
@@ -6,6 +6,7 @@ import type { consoleShown } from '../console/ConsoleScreen'
 import type { ConsoleState } from '../console/useConsole'
 import { rotationLabel, screensOf } from '../screens/screens'
 import type { ScreensState } from '../screens/useScreens'
+import type { RemoteDriveState, RemotePanelState } from '../pilot/useRemote'
 import { ToolbarButton } from './ToolbarButton'
 
 /* The top bar's buttons of one view: what they do is to what is selected in it. */
@@ -103,6 +104,26 @@ export function ScreensTools({ screens, connected, details, real }: { screens: S
           <ToggleChip key={s.id} role="tab" aria-selected={screens.shown?.id === s.id} selected={screens.shown?.id === s.id} disabled={screens.twinOn} title={screens.twinOn ? 'The board picks the screen while its display is mirrored' : `Show ${s.name}`} onClick={() => screens.select(s.id)}>{s.name}</ToggleChip>
         ))}
       </span>
+    </>
+  )
+}
+
+export function RemoteTools({ state, drive, details }: { state: RemotePanelState; drive: RemoteDriveState; details: Details }) {
+  const { driving, selectedId } = state
+  return (
+    <>
+      <ToolbarButton selected={driving} label="Control" pressed={driving} help="Switches the panel from editing to controlling: the widgets, the keys and the gamepad write the variables they are bound to. The project's program is loaded and run first when it is not the one that runs. Off, or when the window loses the focus, sticks and buttons go back to rest."
+        title={driving ? 'Controlling (press to edit the panel)' : drive.starting ? 'Loading the program…' : drive.why ?? 'Control: the panel, the keys and the gamepad write the variables'} disabled={!driving && (drive.why !== undefined || drive.starting)} onClick={drive.toggle}>
+        <Gamepad2 aria-hidden="true" />
+      </ToolbarButton>
+      <ToolbarButton label="Edit the selected widget" help="Opens the details of the selected widget in the right panel, or hides them; a double-click on it does the same." title="Edit: show or hide the details of the selection (double-click it)"
+        selected={details.shown} pressed={details.shown} disabled={!details.any} onClick={details.toggle}>
+        <Pencil aria-hidden="true" />
+      </ToolbarButton>
+      <ToolbarButton className="toolbar-danger" label="Remove the selected widget" help="Removes the selected widget from the panel (Delete on it does the same)." title="Remove the selection (Delete)"
+        disabled={driving || selectedId === undefined} onClick={() => selectedId !== undefined && state.remove(selectedId)}>
+        <Trash2 aria-hidden="true" />
+      </ToolbarButton>
     </>
   )
 }

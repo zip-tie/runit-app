@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createEngine, ID_NONE } from '@engine'
-import type { CompileResult, Diagnostic, Engine, ExecCommand, LoadFrame, Project, TelemetryReader, WatchPlan } from '@engine'
+import type { CompileResult, Diagnostic, Engine, ExecCommand, LoadFrame, Project, TelemetryReader, VariableWrite, WatchPlan } from '@engine'
 import { errorText, Services, Watches, bundledEnums, bundledLimit, serviceCall } from '@backend'
 import type { LinkState, RunitLink } from '@backend'
 import { LiveValues, liveText } from './run/live'
@@ -158,6 +158,11 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
   const [selected, setSelected] = useState<Stepping>('continuous')
   /** The program the board runs as this app knows it (loaded by this session, else the written one the twin reads), and its telemetry reader. */
   const stream = useRef<{ program: Project; result: CompileResult; reader: TelemetryReader } | undefined>(undefined)
+  /**
+   * The program that is on the board for certain: this session loaded it in the board's present boot and no Write came since. Only this
+   * one is written to (`write`): an object's number means another variable in another program.
+   */
+  const [mine, setMine] = useState<{ readonly program: Project; readonly result: CompileResult } | undefined>()
   /** The live view or the debug: what it asked for. */
   const watch = useRef<{ plan: WatchPlan; mode: RunMode } | undefined>(undefined)
   const values = useRef(new LiveValues(holdMs))
@@ -306,6 +311,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     stream.current = undefined
     subscribed.current = undefined
     setLoaded(undefined)
+    setMine(undefined)
     setSelected('continuous')
     stopWatching()
   }, [connected, link, stopWatching])
@@ -363,18 +369,19 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
    * answered: a frame the board refuses discards the program there), the telemetry asked for (live and debug: the blocks' When
    * done, the variables and the block outputs; debug at the slow-motion factor), then the program started (`SYS SAFE_LEAVE`, then
    * `EXEC`). A program that is paused and is the one loaded, in the same mode, is only resumed. Every mode compiles with
-   * `allEnableOuts`, so the program Play loads is the one the live view watches (`watchLive`).
+   * `allEnableOuts`, so the program Play loads is the one the live view watches (`watchLive`). `fresh`: loaded even then.
    */
-  const run = useCallback((mode: RunMode = 'run', slow = 1, how: Stepping = 'continuous', stepMs = STEP_MS_BOARD) => {
+  const run = useCallback((mode: RunMode = 'run', slow = 1, how: Stepping = 'continuous', stepMs = STEP_MS_BOARD, fresh = false) => {
     if (!connected) return
     // Play on a paused program is Resume, whatever way it was started (a paused debug stays a debug); the eye and the bug ask for a way.
-    if (real && board.mode === 'VM_RUN_FROZEN' && loaded?.program === program && loaded.bindingsKey === bindingsKey && !loaded.unbound && (mode === 'run' || (loaded.mode === mode && loaded.slow === slow))) return act(() => exec('resume'))
+    if (!fresh && real && board.mode === 'VM_RUN_FROZEN' && loaded?.program === program && loaded.bindingsKey === bindingsKey && !loaded.unbound && (mode === 'run' || (loaded.mode === mode && loaded.slow === slow))) return act(() => exec('resume'))
     return act(async (proceed) => {
       if (program.blocks.length === 0 && program.variables.length === 0) throw new Error('The program is empty: add a block or a variable first.')
       const result = compileChecked(engine, program, validate?.())
       // Nothing from an earlier program may be read as this one's.
       stopWatching()
       setLoaded(undefined)
+      setMine(undefined)
       setProgress('Loading the program…')
       let unbound = false
       try {
@@ -410,6 +417,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
       setSelected(mode === 'debug' ? how : 'continuous')
       loadedBoot.current = link.session?.bootId
       setLoaded({ program, bindingsKey, mode, slow, unbound })
+      setMine({ program, result })
     })
   }, [link, connected, real, board, loaded, program, screens, bindingsKey, act, exec, engine, send, services, stopWatching, subscribe, validate])
   /**
@@ -451,6 +459,13 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
   /** Slow motion on the board now (`VM SPEED`). */
   const slowTo = useCallback((factor: number, stepMs: number) => (real ? act(() => send(engine.speed(factor, stepMs), 'VM SPEED')) : undefined), [real, act, send, engine])
   const stop = useCallback(() => act(() => exec('pause')), [act, exec])
+  /** Writes variables of the running program this session loaded (the remote control); it takes them at its next pass. */
+  const write = useCallback(async (writes: readonly VariableWrite[]) => {
+    if (!mine) throw new Error('The app did not load the program on the board: run it first.')
+    for (const frame of engine.write(mine.result, writes)) await send(frame, 'VM write')
+  }, [mine, engine, send])
+  /** A Write put a program on the board: what this session loaded may be there no more. */
+  const replaced = useCallback(() => setMine(undefined), [])
   /** Out of the safe state: the devices resumed, and the program started again when a ready one is loaded and no fault is latched. */
   const leaveSafe = useCallback(() => act(async (proceed) => {
     await services.call('SYS', 'SAFE_LEAVE')
@@ -490,6 +505,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
       tree: (key) => (watched ? cells.tree(key, now()) : undefined),
       design: watched ? { value: (key) => cells.value(key), trail: (key) => cells.trail(key) } : undefined,
       screen: twinWatched ? { value: (key) => twinValues.current.value(key), trail: (key) => twinValues.current.trail(key) } : undefined,
+      history: (key) => twinValues.current.history(key),
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version, watched, twinWatched, board?.nextBlock])
@@ -524,6 +540,10 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     watchLive,
     control,
     slowTo,
+    write,
+    /** The program `write` writes to; undefined: this session loaded none, or it may be there no more. */
+    program: mine?.program,
+    replaced,
     stepping,
     stop,
     safeStop,

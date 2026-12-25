@@ -2,7 +2,7 @@ import { resolveIcon } from '@ui/framework'
 import workspaceSpec from '../ui-specs/workspace.json'
 
 /** The screens, as tabs along the top of the left panel (the Console's on the right), loaded from `ui-specs/workspace.json`. */
-export type ViewName = 'Project' | 'Devices' | 'Code' | 'Screens' | 'Console'
+export type ViewName = 'Project' | 'Devices' | 'Code' | 'Screens' | 'Remote' | 'Console'
 const VIEWS = workspaceSpec.views.map((v) => ({
   name: v.name as ViewName,
   icon: resolveIcon(v.icon),
@@ -24,8 +24,8 @@ export function ViewButton({ name, selected, unread = 0, onSelect }: { name: Vie
   )
 }
 
-/** The views the left panel's tabs offer: the board profile mode has no program, so no Code or Screens. */
-export const leftViews = (profile: boolean) => LEFT_VIEWS.filter(({ name }) => !profile || (name !== 'Code' && name !== 'Screens'))
+/** The views the left panel's tabs offer: the board profile mode has no program, so no Code, Screens or Remote. */
+export const leftViews = (profile: boolean) => LEFT_VIEWS.filter(({ name }) => !profile || !['Code', 'Screens', 'Remote'].includes(name))
 
 export function ViewTabs({ view, onView, profile }: { view: ViewName; onView: (view: ViewName) => void; profile: boolean }) {
   return (

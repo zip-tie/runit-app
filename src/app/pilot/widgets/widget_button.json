@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "kind": "remote-widget",
+  "id": "button",
+  "label": "Button",
+  "icon": "square-mouse-pointer",
+  "help": "on while it is pressed",
+  "size": {
+    "w": 4,
+    "h": 2,
+    "minW": 2,
+    "minH": 2
+  },
+  "channels": [
+    {
+      "id": "on",
+      "label": "Pressed",
+      "dir": "control",
+      "kind": "flag",
+      "spring": true
+    }
+  ],
+  "props": [
+    {
+      "id": "caption",
+      "label": "Caption",
+      "type": "text",
+      "default": "Button"
+    },
+    {
+      "id": "color",
+      "label": "Colour",
+      "type": "color",
+      "default": "#0e86d4"
+    }
+  ],
+  "html": "<div class=\"button\" data-hold=\"on\"><span class=\"name\" data-prop=\"caption\"></span></div>",
+  "css": ".button { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 100%; padding: 4px 12px; border-radius: 12px; background: var(--p-color); transition: background 100ms, transform 100ms; } .name { overflow: hidden; color: var(--on-accent); font-size: var(--text-lg); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; } .button:hover { background: color-mix(in srgb, var(--p-color) 90%, var(--on-accent)); } :host([data-on]) .button { background: color-mix(in srgb, var(--p-color) 72%, var(--frame)); transform: scale(0.97); }"
+}

@@ -6,6 +6,7 @@
     { "name": "Devices", "icon": "cpu", "title": "Devices" },
     { "name": "Code", "icon": "code-2", "title": "Code" },
     { "name": "Screens", "icon": "monitor-smartphone", "title": "Screens" },
+    { "name": "Remote", "icon": "gamepad-2", "title": "Remote" },
     { "name": "Console", "icon": "scroll-text", "title": "Console" }
   ],
   "projectTabs": {

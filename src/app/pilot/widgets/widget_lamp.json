@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "kind": "remote-widget",
+  "id": "lamp",
+  "label": "Lamp",
+  "icon": "lightbulb",
+  "help": "lit while a value is on",
+  "size": {
+    "w": 4,
+    "h": 2,
+    "minW": 2,
+    "minH": 2
+  },
+  "channels": [
+    {
+      "id": "on",
+      "label": "On",
+      "dir": "show",
+      "kind": "flag"
+    }
+  ],
+  "props": [
+    {
+      "id": "caption",
+      "label": "Caption",
+      "type": "text",
+      "default": "Lamp"
+    },
+    {
+      "id": "color",
+      "label": "Colour",
+      "type": "color",
+      "default": "#35b970"
+    }
+  ],
+  "html": "<div class=\"card\"><span class=\"caption\" data-prop=\"caption\"></span><div class=\"dot\"></div></div>",
+  "css": ".card { display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; width: 100%; height: 100%; padding: 10px 14px; border: 1px solid var(--divider); border-radius: 12px; background: var(--panel); } .head { display: flex; flex: none; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; line-height: 1.2; } .caption { overflow: hidden; min-width: 0; line-height: 1.4; color: var(--muted); font-size: var(--text-md); text-overflow: ellipsis; white-space: nowrap; } .now { font-variant-numeric: tabular-nums; } .read { flex: none; margin-left: auto; font-size: var(--text-md); font-weight: 600; } .unit { margin-left: 3px; color: var(--muted); font-weight: 400; } .unit:empty { display: none; } .card { flex-direction: row; align-items: center; justify-content: space-between; } .caption { color: var(--active); } .caption:empty { display: none; } .card { padding: 4px 12px; } .caption:empty + .dot { margin: auto; } .dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: color-mix(in srgb, var(--active) 24%, transparent); transition: background 120ms, box-shadow 120ms; } :host([data-on]) .dot { background: var(--p-color); box-shadow: 0 0 0 5px color-mix(in srgb, var(--p-color) 25%, transparent); }"
+}

@@ -1,0 +1,31 @@
+/* The Remote view: the widget palette, the panel's grid of cells and the bindings in the right panel. A widget's own look is in its library entry. */
+.remote-palette-panel { display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 16px; }
+.remote-palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.remote-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; width: 100%; height: auto; min-height: 72px; padding: 10px 6px; border: 1px solid var(--divider); border-radius: 8px; background: transparent; color: var(--active); font-size: var(--text-sm); cursor: grab; }
+/* A widget's sample is the tile's: no pointer. */
+.remote-sample { position: relative; flex: none; overflow: hidden; pointer-events: none; }
+.remote-sample > span { position: absolute; left: 50%; top: 50%; display: block; }
+.remote-tile:hover:not(:disabled) { border-color: var(--accent); }
+.remote-tile:disabled { opacity: 0.5; cursor: default; }
+
+.remote-stage { display: flex; width: 100%; height: 100%; overflow: auto; }
+.remote-panel { position: relative; flex: none; margin: auto; }
+.remote-stage:not(.is-driving) .remote-panel { border-radius: 4px; background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px); background-position: calc(var(--cell) / -2) calc(var(--cell) / -2); background-size: var(--cell) var(--cell); }
+.remote-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+/* A finger on a control moves the control, never the page. */
+.remote-stage.is-driving { touch-action: none; }
+
+.remote-widget { position: absolute; box-sizing: border-box; padding: 5px; }
+.remote-face, .remote-widget-body { width: 100%; height: 100%; }
+.remote-unknown { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 100%; border: 1px dashed var(--error); border-radius: 8px; color: var(--error); font-size: var(--text-sm); }
+.remote-unknown svg { width: 15px; height: 15px; }
+.remote-grip { position: absolute; inset: 2px; border: 1px solid transparent; border-radius: 8px; cursor: move; touch-action: none; }
+.remote-grip:hover { border-color: var(--divider); }
+.remote-widget.is-selected { z-index: 1; }
+.remote-widget.is-selected .remote-grip { border-color: var(--accent); outline: none; }
+.remote-corner { position: absolute; right: -6px; bottom: -6px; width: 14px; height: 14px; border: 2px solid var(--on-accent); border-radius: 50%; background: var(--accent); box-sizing: border-box; cursor: nwse-resize; touch-action: none; }
+
+.remote-details { display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 24px; }
+.remote-bind { display: flex; gap: 6px; min-width: 0; }
+.remote-bind > :first-child { flex: 1; min-width: 0; justify-content: flex-start; }
+.remote-bind-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

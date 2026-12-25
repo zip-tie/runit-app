@@ -52,6 +52,8 @@ export interface Desktop {
   readonly sim?: SimBridge
   /** External descriptor bundle loader (`RUNIT_DESCRIPTORS_DIR` or `<app>/descriptors/`). */
   readonly descriptors?: { load(): Promise<unknown> }
+  /** The user's own widgets of the Remote view: the files `widget_*.json` in `<userData>/remote-widgets/`. */
+  readonly remoteWidgets?: { load(): Promise<readonly { readonly source: string; readonly json: unknown }[]> }
   /** USB serial port chooser bridge for Web Serial (`First flash`). */
   readonly serial?: DesktopSerialBridge
 }

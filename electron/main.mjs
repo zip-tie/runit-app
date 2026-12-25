@@ -236,6 +236,19 @@ const createWindow = () => {
     }
   }
   ipcMain.handle('descriptors:load', (event) => (own(event) ? loadExternalDescriptors() : null))
+  // The user's own widgets of the Remote view; a file that is not JSON goes to the page as none, which says so (widgetLibrary.ts).
+  const loadRemoteWidgets = () => {
+    const dir = path.join(app.getPath('userData'), 'remote-widgets')
+    if (!fs.existsSync(dir)) return []
+    return fs.readdirSync(dir).filter((name) => name.startsWith('widget_') && name.endsWith('.json')).sort().map((name) => {
+      try {
+        return { source: name, json: JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) }
+      } catch {
+        return { source: name, json: null }
+      }
+    })
+  }
+  ipcMain.handle('remote-widgets:load', (event) => (own(event) ? loadRemoteWidgets() : []))
 
   // Closing the window lets the page say goodbye to the board first (SYS BYE, then the link dropped: the board drops it
   // too and advertises at once); a page that does not answer in time is closed anyway.
@@ -279,6 +292,7 @@ const createWindow = () => {
     ipcMain.removeHandler('mqtt:write')
     ipcMain.removeAllListeners('mqtt:close')
     ipcMain.removeHandler('descriptors:load')
+    ipcMain.removeHandler('remote-widgets:load')
     for (const channel of ['sim:start', 'sim:stop', 'sim:write']) ipcMain.removeHandler(channel)
   })
 

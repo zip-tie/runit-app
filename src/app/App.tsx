@@ -89,6 +89,10 @@ import { useScreens } from './screens/useScreens'
 import { useSimDisplay } from './sim/DisplayPicture'
 import { SimulatedHardware } from './sim/SimulatedHardware'
 import { noPictureText } from './sim/simView'
+import { RemoteDetails } from './pilot/RemoteDetails'
+import { RemoteGrid } from './pilot/RemoteGrid'
+import { RemotePalette } from './pilot/RemotePalette'
+import { useRemoteDrive, useRemotePanel, useWidgetLibrary } from './pilot/useRemote'
 import { ScreensExplorer } from './screens/ScreensExplorer'
 import { WidgetPalette } from './screens/WidgetPalette'
 import { BoardPicture } from './screens/BoardPicture'
@@ -108,7 +112,7 @@ import { SummaryCard } from './shell/SummaryCard'
 import { ToolbarButton } from './shell/ToolbarButton'
 import { leftViews, ViewButton, ViewTabs } from './shell/ViewTabs'
 import type { ViewName } from './shell/ViewTabs'
-import { CodeTools, ConsoleTools, ScreensTools } from './shell/ViewTools'
+import { CodeTools, ConsoleTools, RemoteTools, ScreensTools } from './shell/ViewTools'
 
 /**
  * Code has two screens, switched by the first button of the action bar: the details (lists and forms) and the canvas (a drawing
@@ -288,7 +292,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // The left panel's view (`leftView`, its tabs) and the centre's (`view`): what a link opens in another view (a Project page: an
   // interface, the display, a settings tab; a device, a pin, a block, a variable) shows in the centre alone (`centre`), the left panel
   // stays as it was; any click in it, or a view chosen, brings the centre back to the left panel's view.
-  const [leftView, setLeftView] = usePersistedChoice<ViewName>('runit.shell.view', ['Project', 'Devices', 'Code', 'Screens', 'Console'], 'Project')
+  const [leftView, setLeftView] = usePersistedChoice<ViewName>('runit.shell.view', ['Project', 'Devices', 'Code', 'Screens', 'Remote', 'Console'], 'Project')
   const [centre, setCentre] = useState<ViewName | undefined>()
   const view: ViewName = centre ?? leftView
   const setView = useCallback((next: ViewName) => { setCentre(undefined); setLeftView(next) }, [setLeftView])
@@ -353,20 +357,23 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const [realPicture, setRealPicture] = usePersistedFlag('runit.screens.real', true)
   /** The simulated board whose picture the Screens view shows; undefined: the design (its display draws nothing before Write or Live puts it there). */
   const pictured = realPicture && simDisplay ? simBoard : undefined
-  // The picture is read only: nothing in the left panel's Screens view can be put on it.
-  const panels = usePanels(leftView === 'Screens' && pictured !== undefined)
+  const widgets = useWidgetLibrary()
+  const remotePanel = useRemotePanel(project, widgets, active && view === 'Remote', devices.writtenProgram)
+  // The picture is read only and a panel that is driven is not edited: nothing in the left panel can be put on them.
+  const panels = usePanels((leftView === 'Screens' && pictured !== undefined) || (leftView === 'Remote' && remotePanel.driving))
   // The screens the program sets: this board's, and its values on the other boards' screens.
   const boundScreens = useMemo(() => programScreens(project.project), [project.project.id, project.project.screens, boardsOf])
   // What another board's twin asks of this program joins this board's own twin (undefined: neither).
   const asked = useSyncExternalStore(twins.onAsk, () => twins.asked(id))
   const twinRequest = useMemo<TwinRequest | undefined>(() => {
-    const own = screens.twinRequest
+    // One view is open at a time: the display's twin or the remote's panel asks.
+    const own = screens.twinRequest ?? remotePanel.request
     if (!asked) return own
     const trails = new Map(own?.trails)
     for (const [key, most] of asked.trails) trails.set(key, Math.max(most, trails.get(key) ?? 0))
     const written = own?.written ?? devices.writtenProgram
     return { sources: [...(own?.sources ?? []), ...asked.sources], trails, ...(written ? { written } : {}) }
-  }, [screens.twinRequest, asked, devices.writtenProgram])
+  }, [screens.twinRequest, remotePanel.request, asked, devices.writtenProgram])
   const vm = useVm(link, state, project.project.program, runSettings.holdMs, showError, validateProgram, boundScreens, twinRequest, foreign ? undefined : devices.writtenProgram)
   useEffect(() => { twins.show(id, asked ? vm.live.screen : undefined) }, [twins, id, asked, vm.live.screen])
   useEffect(() => () => twins.show(id, undefined), [twins, id])
@@ -378,6 +385,9 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   }, [active, twins, id, boardAsks])
   const othersShow = useSyncExternalStore(twins.onShown, () => (boardAsks ? twins.shown() : NO_VALUES))
   const live = useMemo(() => (boardAsks ? { ...vm.live, screen: withBoards(vm.live.screen, othersShow) } : vm.live), [boardAsks, othersShow, vm.live])
+  const { run: runProgram, replaced } = vm
+  useEffect(() => replaced(), [replaced, devices.writes])
+  const remote = useRemoteDrive(remotePanel, { ...vm, start: (fresh) => runProgram('run', undefined, undefined, undefined, fresh) }, project.project.program, vm.live, state === 'connected')
   // The programs whose values this board's screens may show: those of the boards it is linked with, or may be.
   const { links } = project.project
   const others = useMemo<OtherProgram[]>(() => boardsOf.filter((b) => !elsewhere(links, id, b.id)).map((b) => ({ board: b.id, program: b.part.program, name: b.name })), [boardsOf, links, id])
@@ -528,7 +538,10 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const codeVariable = view === 'Code' && codeBlock === undefined ? code.selected?.variable.id : undefined
   // The Screens view's: the selected screen or widget.
   const screenObject = view === 'Screens' ? screens.selectedId : undefined
-  const detailsKey = (testId !== undefined ? `device:${testId}` : undefined) ?? (codeBlock !== undefined ? `block:${codeBlock}` : codeVariable !== undefined ? `variable:${codeVariable}` : screenObject !== undefined ? `screen:${screenObject}` : undefined)
+  // The Remote view's: the selected widget, while the panel is edited.
+  const remoteWidget = view === 'Remote' && !remotePanel.driving ? remotePanel.selected : undefined
+  const remoteDef = remoteWidget && widgets.widgets.get(remoteWidget.type)
+  const detailsKey = (testId !== undefined ? `device:${testId}` : undefined) ?? (codeBlock !== undefined ? `block:${codeBlock}` : codeVariable !== undefined ? `variable:${codeVariable}` : screenObject !== undefined ? `screen:${screenObject}` : remoteDef ? `remote:${remoteWidget.id}` : undefined)
   // The details panel is open while it has something to show: a device or a variable chosen opens its panel (in place of the
   // connection panel), nothing left to show closes it.
   const showsNothing = !covered && detailsKey === undefined
@@ -537,7 +550,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // hides it when it already shows that block (`toggleDetails`).
   const onCodeCanvas = view === 'Code' && codeMode === 'canvas'
   // The Screens view is a canvas too: the stage keeps its zoom while widgets are picked.
-  const onCanvas = onCodeCanvas || view === 'Screens'
+  const onCanvas = onCodeCanvas || view === 'Screens' || view === 'Remote'
   const toggleDetails = (block?: string) => {
     const showing = panels.rightOpen && !covered && detailsKey !== undefined && (block === undefined || codeBlock === block)
     setConnectionOpen(false); setDebugOpen(false)
@@ -580,7 +593,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // a dialog or a grip is not outside. Listening on `click` (not `pointerdown`) ensures right-aligned buttons like Console's Clear / Remove
   // are never shifted out from under the pointer before `pointerup`.
   useEffect(() => {
-    if (!active || !panels.rightOpen || view === 'Devices' || view === 'Screens') return
+    if (!active || !panels.rightOpen || view === 'Devices' || view === 'Screens' || view === 'Remote') return
     const press = (event: MouseEvent) => {
       if (event.target instanceof Element && event.target.closest('.right-panel, .panel-resize-handle, .dd-menu, [role="dialog"], [role="menu"], [role="listbox"]')) return
       closeDetails()
@@ -690,6 +703,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                     </div>
                   </div>
                 )
+                : leftView === 'Remote'
+                ? <RemotePalette state={remotePanel} />
                 : leftView === 'Devices' && profileMode
                 ? <DevicesExplorer key="board-profile" state={boardEditor} {...deviceRows} />
                 : leftView === 'Devices'
@@ -745,6 +760,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               {view === 'Code' && <CodeTools blocks={blocks} canvas={codeMode === 'canvas'} details={details} />}
               {view === 'Console' && <ConsoleTools state={board} shown={consoleShown(board, jumps, consoleShow, consoleSubject)} onClear={() => clearConsole(board, jumps, consoleShow, consoleSubject)} />}
               {view === 'Screens' && <ScreensTools screens={screens} connected={state === 'connected'} details={details} {...(simBoard && screens.display ? { real: { on: pictured !== undefined, toggle: () => setRealPicture(!realPicture), ...(simDisplay ? {} : { none: noPictureText(devices.isPresent(screens.display.id)) }) } } : {})} />}
+              {view === 'Remote' && <RemoteTools state={remotePanel} drive={remote} details={details} />}
               {behind && (
                 <ToolbarButton className="remote-mark" label={`Showing board ${shownName}: go to ${connectedName}, the connected board`} help="This view is not of the board the app is connected to: everything here is this board's, reached through the connected one while the two are linked. A click goes to the connected board."
                   title={`Everything here is ${shownName}. The app is connected to ${connectedName}: click to show it`} onClick={() => onShow(connected.board!)}>
@@ -759,6 +775,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               {vm.progress && <span className="bar-note" role="status">{vm.progress}</span>}
               {!vm.progress && vm.unbound && <span className="bar-note" role="status" title="The board does not have the screens of the project, so the program sets nothing on them: Write sends them">The screens are not on the board: Write sends them</span>}
               {view === 'Screens' && screens.twinProblem && <span className="bar-note is-error" role="status" title={screens.twinProblem}>{screens.twinProblem}</span>}
+              {view === 'Remote' && remote.problem && <span className="bar-note is-error" role="status" title={remote.problem}>{remote.problem}</span>}
+              {view === 'Remote' && !remote.problem && remote.pad && <span className="bar-note" role="status" title={remote.pad}>{remote.pad}</span>}
               {view === 'Screens' && screens.liveBusy && <span className="bar-note" role="status">Sending to the board…</span>}
               <ToolbarButton className="help-toggle" selected={help} label="Help" pressed={help} title={help ? 'Hide the help' : 'Help: outlines on the fields and buttons of this screen, a click shows what each does'} onClick={() => setHelp(!help)}>
                 <CircleHelp aria-hidden="true" />
@@ -774,6 +792,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
             ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenBoards={() => { openTab(BOARDS_TAB) }} /></div>
             : view === 'Code' && codeMode === 'details'
             ? (codePalette === 'blocks' ? <BlocksList blocks={blocks} /> : <VariablesEditor code={pickVariable} />)
+            : view === 'Remote'
+            ? <RemoteGrid state={remotePanel} drive={remote} onOpenDetails={openDetails} />
             : view === 'Screens' && pictured && simDisplay && screens.display
             ? <BoardPicture hardware={pictured} control={simDisplay} name={screens.display.name} />
             : view === 'Screens'
@@ -866,6 +886,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               {!covered && codeBlock !== undefined && <BlockDetails key={codeBlock} blocks={blocks} code={code} />}
               {!covered && codeVariable !== undefined && <VariableDetails code={code} />}
               {!covered && screenObject !== undefined && <ScreenDetails state={screens} program={project.project.program} others={others} catalog={code.engine.catalog} picked={pickedScreenSource} />}
+              {!covered && remoteDef && <RemoteDetails key={remoteWidget.id} state={remotePanel} widget={remoteWidget} def={remoteDef} program={project.project.program} catalog={code.engine.catalog} />}
               {debugOpen && !connectionOpen && <DebugPanel settings={runSettings} canStart={vm.canWatch} stale={vm.stale} running={vm.running} stepping={vm.stepping} watching={vm.live.mode === 'debug'} {...(vm.progress ? { progress: vm.progress } : {})}
                 {...(state !== 'connected' ? { why: 'Connect the board to debug the program.' } : {})}
                 onStart={() => void vm.run('debug', runSettings.slow, runSettings.stepping, runSettings.stepMs)} onStepping={(how) => void vm.control(how === 'continuous' ? 'normal' : how === 'loop' ? 'scan' : 'block')}
