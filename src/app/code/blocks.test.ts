@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createEngine, newBlock, type BlockInstance, type Project } from '@engine'
-import { chipLabel, connect, connectWithFlow, copyBlocks, disconnect, fits, headline, headlineText, markStands, newBlockId, pinsOf, sentBy, settingOnPin, sourceLabel, wiresOf, withField, withGroupCount } from './blocks'
+import { chipLabel, connect, connectWithFlow, copyBlocks, disconnect, fits, headline, headlineText, markStands, newBlockId, pinsOf, sentBy, settingOnPin, sourceLabel, wiresOf, withField, withGroupCount, withKind } from './blocks'
 import type { BlockContext } from './blocks'
 
 describe('blocks helpers', () => {
@@ -102,6 +102,14 @@ describe('blocks helpers', () => {
     expect(named(grown)).toEqual(['Case 5', 'Case 4', 'Case 6', 'Case 7'])
     expect(named(withGroupCount(type, newBlock('s1', 'switch'), 'outputs', 2))).toEqual(['Case 0', 'Case 1'])
     expect(named({ ...block, editor: { cases: ['on', 'a very long text of a case', null] } })).toEqual(['Case "on"', 'Case "a very long tex…"', 'Case 2'])
+  })
+
+  it('keeps the wires of a core block set to another kind, and drops those of a device operation', () => {
+    const source = { kind: 'variable' as const, path: { root: 'v1', steps: [] } }
+    const wired = (type: string, variant: string) =>
+      withKind(engine.catalog.get(type)!, newBlock('b1', type, { inputs: [source], enables: [source], values: { channel: 16 } }), variant)
+    expect(wired('mqtt_send', 'change')).toMatchObject({ variant: 'change', inputs: [source], enables: [source], values: { channel: 16 } })
+    expect(wired('io', 'write')).toMatchObject({ variant: 'write', inputs: [], enables: [source], values: {} })
   })
 
   it('offers a text variable where a text is taken only', () => {

@@ -95,6 +95,21 @@ describe('Engine', () => {
     expect(state('element_on', { screen: 3 })).toEqual([['field-missing', 'element']])
   })
 
+  it('sends a message on each run, or on each change with the least time between two', () => {
+    const variables = [{ id: 'v1', kind: 'value' as const, name: 'temp', type: 'f32' as const, count: 1 }]
+    const inputs = [{ kind: 'variable' as const, path: { root: 'v1', steps: [] } }]
+    const state = (type: string, variant: string | undefined, values: Record<string, number>) => {
+      const result = engine.compile({ variables, blocks: [newBlock('b1', type, { ...(variant ? { variant } : {}), inputs, values })] })
+      return [...result.ir!.blocks[0]!.state]
+    }
+    const rest = Array.from({ length: 16 }, () => 0)
+    for (const type of ['mqtt_send', 'ble_send']) {
+      expect(state(type, undefined, { channel: 16, gap: 9 })).toEqual([16, 0, 0, 0, 0, 0, 0, 0, ...rest])
+      expect(state(type, 'change', { channel: 16 })).toEqual([16, 0, 1, 0, 100, 0, 0, 0, ...rest])
+      expect(state(type, 'change', { channel: 16, gap: 1000 })).toEqual([16, 0, 1, 0, 0xe8, 3, 0, 0, ...rest])
+    }
+  })
+
   it('reports invalid project data as diagnostics without throwing', () => {
     const duplicateVars = engine.compile({
       variables: [
