@@ -16,7 +16,7 @@ import { MessageField } from './MessageField'
 import { ExpressionEditor } from './ExpressionEditor'
 import { pathOf } from './variables'
 import { PathEditor, pinLead } from './PathEditor'
-import { blockPinChoices, deviceChoicesFor, eventChoicesFor, eventPinChoices } from './useBlocks'
+import { blockPinChoices, deviceChoicesFor, eventChoicesFor, eventPlaces, hasMatchingDevice, runsOperation, withFieldValue } from './useBlocks'
 import type { BlocksState } from './useBlocks'
 import type { CodeState } from './useCode'
 import { VARIABLE_DRAG_TYPE } from './VariablesExplorer'
@@ -65,12 +65,14 @@ function FieldInput({ field, block, blocks, onChange }: { field: Field; block: B
     case 'pin': {
       const device = deviceOf()
       const info = device === undefined ? undefined : devices.devices.find((d) => d.id === device)
-      const count = devicePins(info)?.count
-      if (info === undefined || count === undefined) break
+      // Where an event comes from: the pins or channels that raise the chosen one; of any device, any.
+      if (field.deviceField) {
+        const places = info ? eventPlaces(devices, info, sibling('event')) : []
+        return choose([...anyChoice, ...places.map((p) => ({ ...p, value: String(p.value) }))], undefined, (n) => `${pinNumber(Number(n))} (not available)`)
+      }
+      if (info === undefined || devicePins(info) === undefined) break
       // The pins this block's command may take on that device, as the device's test panel offers them.
-      // An event's pin: the pins that can raise the chosen event; a command's pin: those the device's test panel offers for it.
-      const offered = field.deviceField ? eventPinChoices(devices, info, sibling('event')) : blockPinChoices(devices, blocks.catalog.get(block.type)!, block.variant, field.id, info)
-      return choose([...anyChoice, ...offered.map((pin) => {
+      return choose([...anyChoice, ...blockPinChoices(devices, blocks.catalog.get(block.type)!, block.variant, field.id, info).map((pin) => {
         const hint = pinHint(info, pin)
         return { value: String(pin), label: pinChoiceLabel(devices.devices, info.id, pin), ...(hint ? { description: hint } : {}) }
       })], undefined, (pin) => `${pinNumber(Number(pin))} (not available)`)
@@ -376,10 +378,7 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
   const chosen = selectedPath(code)
   const chosenName = code.selected ? code.selected.variable.name : undefined
   const change = (fn: (b: BlockInstance) => BlockInstance, key?: string) => blocks.update(block.id, fn, key)
-  const setValue = (id: string, value: FieldValue | undefined) => change((b) => {
-    const { [id]: _old, ...rest } = b.values ?? {}
-    return { ...b, values: value === undefined ? rest : { ...rest, [id]: value } }
-  }, `block-value:${block.id}:${id}`)
+  const setValue = (id: string, value: FieldValue | undefined) => change((b) => ({ ...b, values: withFieldValue(blocks.devices, type, b.values ?? {}, id, value) }), `block-value:${block.id}:${id}`)
   const diagnostics = blockDiagnostics(blocks.compiled.diagnostics, block.id)
   const fieldProblem = (id: string) => diagnostics.filter((d) => d.where.field === id).map((d) => d.message).join(' ')
   // A required input left unwired is marked on its slot (`pin-unwired`); what else the compiler says of a pin goes under it.
@@ -399,6 +398,17 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
   const inputGroup = groupCount(type, block, 'inputs')
   const outputGroup = groupCount(type, block, 'outputs')
   const devices = type.integration === 'core' ? [] : deviceChoicesFor(blocks.devices, type, block.variant)
+  // The operations of the chosen device first, then those only another one runs: picking one of them takes the block to that device.
+  const own = blocks.devices.devices.find((d) => d.id === block.device)
+  const operations: Choice<string>[] = type.variants
+    .filter((v) => v.id === variant?.id || hasMatchingDevice(blocks.devices, type, v.id))
+    .map((v) => ({ value: v.id, label: v.alias, ...(v.description ? { description: v.description } : {}), ...(own && !runsOperation(blocks.devices.catalog, own, type, v.id) ? { group: 'Other devices' } : {}) }))
+    .sort((a, b) => Number(a.group === 'Other devices') - Number(b.group === 'Other devices'))
+  const setOperation = (next: string) => change((b) => {
+    const fitting = type.integration === 'core' ? [] : deviceChoicesFor(blocks.devices, type, next)
+    const stays = !own || runsOperation(blocks.devices.catalog, own, type, next)
+    return { ...b, variant: next, inputs: [], outputs: [], values: {}, ...(stays ? {} : { device: fitting.length === 1 ? fitting[0]!.id : null }) }
+  })
   const wiredField = (id: string) => {
     const pin = pins.inputs.find((p) => standsFor(p.pin) === id)
     const source = pin ? block.inputs[pin.index] : undefined
@@ -445,8 +455,8 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
             <div className="block-fields">
               {type.variants.length > 0 && (
                 <FormRow label={type.integration === 'core' ? 'Kind' : 'Operation'} hint={variant?.activation?.text}>
-                  <ChoiceField<string> aria-label="Operation" value={variant?.id} choices={type.variants.map((v) => ({ value: v.id, label: v.alias, description: v.description }))}
-                    onChange={(next) => next && next !== variant?.id && change((b) => ({ ...b, variant: next, inputs: [], outputs: [], values: {} }))} />
+                  <ChoiceField<string> aria-label="Operation" value={variant?.id} choices={operations}
+                    onChange={(next) => next && next !== variant?.id && setOperation(next)} />
                 </FormRow>
               )}
               {type.integration !== 'core' && (

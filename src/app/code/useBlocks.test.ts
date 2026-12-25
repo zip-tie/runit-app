@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { onboardActionIds } from '@backend'
-import { createEngine, newBlock } from '@engine'
+import { bundledServiceCatalog, onboardActionIds } from '@backend'
+import { createEngine, newBlock, variantOf } from '@engine'
 import type { BlockInstance } from '@engine'
 import { boardView, emptyPart, emptyProject } from '../project/projectFile'
-import type { BoardPart } from '../project/projectFile'
-import { projectDiagnostics } from './useBlocks'
+import type { BoardPart, ProjectDevice } from '../project/projectFile'
+import type { BoardDescriptor } from '../devices/boardDescriptor'
+import { commandGroups, deviceList } from '../devices/devices'
+import { deviceChoicesFor, eventChoicesFor, eventPlaces, hasMatchingDevice, projectDiagnostics, withFieldValue } from './useBlocks'
 
 describe('what a program names of the project', () => {
   const { catalog } = createEngine()
@@ -12,7 +14,7 @@ describe('what a program names of the project', () => {
   const wrong = (blocks: readonly BlockInstance[], change: Partial<BoardPart> = {}) => {
     const project = emptyProject()
     const part = { ...emptyPart(), ...change, program: { variables, blocks } }
-    return projectDiagnostics(catalog, boardView({ ...project, boards: [{ ...project.boards[0]!, part }] }, 1), []).map((d) => [d.code, d.where.id, d.where.field])
+    return projectDiagnostics(catalog, boardView({ ...project, boards: [{ ...project.boards[0]!, part }] }, 1), { catalog: bundledServiceCatalog(), devices: [] }).map((d) => [d.code, d.where.id, d.where.field])
   }
   const run = newBlock('a', 'action', { values: { action_id: 900 } })
   const show = newBlock('s', 'show_screen', { values: { screen: 3 } })
@@ -53,5 +55,80 @@ describe('what a program names of the project', () => {
       ],
     }
     expect(wrong([], { screens })).toEqual([['screen-value', undefined, undefined]])
+  })
+})
+
+describe('what a device does of its contracts', () => {
+  const services = bundledServiceCatalog()
+  const { catalog } = createEngine()
+  const board = { id: 'test', name: 'Test', devices: [], reservedPins: [], pinSetup: [] } as unknown as BoardDescriptor
+  const gpio = { device: 1, pin: 4 }
+  const sense = (slot: number) => ({ pin: Array.from({ length: 15 }, (_, i) => (i === slot ? gpio : null)) })
+  const own: ProjectDevice[] = [
+    { id: 1, type: 'esp32s3_gpio', name: 'GPIO' },
+    { id: 2, type: 'drv8962', name: 'Sensed', config: sense(8) },
+    { id: 3, type: 'drv8962', name: 'Blind', config: sense(0) },
+    { id: 4, type: 'ina3221', name: 'Monitor' },
+    { id: 5, type: 'tps55289', name: 'Rail' },
+  ]
+  const at = (devices: readonly ProjectDevice[]) => ({ catalog: services, board, devices: deviceList({ ...emptyPart(), devices }, services, board) })
+  const state = at(own)
+  const device = (id: number) => state.devices.find((d) => d.id === id)!
+  const monitor = catalog.get('power_monitor')!
+  const code = (contract: string, id: string) => services.contracts.get(contract)!.events.find((e) => e.id === id)!.code!
+
+  it('offers for an operation the devices that run it, as they are wired', () => {
+    const names = (variant: string) => deviceChoicesFor(state, monitor, variant).map((d) => d.name).sort()
+    expect(names('get_current')).toEqual(['Monitor', 'Sensed'])
+    expect(names('get_voltage')).toEqual(['Monitor'])
+    expect(hasMatchingDevice(at(own.slice(0, 3)), monitor, 'get_voltage')).toBe(false)
+    expect(hasMatchingDevice(at(own.slice(0, 3)), monitor)).toBe(true)
+    expect(hasMatchingDevice(at([own[0]!, own[2]!]), monitor)).toBe(false)
+  })
+
+  it('is a mistake when the block of the program asks for it anyway', () => {
+    const wrong = (variant: string, id: number) => {
+      const project = emptyProject()
+      const part = { ...emptyPart(), devices: own, program: { variables: [], blocks: [newBlock('p', 'power_monitor', { variant, device: id })] } }
+      return projectDiagnostics(catalog, boardView({ ...project, boards: [{ ...project.boards[0]!, part }] }, 1), state).map((d) => d.message)
+    }
+    const read = variantOf(monitor, 'get_current')!.alias
+    expect(wrong('get_current', 2)).toEqual([])
+    expect(wrong('get_current', 3)).toEqual([`'Blind' cannot do '${read}': the pins it needs for that are not wired. Choose another device.`])
+    expect(wrong('get_power', 2)).toEqual([`'Sensed' cannot do '${variantOf(monitor, 'get_power')!.alias}'. Choose another device.`])
+  })
+
+  it('has the commands of the device before the board says what it answers', () => {
+    const commands = (id: number) => commandGroups(services, device(id)).find((g) => g.entry.id === 'POWER_MONITOR')?.commands.map((c) => c.command.id)
+    expect([commands(2), commands(3)]).toEqual([['CURRENT'], undefined])
+  })
+
+  it('offers the events a device publishes, and where they come from', () => {
+    const events = (id: number) => eventChoicesFor(state, id, undefined).map((e) => e.code)
+    expect(events(5)).toContain(code('POWER_VREG', 'OCP'))
+    expect(events(5)).not.toContain(code('POWER_VREG', 'UVP'))
+    expect(events(2)).not.toContain(code('POWER_MONITOR', 'OCP_WARNING'))
+
+    const places = (id: number, event?: number) => eventPlaces(state, device(id), event).map((p) => p.label)
+    expect(places(5)).toEqual([])
+    expect(places(5, code('POWER_VREG', 'OCP'))).toEqual([])
+    expect(places(4, code('POWER_MONITOR', 'OCP_WARNING'))).toEqual(['Channel 1', 'Channel 2', 'Channel 3'])
+    expect(places(4)).toEqual(['Channel 1', 'Channel 2', 'Channel 3'])
+    expect(eventPlaces(state, device(2), code('HBRIDGE', 'OVERCURRENT')).map((p) => p.value)).toEqual([0, 1])
+    expect(places(2, code('DEVICE', 'SUSPENDED'))).toEqual([])
+    expect(places(1, code('IO', 'RISING'))).toEqual([]) // no pin has an interrupt
+  })
+
+  it('takes back the event and the channel that do not fit what was chosen before them', () => {
+    const type = catalog.get('on_event')!
+    const set = (values: Parameters<typeof withFieldValue>[2], field: string, value: number) => withFieldValue(state, type, values, field, value)
+    const warning = code('POWER_MONITOR', 'OCP_WARNING')
+    const suspended = code('DEVICE', 'SUSPENDED')
+    const values = { source: 4, event: warning, channel: 2 }
+    expect(set(values, 'source', 5)).toEqual({ source: 5 })
+    expect(set(values, 'event', suspended)).toEqual({ source: 4, event: suspended })
+    expect(set(values, 'event', code('POWER_MONITOR', 'OCP_CRITICAL'))).toEqual({ ...values, event: code('POWER_MONITOR', 'OCP_CRITICAL') })
+    expect(set({ source: 4, event: suspended }, 'source', 5)).toEqual({ source: 5, event: suspended })
+    expect(set(values, 'channel', 0)).toEqual({ ...values, channel: 0 })
   })
 })

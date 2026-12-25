@@ -351,8 +351,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     ? { above: <SimulatedHardware hardware={main.hardware} nameOf={devices.nameOf} pinAbout={pinWord} device={device} {...(pin !== undefined ? { pin } : {})} /> }
     : {})
   const validateProgram = useCallback(
-    () => projectDiagnostics(code.engine.catalog, project.project, devices.devices, devices.live),
-    [code.engine.catalog, project.project, devices.devices, devices.live],
+    () => projectDiagnostics(code.engine.catalog, project.project, devices, devices.live),
+    [code.engine.catalog, project.project, devices.catalog, devices.devices, devices.live],
   )
   const screens = useScreens(project, devices, showError, view === 'Screens', link, devices.writtenProgram)
   // The simulated board's own picture of its display, on the canvas instead of the design while `realPicture` is on (at first).

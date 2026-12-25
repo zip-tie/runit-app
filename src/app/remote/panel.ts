@@ -1,4 +1,5 @@
 import type { ScreenSource } from '../screens/screenBindings'
+import { placeOf } from './remoteApi'
 import type { ChannelKind, PropValue, WidgetChannel, WidgetDef } from './widgetLibrary'
 
 /*
@@ -18,6 +19,8 @@ export interface ChannelBinding {
   readonly to: number
   /** A control's values are this far apart; absent: as its range asks for (`stepOf`). */
   readonly step?: number
+  /** A control's default: where it goes when the drive begins and, sprung, when it is let go; absent: it begins where the board has it, and its rest is as usual (`restOf`). */
+  readonly rest?: number
 }
 
 /** A gamepad's input: an axis (-1 to 1) or a button (0 to 1), by its number. */
@@ -140,8 +143,8 @@ export const springs = (widget: RemoteWidget, def: WidgetDef, channel: WidgetCha
 /** Whether the values at a channel's ends mean something: a text and a line show the value itself. */
 export const hasRange = (kind: ChannelKind): boolean => kind !== 'text' && kind !== 'line'
 
-/** Where a channel is while nothing moves it. */
-export const restOf = (kind: ChannelKind): number => (kind === 'axis' ? 0.5 : 0)
+/** Where a channel is while nothing moves it: at its default, else in the middle of an axis and at the start of the others. */
+export const restOf = (kind: ChannelKind, binding?: ChannelBinding): number => placeOf(binding?.rest, binding ?? usualRange(kind)) ?? (kind === 'axis' ? 0.5 : 0)
 
 /** Names a widget's channel among the panel's. */
 export const channelKey = (widget: number, channel: string): string => `${widget}.${channel}`
@@ -155,7 +158,7 @@ const isSource = (s: unknown): s is ScreenSource => isObject(s) && (
   (s.kind === 'variable' && typeof s.id === 'string' && (s.idx === undefined || isWhole(s.idx)))
   || (s.kind === 'output' && typeof s.block === 'string' && isWhole(s.pin)) || (s.kind === 'done' && typeof s.block === 'string'))
 const isBinding = (b: unknown): b is ChannelBinding => isObject(b) && isSource(b.source) && Number.isFinite(b.from) && Number.isFinite(b.to)
-  && (b.step === undefined || (Number.isFinite(b.step) && (b.step as number) > 0))
+  && (b.step === undefined || (Number.isFinite(b.step) && (b.step as number) > 0)) && (b.rest === undefined || Number.isFinite(b.rest))
 const isPad = (p: unknown): p is PadInput => isObject(p) && (p.kind === 'axis' || p.kind === 'button') && isWhole(p.index) && p.index >= 0
 const isWithin = (n: unknown, least: number, most: number): boolean => n === undefined || (typeof n === 'number' && n >= least && n <= most)
 const isTune = (t: unknown): t is ChannelTune => isObject(t) && isWithin(t.deadZone, 0, DEAD_ZONE_MAX) && isWithin(t.expo, 0, 1) && isWithin(t.travelMs, TRAVEL_MS.min, TRAVEL_MS.max)

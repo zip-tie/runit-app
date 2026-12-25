@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bundledServiceCatalog } from '@backend'
+import { bundledServiceCatalog, withRanges } from '@backend'
 import { newBlock } from '@engine'
 import { boardView, emptyPart, emptyProject, withPart, type BoardPart, type ProjectDevice, type Step } from '../project/projectFile'
 import { bundledBoard, type BoardDescriptor } from './boardDescriptor'
@@ -53,6 +53,21 @@ describe('devices', () => {
     expect(liveSettingsChange(live, before, after)).toEqual(after)
     // Back to the defaults (nothing set) is a change too.
     expect(liveSettingsChange(live, after, {})).toEqual(before)
+  })
+
+  it("starts a servo's target at its default position, and a continuous one at stop", () => {
+    const catalog = bundledServiceCatalog()
+    const start = (config: NonNullable<ProjectDevice['config']>) => {
+      const part = { ...emptyPart(), devices: [{ id: 3, type: 'servo', name: 'Servo', config }] }
+      const servo = deviceList(part, catalog, stubBoard).find((d) => d.id === 3)!
+      return withRanges(servo.type!.commands.get('target')!.write!.args, 'target', servo.ranges)!.fields[0]!.default
+    }
+    expect(start({})).toBe(90)
+    expect(start({ default_pos: 45 })).toBe(45)
+    expect(start({ default_pos: 90, angle_max_deg: 60 })).toBe(60) // kept on the scale
+    expect(start({ servo_type: 1 })).toBe(0)
+    expect(start({ servo_type: 1, byte_mode: 1 })).toBe(128) // the middle: stop
+    expect(start({ byte_mode: 1 })).toBe(128)
   })
 
   it('orders pin providers before dependents in creationOrder and terminates on cycles', () => {

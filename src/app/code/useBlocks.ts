@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
 import { concretePins, newBlock, variantOf } from '@engine'
-import type { BlockInstance, BlockType, Catalog, Diagnostic, Engine, ObjectPath } from '@engine'
+import type { BlockInstance, BlockType, Catalog, Diagnostic, Engine, FieldValue, ObjectPath } from '@engine'
 import { onboardActionIds, onboardActions } from '@backend'
-import { changesPin, devicePins, mayOffer, pinList, pinIoEvents, pinReady, pinStateOf, pinUsers } from '../devices/devices'
+import type { DeviceLack, ServiceCatalog } from '@backend'
+import { changesPin, commandLack, deviceChannels, devicePins, deviceRaises, mayOffer, pinChoiceLabel, pinHint, pinIoEvents, pinList, pinReady, pinStateOf, pinUsers } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 import type { LiveDevice } from '../devices/liveDevices'
 import type { DevicesState } from '../devices/useDevices'
@@ -57,15 +58,28 @@ const deviceFitsBlock = (d: DeviceInfo, type: BlockType): boolean =>
       ? d.type?.id === type.device.deviceType
       : false
 
-/** Whether at least one device in the project matches the block's required contract or device type. */
-export const hasMatchingDevice = (devices: readonly DeviceInfo[], type: BlockType): boolean =>
-  type.integration === 'core' || devices.some((d) => deviceFitsBlock(d, type))
+/** Why device `d` does not run the operation of the block's variant (`lacks` of its descriptor); undefined when it does, or there is none. */
+const operationLack = (services: ServiceCatalog, d: DeviceInfo, type: BlockType, variant: string | undefined): DeviceLack | undefined => {
+  const operation = variantOf(type, variant)?.operation
+  const side = operation && services.sideOfDir(operation.dir)
+  return operation && side && commandLack(d, operation.of, operation.command, side)
+}
 
-/** The devices a device block can work on: those that implement its contract, or are of its device type, and have a pin it may take when it takes one. */
+/** Whether device `d` runs the operation of the block's variant. */
+export const runsOperation = (services: ServiceCatalog, d: DeviceInfo, type: BlockType, variant: string | undefined): boolean => operationLack(services, d, type, variant) === undefined
+
+/** Whether at least one device in the project can work with the block: with this variant, or with any of its variants. */
+export const hasMatchingDevice = (state: Pick<DevicesState, 'catalog' | 'devices'>, type: BlockType, variant?: string): boolean => {
+  if (type.integration === 'core') return true
+  const variants = variant !== undefined || type.variants.length === 0 ? [variant] : type.variants.map((v) => v.id)
+  return state.devices.some((d) => deviceFitsBlock(d, type) && variants.some((v) => runsOperation(state.catalog, d, type, v)))
+}
+
+/** The devices a device block can work on: those that implement its contract, or are of its device type, run its operation, and have a pin it may take when it takes one. */
 export const deviceChoicesFor = (state: Pick<DevicesState, 'catalog' | 'board' | 'devices'>, type: BlockType, variant?: string) => {
   const pinField = variantOf(type, variant)?.fields.find((f) => f.type === 'pin' && !f.deviceField)
   return state.devices
-    .filter((d) => deviceFitsBlock(d, type))
+    .filter((d) => deviceFitsBlock(d, type) && runsOperation(state.catalog, d, type, variant))
     .filter((d) => !pinField || blockPinChoices(state, type, variant, pinField.id, d).length > 0)
 }
 
@@ -82,13 +96,13 @@ const GONE = {
 
 /**
  * What the compiler cannot tell of a program: whether what it names of the project is there. Every device of a block exists in
- * `devices`, matches the block's contract/type, and (when live board info is available) is installed on the board with the
+ * `devices`, matches the block's contract/type, runs its operation, and (when live board info is available) is installed on the board with the
  * expected type; every action, screen, MQTT and Bluetooth channel is in the project; the screens show values it has (`bindingProblems`).
  */
 export const projectDiagnostics = (
   catalog: Catalog,
   place: ProgramPlace,
-  devices: readonly DeviceInfo[],
+  { catalog: services, devices }: Pick<DevicesState, 'catalog' | 'devices'>,
   live?: ReadonlyMap<number, LiveDevice>,
 ): Diagnostic[] => {
   const { program } = place
@@ -122,6 +136,13 @@ export const projectDiagnostics = (
           severity: 'error',
           code: 'device-incompatible',
           message: `'${info.name}' (${info.type?.label ?? 'unknown type'}) cannot run '${type.alias}'. Choose a compatible device.`,
+          where: { kind: 'block', id: block.id },
+        })
+      } else if (!runsOperation(services, info, type, block.variant)) {
+        diagnostics.push({
+          severity: 'error',
+          code: 'device-incompatible',
+          message: `'${info.name}' cannot do '${variant?.alias ?? type.alias}'${operationLack(services, info, type, block.variant)?.unwired ? ': the pins it needs for that are not wired' : ''}. Choose another device.`,
           where: { kind: 'block', id: block.id },
         })
       } else if (hasLive) {
@@ -179,7 +200,7 @@ export interface EventChoice {
 /**
  * The events an event setting offers for `device` (undefined: any device, every contract's events) and the pin or channel
  * chosen beside it (undefined: any). An IO event is offered only where a pin can raise it, by the interrupt in its start settings
- * (`pinIoEvents`): that pin's, or any pin's of the device; the other contracts' events are all offered.
+ * (`pinIoEvents`): that pin's, or any pin's of the device; of the other contracts' events those the device publishes.
  */
 export const eventChoicesFor = (state: Pick<DevicesState, 'catalog' | 'devices'>, device: number | undefined, channel: number | undefined): EventChoice[] => {
   const info = device === undefined ? undefined : state.devices.find((d) => d.id === device)
@@ -189,16 +210,57 @@ export const eventChoicesFor = (state: Pick<DevicesState, 'catalog' | 'devices'>
   return contracts.flatMap((c) => {
     const entry = state.catalog.contracts.get(c)
     return (entry?.events ?? [])
-      .filter((e) => e.code !== undefined && (c !== 'IO' || !raised || raised.has(e.id)))
+      .filter((e) => e.code !== undefined && (!info || deviceRaises(info, c, e.id)) && (c !== 'IO' || !raised || raised.has(e.id)))
       .map((e) => ({ code: e.code!, label: e.label, ...(e.description ? { description: e.description } : {}), ...(entry?.label ? { group: entry.label } : {}) }))
   })
 }
 
-/** The pins an event's pin setting offers on `device`: for an IO event the pins whose interrupt raises it, else every pin. */
-export const eventPinChoices = (state: Pick<DevicesState, 'catalog'>, device: DeviceInfo, event: number | undefined): number[] => {
+/** Where on a device an event comes from: a pin or a channel by its number, with its name. */
+export interface EventPlace {
+  readonly value: number
+  readonly label: string
+  readonly description?: string
+}
+
+/**
+ * The pins or channels an event's channel setting offers on `device`: for an IO event the pins whose interrupt raises it, for the
+ * event of another contract what its commands take (a motor driver's bridges, a power monitor's channels), none for an event of the
+ * whole device (it was suspended, a regulator's fault). For any event (undefined) every pin, else every channel.
+ */
+export const eventPlaces = (state: Pick<DevicesState, 'catalog' | 'devices'>, device: DeviceInfo, event: number | undefined): EventPlace[] => {
+  const contract = event === undefined ? undefined : device.type?.contracts.map((c) => state.catalog.contracts.get(c)).find((c) => c?.events.some((e) => e.code === event))
+  const id = contract?.events.find((e) => e.code === event)?.id
+  const takes = (type: 'pin' | 'channel') => [...(contract?.commands.values() ?? [])].some((c) => [c.read, c.write].some((side) => side?.args?.fields.some((f) => f.type === type)))
   const pins = pinList(devicePins(device))
-  const io = state.catalog.contracts.get('IO')?.events.find((e) => e.code === event)
-  return io ? pins.filter((pin) => pinIoEvents(device, pin).includes(io.id)) : pins
+  if (event === undefined ? pins.length > 0 : takes('pin')) {
+    return pins.filter((pin) => contract?.id !== 'IO' || pinIoEvents(device, pin).includes(id!)).map((pin) => {
+      const hint = pinHint(device, pin)
+      return { value: pin, label: pinChoiceLabel(state.devices, device.id, pin), ...(hint ? { description: hint } : {}) }
+    })
+  }
+  if (event !== undefined && !takes('channel')) return []
+  return Array.from({ length: deviceChannels(device)?.count ?? 0 }, (_, i) => ({ value: i, label: channelLabel(device, i) }))
+}
+
+const channelLabel = (device: DeviceInfo, channel: number): string => deviceChannels(device)?.labels?.[channel] ?? `Channel ${channel + 1}`
+
+/**
+ * The values of a block with `field` set. A setting that hangs on it and does not fit any more goes back to its default (Any): the
+ * event another device does not publish, the pin or channel another event does not come from.
+ */
+export const withFieldValue = (state: Pick<DevicesState, 'catalog' | 'devices'>, type: BlockType, values: Readonly<Record<string, FieldValue>>, field: string, value: FieldValue | undefined): Record<string, FieldValue> => {
+  const without = (from: Readonly<Record<string, FieldValue>>, id: string) => Object.fromEntries(Object.entries(from).filter(([key]) => key !== id))
+  let next = value === undefined ? without(values, field) : { ...without(values, field), [field]: value }
+  const changed = type.fields.find((f) => f.id === field)
+  if (changed?.type !== 'device' && changed?.type !== 'event') return next
+  const number = (id: string | undefined) => { const v = id === undefined ? undefined : next[id]; return typeof v === 'number' ? v : undefined }
+  const source = changed.type === 'device' ? field : changed.deviceField
+  const beside = (kind: 'event' | 'pin') => type.fields.find((f) => f.type === kind && f.deviceField !== undefined && f.deviceField === source)?.id
+  const [event, pin] = [beside('event'), beside('pin')]
+  const device = state.devices.find((d) => d.id === number(source))
+  if (changed.type === 'device' && number(event) !== undefined && !eventChoicesFor(state, number(source), undefined).some((e) => e.code === number(event))) next = without(next, event!)
+  if (number(pin) !== undefined && !(device && eventPlaces(state, device, number(event)).some((p) => p.value === number(pin)))) next = without(next, pin!)
+  return next
 }
 
 /**
@@ -235,10 +297,10 @@ export function useBlocks(
 
   const alone = useMemo(() => engine.compile(program), [engine, program])
   const compiled = useMemo(() => {
-    const extra = projectDiagnostics(catalog, project.project, devices.devices, devices.live)
+    const extra = projectDiagnostics(catalog, project.project, devices, devices.live)
     if (extra.length === 0) return alone
     return { ...alone, ok: false, diagnostics: [...alone.diagnostics, ...extra] }
-  }, [alone, catalog, devices.devices, devices.live, project.project])
+  }, [alone, catalog, devices.catalog, devices.devices, devices.live, project.project])
 
   /** What the blocks' names and headers are made of: the project, and the names the Devices view gives devices, pins and actions. */
   const ctx = useMemo((): BlockContext => {
@@ -252,7 +314,10 @@ export function useBlocks(
         const live = devices.live.get(id)
         return live?.state === 'present' && live.suspended
       },
-      pinName: devices.pinName,
+      pinName: (device, pin) => {
+        const info = byId.get(device)
+        return info?.type?.channels && !info.type.pins ? channelLabel(info, pin) : devices.pinName(device, pin)
+      },
       eventName: (device, code) => {
         const contracts = device === undefined ? [...devices.catalog.contracts.keys()] : byId.get(device)?.type?.contracts ?? []
         for (const c of contracts) {
@@ -294,7 +359,7 @@ export function useBlocks(
   const add = (placement: Placement, at?: Point) => {
     const type = catalog.get(placement.type)
     if (!type) return
-    if (!hasMatchingDevice(devices.devices, type)) return
+    if (!hasMatchingDevice(devices, type, placement.variant)) return
     const id = newBlockId(program.blocks, type.id, usedIds.or(mentions(project.project)))
     const fitting = type.integration === 'core' ? [] : deviceChoicesFor(devices, type, placement.variant)
     const channelField = type.fields.find((f) => f.type === 'mqtt_channel' || f.type === 'ble_channel')

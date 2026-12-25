@@ -8,6 +8,7 @@ import type {
   CommandSide,
   DescriptorFile,
   DeviceControllerSpec,
+  DeviceLack,
   DevicePreset,
   EntryKind,
   EventDef,
@@ -27,6 +28,7 @@ export type {
   DescriptorFile,
   DeviceChannels,
   DeviceControllerSpec,
+  DeviceLack,
   DevicePins,
   DevicePreset,
   EntryKind,
@@ -49,6 +51,24 @@ const obj = (v: unknown): Json | undefined => (v && typeof v === 'object' && !Ar
 const arr = (v: unknown): readonly unknown[] => (Array.isArray(v) ? v : [])
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+
+/** One entry of a device's `lacks`: `CURRENT`, or `CURRENT:read` for one side. */
+const lackOf = (raw: unknown): DeviceLack[] => {
+  const json = obj(raw)
+  const contract = str(json?.contract)
+  if (!contract) return []
+  const unwired = obj(json!.unwired)
+  const field = str(unwired?.field)
+  return [{
+    contract,
+    commands: arr(json!.commands).flatMap((c) => {
+      const [id, side] = String(c).split(':')
+      return id ? [{ id, ...(side === 'read' || side === 'write' ? { side } as const : {}) }] : []
+    }),
+    events: arr(json!.events).map(String),
+    ...(field ? { unwired: { field, slots: arr(unwired!.slots).map(Number) } } : {}),
+  }]
+}
 
 const isRaw = (v: unknown): v is RawType => typeof v === 'string' && (RAW_TYPES as readonly string[]).includes(v)
 
@@ -233,6 +253,7 @@ export class ServiceCatalog {
       ...(contractId !== undefined ? { contractId } : {}),
       ...(typeId !== undefined ? { typeId } : {}),
       contracts: arr(json.contracts).filter((c): c is string => typeof c === 'string'),
+      ...(kind === 'device' && arr(json.lacks).length > 0 ? { lacks: arr(json.lacks).flatMap(lackOf) } : {}),
       ...(kind === 'device' && configJson ? { config: this.layout(configJson, `config`, problem, num(configJson.size)) } : {}),
       ...(kind === 'device' && pinCount !== undefined
         ? { pins: { count: pinCount, ...(arr(pinsJson?.absent).length > 0 ? { absent: arr(pinsJson?.absent).filter((n): n is number => typeof n === 'number') } : {}), ...(pinLabels.length > 0 ? { labels: pinLabels } : {}), modes: arr(pinsJson?.modes).filter((m): m is string => typeof m === 'string'), ...(typeof pinsJson?.default_mode === 'string' ? { defaultMode: pinsJson.default_mode } : {}), ...(pinsJson?.fixed_modes === true ? { fixedModes: true } : {}), ...(byConfig ? { byConfig } : {}) } }

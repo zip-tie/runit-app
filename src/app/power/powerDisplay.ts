@@ -1,5 +1,5 @@
 import type { CommandDef, FieldValues, ServiceCatalog, WireField } from '@backend'
-import { answers } from '../devices/devices'
+import { answers, deviceRuns } from '../devices/devices'
 import type { DeviceInfo, DeviceOps } from '../devices/devices'
 import type { BoardDescriptor } from '../devices/boardDescriptor'
 
@@ -82,7 +82,7 @@ export const readCommands = (catalog: ServiceCatalog, devices: readonly DeviceIn
     if (contracts.length === 0) return []
     const ops = opsOf?.(device.id)
     return [
-      ...contracts.flatMap((contract) => [...contract.commands.values()].filter((c) => readable(c) && answers(catalog, ops, contract, c, 'read')).map((c) => ({ read: { kind: 'device' as const, device: device.id, contract: contract.id, command: c.id }, label: `${contract.label}: ${c.label}`, group: device.name }))),
+      ...contracts.flatMap((contract) => [...contract.commands.values()].filter((c) => readable(c) && answers(catalog, ops, contract, c, 'read') && deviceRuns(device, contract.id, c.id, 'read')).map((c) => ({ read: { kind: 'device' as const, device: device.id, contract: contract.id, command: c.id }, label: `${contract.label}: ${c.label}`, group: device.name }))),
       ...(device.type ? [...device.type.commands.values()].filter((c) => readable(c) && answers(catalog, ops, device.type!, c, 'read')).map((c) => ({ read: { kind: 'device' as const, device: device.id, contract: device.type!.id, command: c.id }, label: c.label, group: device.name })) : []),
     ]
   }),

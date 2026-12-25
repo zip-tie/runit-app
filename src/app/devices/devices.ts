@@ -1,7 +1,7 @@
 import { RAW } from '@engine/compiler'
 import { hexBytes, hexNumber } from '@ui/hex'
 import { bundledEnums, createDeviceCall, createRemoteDeviceCall, deviceCall, deviceOp, firmwareConst, isMirror, onboardActionIds, PIN_REF_SIZE, rangesForConfig, requestFrame, serviceCall, sidesOf } from '@backend'
-import type { CatalogEntry, CommandDef, DevicePins, FieldRanges, FieldValues, PinRef, ServiceCall, ServiceCatalog, Side, WireField } from '@backend'
+import type { CatalogEntry, CommandDef, DeviceLack, DevicePins, FieldRanges, FieldValues, PinRef, ServiceCall, ServiceCatalog, Side, WireField } from '@backend'
 import type { BoardPart, BoardView, ProjectBoard, ProjectDevice, Step } from '../project/projectFile'
 import { freshId, moveNamed, namedIds, POLICY, policyActions } from '../project/references'
 import type { BoardDescriptor, BoardDevice } from './boardDescriptor'
@@ -634,6 +634,29 @@ export const decodeOps = (value: unknown): DeviceOps =>
 export const answers = (catalog: ServiceCatalog, ops: DeviceOps | undefined, entry: CatalogEntry, command: CommandDef, side: Side): boolean =>
   command[side] !== undefined && (!ops || ((ops.get(deviceOp(catalog, entry, command)) ?? 0) & OPS_SIDE_BIT[side]) !== 0)
 
+/** A device as far as what it does goes: its type, its config, and the board it is on when that is another one. */
+type DeviceMade = Pick<DeviceInfo, 'id' | 'type' | 'config'> & Partial<Pick<DeviceInfo, 'board' | 'remoteId' | 'remoteDevices'>>
+
+/** What the device does not do of its contracts, as it is wired. The wiring of a device on another board is that board's to say: until it is known, the device does it. */
+const lacksOf = (device: DeviceMade): readonly DeviceLack[] => (device.type?.lacks ?? []).filter(({ unwired }) => {
+  if (!unwired) return true
+  const wired = device.board === undefined ? device : device.remoteDevices?.find((d) => d.id === boardDeviceId(device))
+  if (!wired) return false
+  const pins = [wired.config[unwired.field]].flat() as unknown[]
+  return unwired.slots.every((slot) => !isPin(pins[slot]))
+})
+
+/** Why the device does not run this side of a command of `entry` (one of its contracts, or its own type), as its descriptor says; undefined when it does. */
+export const commandLack = (device: DeviceMade, entry: string, command: string, side: Side): DeviceLack | undefined =>
+  lacksOf(device).find((l) => l.contract === entry && l.commands.some((c) => c.id === command && (c.side === undefined || c.side === side)))
+
+/** Whether the device runs this side of a command of `entry`. */
+export const deviceRuns = (device: DeviceMade, entry: string, command: string, side: Side): boolean => commandLack(device, entry, command, side) === undefined
+
+/** Whether the device publishes an event of its contract, as its descriptor says. */
+export const deviceRaises = (device: DeviceMade, contract: string, event: string): boolean =>
+  !lacksOf(device).some((l) => l.contract === contract && l.events.includes(event))
+
 /**
  * A device type's live settings: its own command with both sides whose read takes nothing and whose write takes only fields of its
  * config, by the same ids (the DRV8962's `settings`: topology, current limit, braking). The Settings card edits those fields live.
@@ -722,7 +745,8 @@ export interface CommandSideOf {
  * firmware) has no REMOVE either. With the device's OPS answer only the sides it answers are listed (a contract may describe ops a
  * chip does not have: an expander has no PWM).
  */
-export const commandGroups = (catalog: ServiceCatalog, type: CatalogEntry | undefined, { ops }: { readonly ops?: DeviceOps } = {}): { readonly entry: CatalogEntry; readonly commands: readonly CommandSideOf[] }[] => {
+export const commandGroups = (catalog: ServiceCatalog, device: DeviceMade, { ops }: { readonly ops?: DeviceOps } = {}): { readonly entry: CatalogEntry; readonly commands: readonly CommandSideOf[] }[] => {
+  const { type } = device
   const lifecycle = catalog.lifecycle
   const contracts = [lifecycle, ...(type?.contracts ?? []).map((c) => catalog.contracts.get(c)).filter((c) => c !== lifecycle), type]
   // The test panel has these elsewhere: Install / Remove and the lifecycle icons on top, the error policy under them; INFO and OPS the
@@ -734,7 +758,7 @@ export const commandGroups = (catalog: ServiceCatalog, type: CatalogEntry | unde
     .filter((entry, i, all): entry is CatalogEntry => entry !== undefined && all.indexOf(entry) === i)
     .map((entry) => ({
       entry,
-      commands: [...entry.commands.values()].filter((c) => !hidden(entry, c)).flatMap((command) => sidesOf(command).filter((side) => answers(catalog, ops, entry, command, side) && pinsCanTake(type, command, side)).map((side) => ({ command, side }))),
+      commands: [...entry.commands.values()].filter((c) => !hidden(entry, c)).flatMap((command) => sidesOf(command).filter((side) => answers(catalog, ops, entry, command, side) && deviceRuns(device, entry.id, command.id, side) && pinsCanTake(type, command, side)).map((side) => ({ command, side }))),
     }))
     .filter((group) => group.commands.length > 0)
 }

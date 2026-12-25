@@ -86,7 +86,7 @@ function PropField({ prop, value, onChange }: { prop: WidgetProp; value: string 
   )
 }
 
-/** The right panel of the Remote view: the selected widget's look, and for each channel its variable, the values at its ends and what moves it. */
+/** The right panel of the Remote view: for each channel of the selected widget its variable and the values at its ends, then the widget's look, then what moves its controls. */
 export function RemoteDetails({ state, widget, def, program, catalog }: { state: RemotePanelState; widget: RemoteWidget; def: WidgetDef; program: Project; catalog: Catalog }) {
   const Icon = resolveIcon(def.icon)
   const update = (change: (w: RemoteWidget) => RemoteWidget, key?: string) => state.update(widget.id, change, key)
@@ -109,11 +109,13 @@ export function RemoteDetails({ state, widget, def, program, catalog }: { state:
             const { step: _old, ...rest } = w.bind[c.id]!
             return { ...w, bind: { ...w.bind, [c.id]: step === usual ? rest : { ...rest, step } } }
           }, `remote-range:${widget.id}.${c.id}`)
-          const spring = springs(widget, def, c)
-          const input = widget.input[c.id] ?? {}
-          const setInput = (next: ChannelInput | undefined, key?: string) => update((w) => ({ ...w, input: withEntry(w.input, c.id, next) }), key)
+          const { from, to } = binding ?? range
+          const setRest = (value: number | undefined) => update((w) => {
+            const { rest: _old, ...others } = w.bind[c.id]!
+            return { ...w, bind: { ...w.bind, [c.id]: value === undefined ? others : { ...others, rest: value } } }
+          }, `remote-range:${widget.id}.${c.id}`)
           return (
-            <Card key={c.id} title={c.label} help={c.dir === 'show' ? 'The value this shows.' : c.kind === 'text' ? 'The variable this writes while the panel is in control.' : 'The variable this control writes while the panel is in control, the values at its ends, and the keys and the gamepad inputs that move it.'}>
+            <Card key={c.id} title={c.label} help={c.dir === 'show' ? 'The value this shows.' : c.kind === 'text' ? 'The variable this writes while the panel is in control.' : 'The variable this control writes while the panel is in control, and the values at its ends.'}>
               <FormRow label={c.dir === 'control' ? 'Writes' : 'Shows'}>
                 <BindField label={c.label} bound={binding && (gone ? 'Missing' : screenSourceLabel(program, catalog, binding.source, []))} choices={choices.get(c.id)!}
                   onPick={(source) => update((w) => ({ ...w, bind: { ...w.bind, [c.id]: { ...range, ...w.bind[c.id], source } } }))}
@@ -129,13 +131,15 @@ export function RemoteDetails({ state, widget, def, program, catalog }: { state:
                       <NumberField aria-label={`${c.label}: step`} integer={whole} min={whole ? 1 : (usual ?? 1) / 1000} step={whole ? 1 : (usual ?? 1) / 10} value={usual && (binding?.step ?? usual)} disabled={usual === undefined} onCommit={setStep} />
                     </FormRow>
                   )}
+                  {c.dir === 'control' && c.kind === 'level' && (
+                    <FormRow label="Default" note="Where the control goes, and what it writes, each time you start to drive; one that goes back when let go goes back here. None: it starts at the board's value and goes back to the lowest.">
+                      <span className="remote-bind">
+                        <NumberField aria-label={`${c.label}: default`} placeholder="None" integer={whole} min={Math.min(from, to)} max={Math.max(from, to)} step={usual ?? 1} value={binding?.rest} disabled={!binding} onCommit={setRest} />
+                        <Button size="sm" aria-label={`Clear ${c.label}: default`} title="Clear" disabled={binding?.rest === undefined} onClick={() => setRest(undefined)}><X aria-hidden="true" /></Button>
+                      </span>
+                    </FormRow>
+                  )}
                 </FormGrid>
-              )}
-              {c.dir === 'control' && c.kind !== 'text' && <InputFields rows={rowsOf(c, spring)} input={input} onChange={setInput} />}
-              {c.dir === 'control' && c.kind !== 'flag' && c.kind !== 'text' && (
-                <DisclosureSection label="Advanced">
-                  <TuneFields spring={spring} tune={input.tune ?? {}} onChange={(tune) => setInput(withInput(input, 'tune', tune), `remote-tune:${widget.id}.${c.id}`)} />
-                </DisclosureSection>
               )}
             </Card>
           )
@@ -145,6 +149,21 @@ export function RemoteDetails({ state, widget, def, program, catalog }: { state:
             {def.props.map((prop) => <PropField key={prop.id} prop={prop} value={propOf(widget, def, prop.id)!} onChange={(value) => update((w) => ({ ...w, props: { ...w.props, [prop.id]: value } }), `remote-prop:${widget.id}.${prop.id}`)} />)}
           </Card>
         )}
+        {def.channels.filter((c) => c.dir === 'control' && c.kind !== 'text').map((c) => {
+          const spring = springs(widget, def, c)
+          const input = widget.input[c.id] ?? {}
+          const setInput = (next: ChannelInput | undefined, key?: string) => update((w) => ({ ...w, input: withEntry(w.input, c.id, next) }), key)
+          return (
+            <Card key={c.id} title={`${c.label}: keys and gamepad`} help="The keys and the gamepad inputs that move this control while the panel is in control.">
+              <InputFields rows={rowsOf(c, spring)} input={input} onChange={setInput} />
+              {c.kind !== 'flag' && (
+                <DisclosureSection label="Advanced">
+                  <TuneFields spring={spring} tune={input.tune ?? {}} onChange={(tune) => setInput(withInput(input, 'tune', tune), `remote-tune:${widget.id}.${c.id}`)} />
+                </DisclosureSection>
+              )}
+            </Card>
+          )
+        })}
         <ActionRow><Button size="sm" onClick={() => state.remove(widget.id)}><X aria-hidden="true" />Remove the widget</Button></ActionRow>
       </CardStack>
     </div>

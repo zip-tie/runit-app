@@ -22,7 +22,7 @@
 
 const KIND = 'remote-widget'
 
-/** `axis` rests in its middle, `level` at its start; `flag` is off or on; `text` is a value as it is, shown or entered, `line` a number over time. */
+/** `axis` rests in its middle, `level` at its start unless its binding has a default; `flag` is off or on; `text` is a value as it is, shown or entered, `line` a number over time. */
 export type ChannelKind = 'axis' | 'level' | 'flag' | 'text' | 'line'
 
 export interface WidgetChannel {
