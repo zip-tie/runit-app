@@ -59,3 +59,6 @@ export const isTextInputTarget = (target: EventTarget | null): boolean => {
   const type = (editable.getAttribute('type') ?? 'text').toLowerCase()
   return !NON_TEXT_INPUT_TYPES.has(type)
 }
+
+/** Whether a key is typed into a text field, one in a shadow root too (the event's target is only its host then). */
+export const isTyping = (event: Pick<KeyboardEvent, 'composedPath' | 'target'>): boolean => isTextInputTarget(event.composedPath()[0] ?? event.target)

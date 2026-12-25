@@ -20,7 +20,7 @@ const wave = (turn: number) => () => {
 }
 
 const sampleOf = (def: WidgetDef): Record<string, ChannelState> => Object.fromEntries(def.channels.map((c, i) =>
-  [c.id, { place: c.kind === 'axis' ? 0.68 : 0.65, on: true, held: false, text: c.kind === 'axis' ? '36' : '65', from: '0', to: '100', ...(c.kind === 'line' && i < 2 ? { line: { name: 'ab'[i]!, history: wave(i * 2) } } : {}) }]))
+  [c.id, { place: c.kind === 'axis' ? 0.68 : 0.65, on: true, held: false, text: c.kind === 'axis' ? '36' : c.kind === 'text' && c.dir === 'control' ? '50' : '65', from: '0', to: '100', ...(c.kind === 'line' && i < 2 ? { line: { name: 'ab'[i]!, history: wave(i * 2) } } : {}) }]))
 
 /** A widget as it is on the panel, shrunk into its tile. */
 function Sample({ def }: { def: WidgetDef }) {
