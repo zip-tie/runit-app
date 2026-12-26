@@ -16,7 +16,7 @@ export type Value = Scalar | readonly Scalar[] | Uint8Array
 
 /**
  * Bytes of one element on the wire and in the board's memory (`firmware.tables.vm_obj_widths`, extracted from
- * `VM_OBJ_PTR_WIRE_SIZE` and `vm_obj_type_shifts` in `vm_obj.h`). `payload_size` counts memory bytes.
+ * `VM_OBJ_PTR_WIRE_SIZE` and `VM_OBJ_TYPE_SHIFTS` in `vm_obj.h`). `payload_size` counts memory bytes.
  */
 export const OBJ_WIDTH: Readonly<Record<ObjType, { readonly wire: number; readonly mem: number }>> =
   getFirmware().tables.vm_obj_widths as Readonly<Record<ObjType, { readonly wire: number; readonly mem: number }>>
