@@ -1,5 +1,5 @@
 import type { BlockInstance, ConcretePin, ObjectPath, ValueKind } from '@engine'
-import { chipLabel, deviceLine, formulaParts, formulaText, headerShows, headline, headlineText, pinsOf, settingOnPin, sourceLabel } from '../blocks'
+import { chipLabel, deviceLine, formulaParts, formulaText, headerShows, headline, headlineText, pinsOf, settingOnPin, showsInput, sourceLabel } from '../blocks'
 import type { BlockContext } from '../blocks'
 
 /*
@@ -139,7 +139,7 @@ export const pinViews = (ctx: BlockContext, block: BlockInstance): { readonly in
   const wiredIn = (i: number) => !!block.inputs[i]
   const wiredOut = (i: number) => !!block.outputs[i] || ctx.project.blocks.some((b) => b.inputs.some((s) => s?.kind === 'output' && s.block === block.id && s.pin === i))
   return {
-    inputs: (pins?.inputs ?? []).filter(shown(wiredIn, (p) => !!p.pin.hidden || headed(p))).map(view(wiredIn)),
+    inputs: (pins?.inputs ?? []).filter((p) => showsInput(ctx, block, p)).filter(shown(wiredIn, (p) => !!p.pin.hidden || headed(p))).map(view(wiredIn)),
     // An output is named by the variable docked on it; a wire to another block names nothing, so the pin keeps its own name.
     outputs: (pins?.outputs ?? []).filter(shown(wiredOut, (p) => !!p.pin.hidden)).map(view((i) => !!block.outputs[i])),
   }

@@ -8,15 +8,17 @@ export type Category = 'flow' | 'logic' | 'data' | 'time' | 'device' | 'system'
 export type Integration = 'core' | 'contract' | 'custom'
 export type ActivationKind = 'enabled' | 'enable-rising'
 
-/** What a wire carries. `flow` is an execution wire (enable / gate); `object` a whole object of the program; `cell` an element of a pointer object. */
-export type ValueKind = 'bool' | 'int' | 'float' | 'any' | 'text' | 'object' | 'cell' | 'flow'
-/** What a field holds. */
+/** What a wire carries. `flow` is an execution wire (enable / gate); `object` a whole object of the program; `cell` an element of a pointer object; `array` a whole array of numbers. */
+export type ValueKind = 'bool' | 'int' | 'float' | 'any' | 'text' | 'object' | 'array' | 'cell' | 'flow'
 export type FieldType = 'enum' | 'number' | 'boolean' | 'string' | 'pin' | 'device' | 'accessor' | 'action' | 'event' | 'screen' | 'screen_element' | 'mqtt_channel' | 'ble_channel'
 /** The type of a field in the block's state bytes (or in a command's argument struct). */
 export type RawType = 'u8' | 'i8' | 'u16' | 'i16' | 'u32' | 'i32' | 'float' | 'bytes'
 export type InputMode = 'none' | 'optional' | 'required'
 
 export type FieldScalar = number | string | boolean
+/** Values of a device's config, by field id. */
+export type ConfigWhen = Readonly<Record<string, FieldScalar>>
+export type ColorPart = 'red' | 'green' | 'blue'
 
 /** A hint for the user next to a value; `when` is evaluated by the UI on what it knows statically. Kept as the descriptor wrote it. */
 export interface Hint {
@@ -57,6 +59,14 @@ export interface Field {
   readonly scale?: number
   /** The wire value that means "any" (a filter). */
   readonly any?: number
+  /** What that value is called, instead of "any". */
+  readonly anyLabel?: string
+  /** The app may draw a slider for the number (`control: slider`). */
+  readonly slider?: boolean
+  /** The part of a colour the number is, 0 to 255: a colour dial sets the three together. */
+  readonly colorPart?: ColorPart
+  /** Shown only for a device whose config holds these values. */
+  readonly configWhen?: ConfigWhen
   /** For an event or pin field: the id of the device field of this block that says whose events / pins. */
   readonly deviceField?: string
   readonly required: boolean
@@ -74,6 +84,8 @@ export interface Pin {
   readonly alias: string
   readonly description?: string
   readonly value: ValueKind
+  /** An input shown only while wired, or for a device whose config holds these values. */
+  readonly configWhen?: ConfigWhen
   readonly required: boolean
   /** An output that only one of its siblings fires (if: yes / no, switch: each case). */
   readonly flow?: 'conditional'

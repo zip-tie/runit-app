@@ -18,6 +18,26 @@ describe('blocks helpers', () => {
     expect(chipLabel('very_long_single_identifier', 10)).toBe('…dentifier')
   })
 
+  it('leaves out an input that the device has no use for, unless something is wired to it', () => {
+    const inputs = (rgbw: boolean, wired: boolean) => {
+      const source = { kind: 'variable' as const, path: { root: 'v', steps: [] } }
+      const block = newBlock('b1', 'led_strip', { variant: 'color', device: 9, inputs: wired ? [null, null, null, source] : [] })
+      const ctx = { catalog: engine.catalog, project: { variables: [], blocks: [block] }, forDevice: () => rgbw } as unknown as BlockContext
+      return pinViews(ctx, block).inputs.map((p) => p.title)
+    }
+    expect(inputs(false, false)).toEqual(['Red', 'Green', 'Blue'])
+    expect(inputs(true, false)).toEqual(['Red', 'Green', 'Blue', 'White'])
+    expect(inputs(false, true)).toEqual(['Red', 'Green', 'Blue', 'White'])
+  })
+
+  it('calls the count of LEDs All until one is set', () => {
+    const shown = (values: Record<string, number>) => {
+      const block = newBlock('b1', 'led_colors', { device: 9, values })
+      return settingOnPin({ catalog: engine.catalog, project: { variables: [], blocks: [block] } } as unknown as BlockContext, block, 5)
+    }
+    expect([shown({}), shown({ count: 0 }), shown({ count: 12 })]).toEqual(['All', 'All', '12'])
+  })
+
   it('connects inputs, deduplicates enables, guards outputs, disconnects and lists wires', () => {
     const b1 = newBlock('b1', 'expr')
     const varSrc = { kind: 'variable' as const, path: { root: 'v1', steps: [] } }
@@ -57,16 +77,20 @@ describe('blocks helpers', () => {
   it('auto-wires eno in connectWithFlow() except on self-loops, cycles or non-zero idle mode', () => {
     const producer = newBlock('p1', 'expr')
     const consumer = newBlock('c1', 'expr')
-    const flowed = connectWithFlow([producer, consumer], consumer, { block: 'c1', side: 'in', index: 0 }, { kind: 'output', block: 'p1', pin: 0 })
+    const flowed = connectWithFlow(engine.catalog, [producer, consumer], consumer, { block: 'c1', side: 'in', index: 0 }, { kind: 'output', block: 'p1', pin: 0 })
     expect(flowed.enables).toEqual([{ kind: 'eno', block: 'p1' }])
 
     // Feedback cycle: producer already reads consumer
     const cyclicProducer = newBlock('p1', 'expr', { inputs: [{ kind: 'output', block: 'c1', pin: 0 }] })
-    expect(connectWithFlow([cyclicProducer, consumer], consumer, { block: 'c1', side: 'in', index: 0 }, { kind: 'output', block: 'p1', pin: 0 }).enables).toEqual([])
+    expect(connectWithFlow(engine.catalog, [cyclicProducer, consumer], consumer, { block: 'c1', side: 'in', index: 0 }, { kind: 'output', block: 'p1', pin: 0 }).enables).toEqual([])
+
+    // Off when disabled is the default of an LED strip: a producer that gives nothing for a pass must not turn it dark
+    const strip = newBlock('c1', 'led_strip', { variant: 'color' })
+    expect(connectWithFlow(engine.catalog, [producer, strip], strip, { block: 'c1', side: 'in', index: 0 }, { kind: 'output', block: 'p1', pin: 0 }).enables).toEqual([])
 
     // Non-zero idle mode (e.g. brake/coast on disable)
     const idleConsumer = newBlock('c1', 'dc_motor', { values: { idle: 1 } })
-    expect(connectWithFlow([producer, idleConsumer], idleConsumer, { block: 'c1', side: 'in', index: 0 }, { kind: 'output', block: 'p1', pin: 0 }).enables).toEqual([])
+    expect(connectWithFlow(engine.catalog, [producer, idleConsumer], idleConsumer, { block: 'c1', side: 'in', index: 0 }, { kind: 'output', block: 'p1', pin: 0 }).enables).toEqual([])
   })
 
   it('formats source labels for variables, outputs, eno and variable-backed outputs', () => {
@@ -144,8 +168,8 @@ describe('blocks helpers', () => {
 
     const hour = { kind: 'output' as const, block: 'c1', pin: 2 }
     const next = withTemplate(text, { text: '{0}', slots: [{ source: hour }] })
-    expect(keepFlow(ctx.project.blocks, text, next)).toMatchObject({ inputs: [hour], enables: [{ kind: 'eno', block: 'c1' }] })
-    expect(keepFlow(ctx.project.blocks, next, next)).toBe(next)
+    expect(keepFlow(engine.catalog, ctx.project.blocks, text, next)).toMatchObject({ inputs: [hour], enables: [{ kind: 'eno', block: 'c1' }] })
+    expect(keepFlow(engine.catalog, ctx.project.blocks, next, next)).toBe(next)
   })
 
   it('leaves the reset of a timer and the parts of a clock off the canvas until they are wired', () => {

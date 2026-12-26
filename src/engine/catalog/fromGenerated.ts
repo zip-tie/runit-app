@@ -16,6 +16,8 @@ import type {
   RawType,
   FieldScalar,
   Signal,
+  ColorPart,
+  ConfigWhen,
   ValueKind,
   Variant,
 } from './types'
@@ -124,6 +126,13 @@ const options = (raw: Json, enums: EnumTables): readonly FieldOption[] | undefin
   return table.members.map((m) => defined({ value: m.value, alias: m.alias ?? m.name, short: m.short, description: m.description }))
 }
 
+const colorPart = (v: unknown): ColorPart | undefined => (v === 'red' || v === 'green' || v === 'blue' ? v : undefined)
+
+const configWhen = (v: unknown): ConfigWhen | undefined => {
+  const o = obj(v)
+  return o && Object.fromEntries(Object.entries(o).flatMap(([id, value]) => (scalar(value) === undefined ? [] : [[id, scalar(value)!]])))
+}
+
 const accepts = (v: unknown): readonly FieldType[] => list(v).map(fieldType)
 
 /** A field from a block descriptor, or from a contract command's argument (`label` for `alias`, `optional` for the input mode). */
@@ -157,6 +166,10 @@ const field = (raw: Json, enums: EnumTables, override?: Json, fromCommand = fals
     offset: num(raw.offset),
     scale: effectiveScale,
     any: num(raw.any),
+    anyLabel: str(raw.any_label),
+    slider: raw.control === 'slider' ? true : undefined,
+    colorPart: colorPart(raw.color_part),
+    configWhen: configWhen(raw.config_when),
     deviceField: str(raw.device_field),
     required: bool(override?.required) ?? bool(raw.required) ?? false,
     fixed,
@@ -187,6 +200,7 @@ const pin = (raw: Json): Pin =>
     text: bool(raw.text),
     writes: bool(raw.writes) ?? false,
     hidden: bool(raw.hidden),
+    configWhen: configWhen(raw.config_when),
     hints: hints(raw.hints),
     elementOf: str(raw.element_of),
     position: str(raw.position),

@@ -5,7 +5,7 @@ import { draftForVariable, newBlock, toPath } from '@engine'
 import type { BlockInstance, ObjectPath, PathStep, Source } from '@engine'
 import { OptionMenu } from '@ui/components'
 import { useErrors } from '../../console/useConsole'
-import { blockDiagnostics, blockPinName, blockSource, chipLabel, connect, connectWithFlow, disconnect, fits, isBlockTarget, messageSource, pinsOf, sameSource, sameTarget, sentBy, sourceLabel, withField } from '../blocks'
+import { blockDiagnostics, blockPinName, blockSource, chipLabel, connect, connectWithFlow, disconnect, fits, isBlockTarget, messageSource, pinsOf, sameSource, sameTarget, sentBy, showsInput, sourceLabel, withField } from '../blocks'
 import type { BlockPin, PinTarget } from '../blocks'
 import { MessageField } from '../MessageField'
 import { BLOCK_DRAG_TYPE } from '../BlockPalette'
@@ -397,13 +397,13 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
       const message = messageSource(ctx, source)
       const onto = hit?.side === 'in' ? pinsOf(ctx.catalog, byId(hit.block)!)?.inputs[hit.index]?.pin.value : undefined
       if (hit && hit.side !== 'out' && takes(hit, source) && (!message || onto === 'object')) {
-        blocks.update(hit.block, (b) => connectWithFlow(list, b, hit, source))
+        blocks.update(hit.block, (b) => connectWithFlow(ctx.catalog, list, b, hit, source))
         setDraft(undefined)
         return
       }
       const over = blockAt(screenToCanvas(viewportRef.current, local(event.clientX, event.clientY)), draft.from.block)
       const only = over && !message && onlyWay([{ key: 'wire' }], rowsInto(over, source))
-      if (only) blocks.update(over.id, (b) => connectWithFlow(list, b, only.target, source))
+      if (only) blocks.update(over.id, (b) => connectWithFlow(ctx.catalog, list, b, only.target, source))
       else if (over) setPicker({ source, block: over.id, label: label(source) })
       setDraft(undefined)
       return
@@ -448,7 +448,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
       program: { ...p.program, blocks: p.program.blocks.map((b) => {
         let next = b
         if (from && !sameTarget(from, target) && b.id === from.block) next = disconnect(next, from)
-        if (b.id === target.block) next = connectWithFlow(p.program.blocks, next, target, picker.source)
+        if (b.id === target.block) next = connectWithFlow(ctx.catalog, p.program.blocks, next, target, picker.source)
         return next
       }) },
     }))
@@ -529,7 +529,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   const sentMessage = messageSource(ctx, sentWhole)
   const rowsInto = (block: BlockInstance, source: Source): PickerRow[] => [
     { key: 'en', label: 'Run when', detail: block.enables.length ? `also ${block.enables.map(label).join(', ')}` : 'the block runs only while this is true', value: 'flow', target: { block: block.id, side: 'en' }, ok: takes({ block: block.id, side: 'en' }, source), linked: block.enables.some((s) => sameSource(s, source)) },
-    ...(pinsOf(ctx.catalog, block)?.inputs ?? []).map((p): PickerRow => {
+    ...(pinsOf(ctx.catalog, block)?.inputs ?? []).filter((p) => showsInput(ctx, block, p)).map((p): PickerRow => {
       const current = block.inputs[p.index]
       const target: PinTarget = { block: block.id, side: 'in', index: p.index }
       const linked = sameSource(current, source)
@@ -539,7 +539,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   const linkRows = (linkTo && sentSource ? rowsInto(linkTo, sentSource) : []).map((row) => (wrongField ? { ...row, ok: false } : row))
   const linkInto = (row: PickerRow) => {
     if (!link || !sentSource) return
-    blocks.update(row.target.block, (b) => connectWithFlow(list, b, row.target, sentSource))
+    blocks.update(row.target.block, (b) => connectWithFlow(ctx.catalog, list, b, row.target, sentSource))
     setLink(undefined)
     blocks.select(undefined)  // the link is made: neither block stays selected, so the next tap does not link again
   }

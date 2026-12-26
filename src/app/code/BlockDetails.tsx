@@ -1,16 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Link2, Minus, Plus, Search, X } from 'lucide-react'
 import { CASES_EDITOR, TEXT_EDITOR, casesOf, draftForVariable, flattenVariables, formatSteps, outputKey, sourceReads, toPath, variantOf } from '@engine'
 import type { BlockInstance, BlockType, CaseValue, Field, FieldValue, ObjectPath, PathStep, Pin, Source, SourceReads } from '@engine'
 import { MQTT_TOPIC_WIRE_SIZE, onboardActions } from '@backend'
-import { Badge, Button, Card, CardStack, ChoiceField, FieldError, FormRow, LinkPicker, NumberField, PanelHeader, SegmentedSwitch, Switch, TextField, TypeLead, useErrorToast } from '@ui/components'
+import { Badge, Button, Card, CardStack, ChoiceField, ColorField, colorHex, colorNumber, FieldError, FormRow, LinkPicker, NumberField, PanelHeader, SegmentedSwitch, Slider, Switch, TextField, TypeLead, useErrorToast } from '@ui/components'
 import type { Choice, LinkChoice } from '@ui/components'
+import { useAppPrefs } from '../appSettings/AppPrefs'
 import { ErrorsCard } from '../console/ErrorView'
+import { colorFields, joinColor, splitColor } from '../devices/colorParts'
 import { devicePins, pinChoiceLabel, pinHint, pinNumber } from '../devices/devices'
 import { childStep, liveTreeSummary, useLive } from '../run/live'
 import type { LiveTreeNode } from '../run/live'
 import { findMqttChannelsByTopic, mqttChannelLabel, mqttTopicError } from '../settings/mqttChannels'
-import { blockDiagnostics, connect, connectWithFlow, disconnect, formulaSources, groupCount, isBlockTarget, messageSource, pinsOf, pointerOptions, pointersOf, sourceLabel, standIn, keepFlow, withField, withGroupCount, withKind, withTemplate } from './blocks'
+import { blockDiagnostics, connect, connectWithFlow, disconnect, formulaSources, groupCount, isBlockTarget, messageSource, pinsOf, pointerOptions, pointersOf, showsInput, sourceLabel, standIn, keepFlow, withField, withGroupCount, withKind, withTemplate } from './blocks'
 import type { PinTarget } from './blocks'
 import { TextEditor } from './TextEditor'
 import { MessageField } from './MessageField'
@@ -38,6 +40,7 @@ const selectedPath = (code: CodeState): ObjectPath | undefined => {
 /** One setting of a block, by its type: a choice, a number, a switch, a device, a pin, an event, an action. */
 function FieldInput({ field, block, blocks, onChange }: { field: Field; block: BlockInstance; blocks: BlocksState; onChange: (value: FieldValue | undefined) => void }) {
   const value = block.values?.[field.id]
+  const prefs = useAppPrefs()
   const any = field.any !== undefined ? ANY : undefined
   const choose = (choices: Choice<string>[], empty?: string, unavailable: (v: string) => string = () => 'No longer available') => (
     <ChoiceField<string> aria-label={field.alias} value={keyOf(value) ?? (field.default !== undefined ? keyOf(field.default === field.any ? ANY : field.default) : undefined)} choices={choices}
@@ -103,9 +106,13 @@ function FieldInput({ field, block, blocks, onChange }: { field: Field; block: B
       break
   }
   const integer = field.rawType !== undefined && field.rawType !== 'float' && (field.scale === undefined || field.scale === 1)
+  const number = typeof value === 'number' ? value : typeof field.default === 'number' ? field.default : undefined
+  if (field.slider && prefs.sliders && field.min !== undefined && field.max !== undefined) {
+    return <Slider label={field.alias} value={number} min={field.min} max={field.max} step={field.step ?? 1} format={(n) => `${n}${field.unit ? ` ${field.unit}` : ''}`} onChange={onChange} />
+  }
   return (
     <span className="block-number">
-      <NumberField aria-label={field.alias} integer={integer} min={field.min} max={field.max} value={typeof value === 'number' ? value : typeof field.default === 'number' ? field.default : undefined} placeholder={field.min !== undefined ? `${field.min} or more` : 'A number'} onCommit={(n) => onChange(n)} />
+      <NumberField aria-label={field.alias} integer={integer} min={field.min} max={field.max} value={number === field.any ? undefined : number} placeholder={field.anyLabel ?? (field.min !== undefined ? `${field.min} or more` : 'A number')} onCommit={(n) => onChange(n)} />
       {field.unit && <span className="block-unit">{field.unit}</span>}
     </span>
   )
@@ -405,6 +412,7 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
   // overrides one (Set's source: the Value, or the Text into a text variable).
   const standsFor = (pin: Pin) => standIn(ctx, block, pin)
   const onPin = (field: Field) => pins.inputs.some(({ pin }) => pin.overrides === field.id || pin.overridesText === field.id)
+  const color = colorFields(fields)
   const settingsOnly = fields.filter((f) => !onPin(f))
   const cases = type.editor === CASES_EDITOR ? casesOf(block.editor, pins.outputs.length) : undefined
   const setCase = (index: number, value: CaseValue) => change((b) => ({ ...b, editor: { cases: casesOf(b.editor, pins.outputs.length).map((v, i) => (i === index ? value : v)) } }), `block-case:${block.id}:${index}`)
@@ -525,7 +533,7 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
               onLinkSources={(links, text, needed) => change((b) => {
                 let next = withGroupCount(type, b, 'inputs', Math.max(needed, groupCount(type, b, 'inputs')?.count ?? 0))
                 if (text !== undefined) next = { ...next, editor: { text } }
-                for (const link of links) next = connectWithFlow(ctx.project.blocks, next, { block: b.id, side: 'in', index: link.pin }, link.source)
+                for (const link of links) next = connectWithFlow(ctx.catalog, ctx.project.blocks, next, { block: b.id, side: 'in', index: link.pin }, link.source)
                 return next
               })} />
           </Card>
@@ -534,7 +542,7 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
         {type.editor === TEXT_EDITOR && (
           <Card title="Text">
             <TextEditor ctx={ctx} block={block} max={inputGroup?.max ?? 0} picked={chosen}
-              onChange={(template) => change((b) => keepFlow(ctx.project.blocks, b, withTemplate(b, template)))} />
+              onChange={(template) => change((b) => keepFlow(ctx.catalog, ctx.project.blocks, b, withTemplate(b, template)))} />
           </Card>
         )}
 
@@ -552,7 +560,7 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
           )}>
             {pins.inputs.length === 0 && pins.outputs.length === 0 && <p className="block-muted">{type.integration !== 'core' && !variant ? 'Choose an operation: it decides the pins.' : 'This block has no pins.'}</p>}
             <div className="block-pins">
-              {pins.inputs.map((p) => {
+              {pins.inputs.filter((p) => showsInput(ctx, block, p)).map((p) => {
                 const source = block.inputs[p.index]
                 const target: PinTarget = { block: block.id, side: 'in', index: p.index }
                 const open = active?.side === 'in' && active.index === p.index
@@ -561,10 +569,21 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
                 const inside = source ? pointerOptions(ctx, source) : undefined
                 const setting = fields.find((f) => f.id === standsFor(p.pin)?.id)
                 const dropVariable = dropOn(target)
+                // The colour dial over red, green and blue: it sets the three while none of them reads a variable.
+                const dial = color && setting === color[0] && !color.some((f) => wiredField(f.id)) && (
+                  <div className="block-pin has-setting">
+                    <span className="block-pin-name" title="Sets red, green and blue together">Colour</span>
+                    <span className="block-pin-setting">
+                      <ColorField aria-label="Colour" value={colorHex(joinColor(color, (f) => block.values?.[f.id] ?? f.default))} inherited={colorHex(joinColor(color, (f) => f.default))}
+                        onChange={(next) => change((b) => ({ ...b, values: { ...b.values, ...splitColor(color, next === undefined ? joinColor(color, (f) => f.default) : colorNumber(next)) } }), `block-color:${block.id}`)} />
+                    </span>
+                  </div>
+                )
                 // Unwired, a setting's input is its choice itself; the link button wires a variable instead (the one picked in the tree at once).
                 if (setting && !source) {
                   return (
-                    <div key={`in${p.index}`} className={`block-pin has-setting ${open ? 'is-editing' : ''}`}>
+                    <Fragment key={`in${p.index}`}>{dial}
+                    <div className={`block-pin has-setting ${open ? 'is-editing' : ''}`}>
                       <span className="block-pin-name" title={setting.description ?? p.pin.description}><TypeLead kind={pinLead(p.pin.value)} title={p.pin.value} />{p.pin.alias}</span>
                       <span className="block-pin-setting" {...dropVariable}>
                         <FieldInput field={setting} block={block} blocks={blocks} onChange={(v) => setValue(setting.id, v)} />
@@ -580,6 +599,7 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
                       <FieldError>{[fieldProblem(setting.id), pinProblem('in', p.index)].filter(Boolean).join(' ')}</FieldError>
                       {open && pathEditor(target, p.pin.alias, p.pin.value, undefined)}
                     </div>
+                    </Fragment>
                   )
                 }
                 return (

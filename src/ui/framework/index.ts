@@ -1,5 +1,5 @@
 export { resolveIcon } from './iconRegistry'
-export { BitmaskField, BytesField, createFieldRegistry, defaultFieldRegistry, PresetNumberField, renderRegisteredField } from './fields'
+export { BitmaskField, BytesField, ColorListField, createFieldRegistry, defaultFieldRegistry, PresetNumberField, renderRegisteredField } from './fields'
 export type { FieldRegistry, FieldRenderContext, FieldRenderer, RegistryFieldSpec } from './fields'
 export { JsonLayoutRenderer } from './LayoutRenderer'
 export type { JsonLayoutProps, LayoutNode, SlotRegistry } from './LayoutRenderer'

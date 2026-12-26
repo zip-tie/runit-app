@@ -36,6 +36,7 @@ export const pinOfField = (f: Field): Pin => ({
   alias: f.alias,
   ...(f.description !== undefined ? { description: f.description } : {}),
   value: valueKindOf(f),
+  ...(f.configWhen ? { configWhen: f.configWhen } : {}),
   required: f.input === 'required',
   overrides: f.id,
   writes: false,

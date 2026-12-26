@@ -266,6 +266,10 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
         here('error', 'ERR_VM_ACCESSOR_TYPE_MISMATCH', `'${t.variable.name}' is a folder: an enable reads a true / false value.`, at)
         return undefined
       }
+      if (pin?.value === 'array' && !t.unchecked && t.variable.kind !== 'reference' && (t.element !== null || t.type === 'str' || t.type === 'ptr')) {
+        here('error', 'needs-array', `This pin reads a whole array of numbers: ${t.element !== null ? `one element of '${t.variable.name}' is none` : `'${t.variable.name}' is ${t.type === 'str' ? 'a text' : 'a folder'}`}.`, at)
+        return undefined
+      }
       if (pin?.value === 'cell' && cellContainer(tree, source.path) === undefined) {
         here('error', 'cell-needs-folder-entry', 'This pin needs an entry of a folder: the place the block puts what it builds.', at)
         return undefined
@@ -285,6 +289,10 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
     const producerResolved = resolved.get(source.block)
     if (!producer || !producerResolved) {
       here('error', 'unknown-block', `This pin reads block '${source.block}', which does not exist.`, at)
+      return undefined
+    }
+    if (pin?.value === 'array' && (source.kind === 'eno' || pointerTarget(pointers, source) === undefined)) {
+      here('error', 'needs-array', `This pin reads a whole array of numbers: block '${producer.name ?? producerResolved.type.alias}' gives one value.`, at)
       return undefined
     }
     if (source.kind === 'eno') {

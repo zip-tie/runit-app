@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { DEVICE_STATE } from './catalog/layouts'
 import { createEngine } from './create'
+import type { PathStep } from './model/paths/paths'
 import { newBlock } from './model/program/program'
+import type { Source } from './model/program/program'
 
 describe('Engine', () => {
   const engine = createEngine()
@@ -171,6 +174,44 @@ describe('Engine', () => {
     expect(errors('switch', { groups: { outputs: 1 }, editor: { cases: ['on'] } })).toEqual([])
     expect(errors('text', { groups: { inputs: 1 }, editor: { text: 'is {0}', slots: [{}] } })).toEqual([])
     expect(errors('threshold', { values: { on_at: 2, off_at: 1 } })).toEqual(['ERR_VM_ACCESSOR_TYPE_MISMATCH'])
+  })
+
+  it('gives an LED strip its colour as four numbers, and tells it to go dark when disabled', () => {
+    const state = (values: Record<string, number>) => {
+      const result = engine.compile({ variables: [], blocks: [newBlock('b1', 'led_strip', { variant: 'effect', device: 9, values })] })
+      if (!result.ir) return result.diagnostics.map((d) => [d.code, d.where.field])
+      const bytes = new DataView(result.ir.blocks[0]!.state.slice().buffer)
+      return [bytes.getUint16(DEVICE_STATE.idleOp, true), ...[0, 1, 2, 3, 4, 5].map((i) => bytes.getInt32(DEVICE_STATE.k + 4 * i, true))]
+    }
+    expect(state({ effect: 2, speed_cpm: -60, red: 255, green: 128, blue: 0, white: 5 })).toEqual([0xff05, 2, -60, 255, 128, 0, 5])
+    expect(state({ idle: 0 })).toEqual([0, 0, 30, 255, 255, 255, 0])
+    expect(state({ red: 256 })).toEqual([['field-invalid', 'red']])
+  })
+
+  it('takes only a whole array of numbers for the colours of the LEDs', () => {
+    const value = (id: string, type: 'u8' | 'str', count: number) => ({ id, kind: 'value' as const, name: id, type, count })
+    const variables = [value('red', 'u8', 4), value('one', 'u8', 1), value('text', 'str', 8), { id: 'folder', kind: 'folder' as const, name: 'folder', children: [value('r', 'u8', 1)] }]
+    const errors = (source: Source) =>
+      engine.compile({ variables, blocks: [newBlock('b0', 'led_strip', { variant: 'off', device: 9 }), newBlock('b1', 'led_colors', { device: 9, inputs: [source] })] })
+        .diagnostics.filter((d) => d.severity === 'error').map((d) => d.code)
+    const path = (root: string, steps: PathStep[] = []): Source => ({ kind: 'variable', path: { root, steps } })
+    expect([errors(path('red')), errors(path('one'))]).toEqual([[], []])
+    for (const source of [path('text'), path('folder'), path('red', [{ kind: 'index', index: 1 }]), { kind: 'eno', block: 'b0' } as const]) {
+      expect(errors(source)).toEqual(['needs-array'])
+    }
+  })
+
+  it('gives a device block without operations its device and its own fields', () => {
+    const variables = [{ id: 'r', kind: 'value' as const, name: 'red', type: 'u8' as const, count: 4 }]
+    const compiled = (device: number | null) => {
+      const result = engine.compile({
+        variables,
+        blocks: [newBlock('b1', 'led_colors', { device, values: { first: 3, count: 2 }, inputs: [{ kind: 'variable', path: { root: 'r', steps: [] } }] })],
+      })
+      return result.ir ? [...result.ir.blocks[0]!.state] : result.diagnostics.map((d) => d.code)
+    }
+    expect(compiled(9)).toEqual([9, 0, 3, 0, 2, 0, 5, 0xff, ...Array<number>(20).fill(0)])
+    expect(compiled(null)).toEqual(['device-missing'])
   })
 
   it('keeps the preset of a timer its first input, and its reset the second', () => {

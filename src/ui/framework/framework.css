@@ -87,3 +87,30 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Colours of lights in a row: one line each (place, dial, white, remove), then the button that adds one. */
+.fields-colors {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+.fields-color {
+  display: grid;
+  grid-template-columns: auto auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+.fields-color-place {
+  min-width: 2ch;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.fields-color-white {
+  color: var(--muted);
+}
+.fields-colors > .is-missing {
+  border-color: var(--error);
+  color: var(--error);
+}

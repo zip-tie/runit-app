@@ -23,7 +23,8 @@ Aplikacja trzyma się dyscypliny braku surowych tagów HTML w `src/app/` (jedyny
 | `ListableField` | `src/ui/components/ListableField/ListableField.tsx` | Bazowy dropdown z filtrowaniem, grupami, podpowiedziami i badge'ami | tylko przez `ChoiceField` |
 | `SelectField` | `src/ui/components/FormField/FormField.tsx` | Natywny `<select>` | **1 plik** (`BoardsScreen.tsx`) |
 | `SegmentedSwitch` | `src/ui/components/SegmentedSwitch/SegmentedSwitch.tsx` | Wybór poziomy (radio-tabs dla małej liczby opcji) | 12 plików |
-| `ColorField` | `src/ui/components/ColorField/ColorField.tsx` | Wybór koloru `#rrggbb` (koło HSV + próbki `COLOR_SWATCHES`) | **1 plik** (`ScreenDetails.tsx`) |
+| `ColorField` | `src/ui/components/ColorField/ColorField.tsx` | Wybór koloru `#rrggbb` (koło HSV + próbki `COLOR_SWATCHES`) | **5 plików** (`ScreenDetails.tsx`, `RemoteDetails.tsx`, `BlockDetails.tsx`, `FieldsForm.tsx`, `ui/framework/fields.tsx`) |
+| `ColorListField` | `src/ui/framework/fields.tsx` | Lista kolorów świateł (koło koloru + biel na wiersz, dodawanie i usuwanie); wartość to bajty R, G, B, W | **1 plik** (`FieldsForm.tsx`) |
 | `EditableField` | `src/ui/components/EditableField/EditableField.tsx` | Klikane pole tekstowe z trybem edycji na miejscu | 7 plików |
 | `InlineRename` | `src/ui/components/InlineRename/InlineRename.tsx` | Edycja nazwy w drzewie | **1 plik** (`VariablesExplorer.tsx`) |
 | `LinkPicker` | `src/ui/components/LinkPicker/LinkPicker.tsx` | Pogrupowany, przeszukiwalny picker referencji/źródeł | 2 pliki (`BlockDetails`, `ScreenDetails`) |
@@ -82,7 +83,7 @@ Aplikacja trzyma się dyscypliny braku surowych tagów HTML w `src/app/` (jedyny
 ## 3. Wszystkie typy pól występujące w deskryptorach JSON
 
 Na podstawie skanu wszystkich wygenerowanych deskryptorów (`generated/`):
-- `field.type`: `action`, `bitmask`, `boolean`, `bytes`, `channel`, `choice`, `device`, `enum`, `event`, `f32`, `i8`, `i32`, `integer`, `number`, `pin`, `screen`, `string`, `u8`, `u16`, `u32`, `u64`
+- `field.type`: `action`, `bitmask`, `boolean`, `bytes`, `channel`, `choice`, `color`, `device`, `enum`, `event`, `f32`, `i8`, `i32`, `integer`, `number`, `pin`, `screen`, `string`, `u8`, `u16`, `u32`, `u64`
 - `field.raw_type`: `bytes`, `float`, `i8`, `i16`, `i32`, `string`, `u8`, `u16`, `u32`, `u64`
 - `field.control`: `slider`, `switch`
 - `field.display`: `hex`, `pin_mask`
@@ -101,7 +102,6 @@ Na podstawie skanu wszystkich wygenerowanych deskryptorów (`generated/`):
 | 5 | **Preset + własna wartość (`BaudField`)** | `BaudField.tsx` hardkoduje `BAUD_PRESETS` i wzorzec `ChoiceField + Other… + NumberField` | Uogólnić do komponentu `PresetNumberField` sterowanego tablicą `presets` z JSON (np. w `device_esp*_uart.json` lub `contract_uart.json`). |
 | 6 | **Prywatne kontrolki uwięzione w `FieldsForm.tsx`** | `PinRefControl`, chipy `bitmask`, tablica liczb `count > 1` | Wyniesienie jako osobne, reużywalne prymitywy: `PinRefField`, `BitmaskField`, `NumberArrayField`. |
 | 7 | **Powtarzalne karty formularzy i sekcji** | `SettingsScreen` (`FormCard`, `TableCard`), `DevicesScreen` (`SettingsCard`, `OwnSettingCard`, `PolicyCard`, `StartCard`), `InterfacesScreen` (`UartCard`, `I2cBusCard`, `SpiBusCard`), `ScreenDetails` (`LookCard`, `ShapeCard`), `ConnectionCards` (`ConnectionCard`, `OtherProviders`) | Zastąpić wspólnym `LayoutRenderer` + rejestrem klocków kart (`CardRegistry`). |
-| 8 | **`ColorField` nie jest podpięty do `FieldsForm`** | `ColorField` istnieje w `@ui/components`, ale działa tylko ręcznie w `ScreenDetails.tsx` | Dodać obsługę `type: "color"` (lub `display: "color"`) w wspólnym `FieldRegistry`. |
 
 ---
 

@@ -35,7 +35,7 @@ export interface WireField {
   readonly id: string
   readonly label: string
   readonly description?: string
-  /** The field's type for a form (`integer`, `number`, `boolean`, `choice`, `enum`, `pin`, `device`, `bitmask`, `string`). */
+  /** The field's type for a form (`integer`, `number`, `boolean`, `choice`, `enum`, `pin`, `device`, `bitmask`, `string`, `color`: a list of colours, 4 bytes each: red, green, blue, white). */
   readonly type: string
   readonly rawType: RawType
   readonly offset: number
@@ -62,6 +62,8 @@ export interface WireField {
   readonly indexEnum?: string
   readonly requiresContract?: string
   readonly requires?: string
+  /** A pin reference that takes only pins of the chip itself (`soc_pin`): a peripheral of the chip drives it. */
+  readonly ofChip?: boolean
   /** A `pin` field of a device command: the states the pin must be in for the command (`pin_state`: unconfigured, configured, input, output, pwm, adc, dac; any of them). */
   readonly pinState?: readonly string[]
   readonly pinRef: boolean
@@ -69,6 +71,10 @@ export interface WireField {
   readonly pinNone?: PinRef
   /** When present, the UI disables this field unless every referenced sibling field matches its expected value(s). */
   readonly enabledWhen?: EnabledWhen
+  /** The part of a colour the number is, 0 to 255 (`color_part`): a colour dial sets the three together. */
+  readonly colorPart?: 'red' | 'green' | 'blue'
+  /** Shown only for a device whose config holds these values, by config field id (`config_when`). */
+  readonly configWhen?: Readonly<Record<string, number | string | boolean>>
 }
 
 export interface Layout {

@@ -77,6 +77,15 @@ export const hexToHsv = (hex: string): HsvColor => {
   return { h, s: max === 0 ? 0 : d / max, v: max }
 }
 
+/** A colour as the board takes it (0xRRGGBB) as `#rrggbb`. */
+export const colorHex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`
+
+/** `#rrggbb` as the board takes it, 0xRRGGBB. */
+export const colorNumber = (hex: string): number => parseInt(hex.slice(1), 16)
+
+/** A colour as the board takes it, as the user reads it: the name of a basic one, else `#rrggbb`. */
+export const colorName = (color: number): string => COLOR_SWATCHES.find((s) => s.hex === colorHex(color))?.name ?? colorHex(color)
+
 /** Maps an offset from the wheel centre `(dx, dy)` to Hue and Saturation, clamped to the circle's rim. */
 export const wheelPointToHs = (dx: number, dy: number, radius: number): { readonly h: number; readonly s: number } => {
   if (radius <= 0) return { h: 0, s: 0 }

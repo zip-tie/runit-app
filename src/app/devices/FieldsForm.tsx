@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { ChoiceField, ColorField, FormGrid, FormRow, HexField, NumberField, Slider, Switch, TextField } from '@ui/components'
+import { ChoiceField, ColorField, colorHex, colorNumber, FormGrid, FormRow, HexField, NumberField, Slider, Switch, TextField } from '@ui/components'
 import type { Choice } from '@ui/components'
-import { BitmaskField, BytesField } from '@ui/framework'
+import { BitmaskField, BytesField, ColorListField } from '@ui/framework'
 import { bundledServiceCatalog, PIN_REF_SIZE } from '@backend'
 import type { FieldInput, FieldValues, Layout, PinRef, WireField } from '@backend'
-import { boardDeviceId, deviceChannels, devicePins, mayOffer, pinList, noPinReady, offersMember, pinChoiceLabel, pinHint, pinNamer, pinNumber, pinNotes, pinReady, pinUsers } from './devices'
+import { colorFields, joinColor, splitColor } from './colorParts'
+import { boardDeviceId, deviceChannels, devicePins, forConfig, isBuiltinType, mayOffer, pinList, noPinReady, offersMember, pinChoiceLabel, pinHint, pinNamer, pinNumber, pinNotes, pinReady, pinUsers } from './devices'
 import type { DeviceInfo } from './devices'
 import { choiceInput, fieldValue, isFieldEnabled, isMissing } from './fields'
 import type { FieldChoice } from './fields'
@@ -54,10 +55,10 @@ const freePins = (context: PinContext, d: DeviceInfo, current: PinRef | null): C
 }
 
 /** A pin of any device, always in two parts: the device (only those with a free pin of the mode the field requires; the one there is, chosen), then its pin. */
-function PinRefControl({ error, disabled, label, value, requires, optional, context, onChange }: { error: boolean; disabled: boolean; label: string; value: PinRef | null; requires: string | undefined; optional: boolean; context: PinContext; onChange: (value: PinRef | null) => void }) {
+function PinRefControl({ error, disabled, label, value, requires, ofChip, optional, context, onChange }: { error: boolean; disabled: boolean; label: string; value: PinRef | null; requires: string | undefined; ofChip: boolean; optional: boolean; context: PinContext; onChange: (value: PinRef | null) => void }) {
   const [picked, setPicked] = useState<number | undefined>()
   const candidates = context.devices.filter((d) => d.type?.pins && d.id !== context.own?.id && (!requires || d.type.pins.modes.includes(requires))
-    && (!context.pinSources || context.pinSources.has(d.id)))
+    && (!context.pinSources || context.pinSources.has(d.id)) && (!ofChip || isBuiltinType(d.type)))
   const device = value?.device ?? picked ?? (candidates.length === 1 ? candidates[0]!.id : undefined)
   const devices = candidates.filter((d) => d.id === device || freePins(context, d, value).length > 0).map((d): Choice<number> => ({ value: d.id, label: d.name }))
   const target = candidates.find((d) => d.id === device)
@@ -85,7 +86,7 @@ function FieldControl({ field, value, onChange, context, missing, disabled, layo
     return (
       <>
         {list.map((pin, i) => (
-          <PinRefControl key={i} disabled={disabled} error={missing && !pin} label={count === 1 ? label : `${label} ${i + 1}`} value={pin} requires={field.requires} optional={field.optional} context={context} onChange={(next) => set(i, next)} />
+          <PinRefControl key={i} disabled={disabled} error={missing && !pin} label={count === 1 ? label : `${label} ${i + 1}`} value={pin} requires={field.requires} ofChip={field.ofChip === true} optional={field.optional} context={context} onChange={(next) => set(i, next)} />
         ))}
       </>
     )
@@ -159,7 +160,7 @@ function FieldControl({ field, value, onChange, context, missing, disabled, layo
     return <BitmaskField bits={field.bits} value={Number(value ?? 0)} disabled={disabled} onChange={onChange} />
   }
   if (field.type === 'color') {
-    return <ColorField aria-label={label} value={typeof value === 'string' ? value : undefined} inherited="#000000" disabled={disabled} onChange={(next) => next !== undefined && onChange(next)} />
+    return <ColorListField label={label} disabled={disabled} missing={missing} value={value as number[] | undefined} onChange={onChange} />
   }
   if (field.type === 'boolean') return <Switch label={value ? 'On' : 'Off'} checked={Boolean(value)} onChange={onChange} disabled={disabled} />
   if (field.rawType === 'string') return <TextField aria-label={label} disabled={disabled} value={typeof value === 'string' ? value : ''} onChange={(event) => onChange(event.target.value)} />
@@ -198,13 +199,21 @@ function FieldControl({ field, value, onChange, context, missing, disabled, layo
 /** A form of a layout's fields; `onChange` gets every value set so far with the changed one. `disabled` shows them locked (a board device's own settings).
  *  `required` names optional fields painted red while unset too (a controller's pins while it has none). */
 export function FieldsForm({ layout, values, onChange, context, hide, disabled = false, grid = true, required }: { layout: Layout; values: FieldValues; onChange: (values: FieldValues) => void; context: PinContext; hide?: (field: WireField) => boolean; disabled?: boolean; grid?: boolean; required?: ReadonlySet<string> }) {
-  const rows = layout.fields.filter((field) => !hide?.(field)).map((field) => {
+  const color = colorFields(layout.fields)
+  const rows = layout.fields.filter((field) => !hide?.(field) && forConfig(field.configWhen, context.own)).flatMap((field) => {
     const fieldDisabled = disabled || !isFieldEnabled(field, values, layout)
-    return (
+    const dial = color?.[0] === field && (
+      <FormRow key="color" label="Colour" note="Sets red, green and blue together">
+        <ColorField aria-label="Colour" value={colorHex(joinColor(color, (f) => fieldValue(f, values)))} inherited={colorHex(joinColor(color, (f) => f.default))} disabled={fieldDisabled}
+          onChange={(next) => onChange({ ...values, ...splitColor(color, next === undefined ? joinColor(color, (f) => f.default) : colorNumber(next)) })} />
+      </FormRow>
+    )
+    const row = (
       <FormRow key={field.id} className={field.pinRef ? 'is-wide' : ''} label={`${field.label}${field.unit ? ` (${field.unit})` : ''}`} note={field.description}>
         <FieldControl field={field} value={fieldValue(field, values)} context={context} missing={!fieldDisabled && isMissing(field, values, required)} disabled={fieldDisabled} layout={layout} values={values} onChange={(value) => onChange({ ...values, [field.id]: value })} />
       </FormRow>
     )
+    return dial ? [dial, row] : [row]
   })
   return grid ? <FormGrid>{rows}</FormGrid> : <>{rows}</>
 }

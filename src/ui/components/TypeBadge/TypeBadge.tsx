@@ -22,7 +22,7 @@ export function TypeBadge({ type, count, title }: { type: string; count?: number
   )
 }
 
-export type LeadKind = 'number' | 'bool' | 'text' | 'folder' | 'reference'
+export type LeadKind = 'number' | 'bool' | 'text' | 'folder' | 'reference' | 'array'
 
 /** The lead kind of an element type. */
 export const leadOf = (type: string): LeadKind => (type === 'bool' ? 'bool' : type === 'str' ? 'text' : 'number')
@@ -40,7 +40,7 @@ const pressable = (onPress: ((lead: HTMLElement) => void) | undefined): HTMLAttr
 /**
  * The square at the start of a variable's row: `123` a number, `abc` text (a click on either calls `onOpen` with the square, for a
  * list under it; `open` while that shows), a toggle a boolean (green / red with `value`, a click on it flips it when `onToggle` is given), a
- * folder, a link a reference.
+ * folder, a link a reference, `[123]` a whole array of numbers.
  */
 export function TypeLead({ kind, value, title, onToggle, onOpen, open }: { kind: LeadKind; value?: boolean; title?: string; onToggle?: () => void; onOpen?: (lead: HTMLElement) => void; open?: boolean }) {
   if (kind === 'number' || kind === 'text') {
@@ -52,6 +52,7 @@ export function TypeLead({ kind, value, title, onToggle, onOpen, open }: { kind:
   }
   if (kind === 'folder') return <span className="object-type-icon folder" title={title}><Folder aria-hidden="true" /></span>
   if (kind === 'reference') return <span className="object-type-icon reference" title={title}><Link2 aria-hidden="true" /></span>
+  if (kind === 'array') return <span className="object-type-icon number" title={title}><span className="object-array-glyph">[123]</span></span>
   const state = value === undefined ? '' : value ? ' is-true' : ' is-false'
   const Icon = value ? ToggleRight : ToggleLeft
   return (

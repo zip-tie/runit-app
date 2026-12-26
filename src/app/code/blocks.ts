@@ -3,7 +3,7 @@ import type { SlotOf, TemplateOf } from '@engine/model'
 import { HOLE } from './formulaNames'
 import type { FormulaSource } from './formulaNames'
 import { CASES_EDITOR, casesOf, childrenOf, concretePins, draftForVariable, flattenVariables, formatPath, formatSteps, pointerTarget, resizeCases, resolvePath, resolvePointer, standInOf, sourceTarget, toPath, variantOf } from '@engine'
-import type { BlockInstance, BlockType, Catalog, ConcretePin, ConcretePins, Diagnostic, ExpressionLanguage, Field, FieldValue, PathStep, Pin, Project, Resolution, Source, ValueKind, ValueType, Variable, Variant } from '@engine'
+import type { BlockInstance, BlockType, Catalog, ConcretePin, ConfigWhen, ConcretePins, Diagnostic, ExpressionLanguage, Field, FieldValue, PathStep, Pin, Project, Resolution, Source, ValueKind, ValueType, Variable, Variant } from '@engine'
 
 /*
  * The Code view's blocks, pure: new ids, what a block is called and what its pins read, the words of its header, the wires
@@ -35,6 +35,8 @@ export interface BlockContext {
   readonly catalog: Catalog
   readonly project: Project
   readonly deviceName: (id: number) => string | undefined
+  /** Whether an input only for some configs of a device (`configWhen`) is for this one. */
+  readonly forDevice?: (when: ConfigWhen, id: number) => boolean
   readonly pinName: (device: number, pin: number) => string
   /** An event of a device (`code`, `contract_*.json` events) by its label; device undefined: of any device. */
   readonly eventName: (device: number | undefined, code: number) => string | undefined
@@ -177,13 +179,13 @@ export const connect = (block: BlockInstance, target: PinTarget, source: Source)
  * would close a loop), and not for a block that sends something when its enable falls (When disabled: Brake, Coast): it would send
  * it after every pass of the source.
  */
-export const connectWithFlow = (blocks: readonly BlockInstance[], block: BlockInstance, target: PinTarget, source: Source): BlockInstance => {
+export const connectWithFlow = (catalog: Catalog, blocks: readonly BlockInstance[], block: BlockInstance, target: PinTarget, source: Source): BlockInstance => {
   const next = connect(block, target, source)
   if (target.side !== 'in' || source.kind !== 'output' || source.block === block.id || block.enables.length > 0 || next === block) return next
   const producer = blocks.find((b) => b.id === source.block)
   const readsThis = (s: Source | null) => !!s && s.kind !== 'variable' && s.block === block.id
   if (!producer || [...producer.inputs, ...producer.enables].some(readsThis)) return next
-  const idle = block.values?.idle
+  const idle = block.values?.idle ?? catalog.get(block.type)?.fields.find((f) => f.id === 'idle')?.default
   if (typeof idle === 'number' && idle !== 0) return next
   return { ...next, enables: [{ kind: 'eno', block: source.block }] }
 }
@@ -231,7 +233,7 @@ export const wiresOf = (blocks: readonly BlockInstance[]): Wire[] => {
  */
 export type Sent = 'number' | 'bool' | 'text' | 'object' | 'pointer'
 
-const sentOfKind = (value: ValueKind): Sent => (value === 'object' || value === 'cell' ? 'object' : value === 'text' ? 'text' : value === 'bool' || value === 'flow' ? 'bool' : 'number')
+const sentOfKind = (value: ValueKind): Sent => (value === 'object' || value === 'cell' || value === 'array' ? 'object' : value === 'text' ? 'text' : value === 'bool' || value === 'flow' ? 'bool' : 'number')
 
 const sentOfTarget = (resolved: Resolution): Sent => {
   if (!resolved.ok) return 'number'
@@ -264,6 +266,8 @@ export const fits = (pin: ConcretePin | undefined, side: PinTarget['side'], sent
   if (side === 'out') return source.kind === 'variable' && ((sent !== 'object' && sent !== 'text') || pin?.pin.value === 'any' || pin?.pin.value === 'object')
   if (!pin) return false
   if (pin.pin.value === 'object') return true
+  // An array of numbers: which object is one is the compiler's to say.
+  if (pin.pin.value === 'array') return sent === 'object' || sent === 'pointer'
   // A cell names an element of a folder: only a variable path can.
   if (pin.pin.value === 'cell') return source.kind === 'variable'
   return sent === 'text' ? !!pin.pin.text : sent !== 'object'
@@ -313,6 +317,10 @@ const numberText = (value: number, unit?: string): string => `${Number.isInteger
 /** What the engine's pointers and stand-ins are read in: the program and its block types. */
 export const pointersOf = (ctx: Pick<BlockContext, 'catalog' | 'project'>) => ({ tree: ctx.project.variables, blocks: ctx.project.blocks, typeOf: (b: BlockInstance) => ctx.catalog.get(b.type) })
 
+/** Whether an input is there for the user: one only for some configs of the block's device is not on others, unless it is wired. */
+export const showsInput = (ctx: Pick<BlockContext, 'forDevice'>, block: BlockInstance, { pin, index }: ConcretePin): boolean =>
+  !pin.configWhen || !!block.inputs[index] || typeof block.device !== 'number' || !ctx.forDevice || ctx.forDevice(pin.configWhen, block.device)
+
 /** The setting that stands for an input while it is not wired (Set's source: its Value, or its Text into a text variable). */
 export const standIn = (ctx: Pick<BlockContext, 'catalog' | 'project'>, block: BlockInstance, pin: Pin): Field | undefined => {
   const type = ctx.catalog.get(block.type)
@@ -324,7 +332,7 @@ export const fieldText = (ctx: BlockContext, block: BlockInstance, field: Field)
   const raw: FieldValue | undefined = field.fixed ?? block.values?.[field.id] ?? field.default
   if (field.type === 'string') return `"${raw ?? ''}"`
   if (raw === undefined) return field.type === 'device' ? 'no device' : '…'
-  if (raw === 'any' || (field.any !== undefined && raw === field.any)) return 'any'
+  if (raw === 'any' || (field.any !== undefined && raw === field.any)) return field.anyLabel ?? 'any'
   if (field.type === 'enum') {
     const option = field.options?.find((o) => o.value === raw || String(o.value) === String(raw) || o.alias === raw)
     return option?.short ?? option?.alias ?? String(raw)
@@ -576,10 +584,10 @@ export const withTemplate = (block: BlockInstance, template: TemplateOf<Source |
 }
 
 /** `next`, `block` with values another block sends put in its text: it runs when that block has run, as after a wire (`connectWithFlow`). */
-export const keepFlow = (blocks: readonly BlockInstance[], block: BlockInstance, next: BlockInstance): BlockInstance => {
+export const keepFlow = (catalog: Catalog, blocks: readonly BlockInstance[], block: BlockInstance, next: BlockInstance): BlockInstance => {
   const had = new Set(block.inputs.map((s) => JSON.stringify(s)))
   const index = next.inputs.findIndex((s) => s?.kind === 'output' && !had.has(JSON.stringify(s)))
-  return index < 0 ? next : connectWithFlow(blocks, next, { block: block.id, side: 'in', index }, next.inputs[index]!)
+  return index < 0 ? next : connectWithFlow(catalog, blocks, next, { block: block.id, side: 'in', index }, next.inputs[index]!)
 }
 
 /** The type of the value a source gives; undefined for an object, a list and a source that is gone. A field of a message may be any number. */
