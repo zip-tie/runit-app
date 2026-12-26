@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { ChoiceField, ColorField, HexField, NumberField, Slider, Switch, TextField, ToggleChip } from '../components'
+import { Plus, Trash2 } from 'lucide-react'
+import { Button, ChoiceField, ColorField, colorHex, colorNumber, HexField, NumberField, Slider, Switch, TextField, ToggleChip } from '../components'
 import type { Choice } from '../components'
 import { parseBytesText, shownBytesText } from './bytesText'
 import type { BytesDraft } from './bytesText'
+import { lightBytes, lightColors } from './colorList'
+import type { LightColor } from './colorList'
 import './framework.css'
 
 /*
@@ -37,6 +40,35 @@ export function BytesField({ label, value, disabled = false, placeholder = '00 0
         if (typed) onChange(typed)
       }}
     />
+  )
+}
+
+const WHITE_LIGHT: LightColor = { color: 0xffffff, white: 0 }
+
+/** Colours of lights in a row, each picked on the colour dial with its own white; a new one starts as the last. */
+export function ColorListField({ label, value, disabled = false, missing = false, onChange }: {
+  label: string
+  /** Red, green, blue and white byte of each. */
+  value: readonly number[] | undefined
+  disabled?: boolean
+  missing?: boolean
+  onChange: (bytes: number[]) => void
+}) {
+  const colors = lightColors(value ?? [])
+  const set = (at: number, part: Partial<LightColor>) => onChange(lightBytes(colors.map((c, i) => (i === at ? { ...c, ...part } : c))))
+  return (
+    <div className="fields-colors">
+      {colors.map((c, i) => (
+        <div key={i} className="fields-color">
+          <span className="fields-color-place">{i + 1}</span>
+          <ColorField aria-label={`${label} ${i + 1}`} value={colorHex(c.color)} inherited={colorHex(0)} disabled={disabled} onChange={(next) => set(i, { color: next === undefined ? 0 : colorNumber(next) })} />
+          <span className="fields-color-white">White</span>
+          <NumberField aria-label={`White ${i + 1}`} value={c.white} min={0} max={255} integer disabled={disabled} onCommit={(white) => set(i, { white })} />
+          <Button size="icon-sm" aria-label={`Remove ${label.toLowerCase()} ${i + 1}`} title="Remove" disabled={disabled} onClick={() => onChange(lightBytes(colors.filter((_, j) => j !== i)))}><Trash2 size={14} aria-hidden /></Button>
+        </div>
+      ))}
+      <Button size="sm" variant="dashed" block className={missing ? 'is-missing' : ''} disabled={disabled} onClick={() => onChange(lightBytes([...colors, colors.at(-1) ?? WHITE_LIGHT]))}><Plus size={14} aria-hidden /> Add a colour</Button>
+    </div>
   )
 }
 

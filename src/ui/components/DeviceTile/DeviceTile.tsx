@@ -1,4 +1,4 @@
-import { Activity, AudioWaveform, Battery, CircuitBoard, Cog, Fan, FlaskConical, Gauge, Microchip, Monitor, RotateCw, SquareTerminal, ToggleLeft, Usb, Waves, Zap } from 'lucide-react'
+import { Activity, AudioWaveform, Battery, CircuitBoard, Cog, Fan, FlaskConical, Gauge, Lightbulb, Microchip, Monitor, RotateCw, SquareTerminal, ToggleLeft, Usb, Waves, Zap } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { I2cIcon, SpiIcon } from './busIcons'
 import './DeviceTile.css'
@@ -12,6 +12,7 @@ import './DeviceTile.css'
 const BY_TAGS: readonly (readonly [readonly string[], LucideIcon])[] = [
   [['test'], FlaskConical],     // a virtual test device
   [['display'], Monitor],       // a screen
+  [['light'], Lightbulb],       // an LED strip
   [['usb-c'], Usb],             // a USB-PD sink
   [['serial'], SquareTerminal], // the chip's UART
   [['bus', 'i2c'], I2cIcon],    // the chip's I2C

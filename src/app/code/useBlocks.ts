@@ -3,7 +3,7 @@ import { concretePins, newBlock, variantOf } from '@engine'
 import type { BlockInstance, BlockType, Catalog, Diagnostic, Engine, FieldValue, ObjectPath } from '@engine'
 import { onboardActionIds, onboardActions } from '@backend'
 import type { DeviceLack, ServiceCatalog } from '@backend'
-import { changesPin, commandLack, deviceChannels, devicePins, deviceRaises, mayOffer, pinChoiceLabel, pinHint, pinIoEvents, pinList, pinReady, pinStateOf, pinUsers } from '../devices/devices'
+import { changesPin, commandLack, deviceChannels, devicePins, deviceRaises, forConfig, mayOffer, pinChoiceLabel, pinHint, pinIoEvents, pinList, pinReady, pinStateOf, pinUsers } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 import type { LiveDevice } from '../devices/liveDevices'
 import type { DevicesState } from '../devices/useDevices'
@@ -315,6 +315,7 @@ export function useBlocks(
       catalog,
       project: program,
       deviceName: (id) => byId.get(id)?.name,
+      forDevice: (when, id) => forConfig(when, byId.get(id)),
       deviceSuspended: (id) => {
         const live = devices.live.get(id)
         return live?.state === 'present' && live.suspended

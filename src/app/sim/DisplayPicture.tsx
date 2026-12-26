@@ -14,7 +14,7 @@ export const useSimDisplay = (hardware: SimHardware | undefined, device: number 
     () => (hardware && device !== undefined ? simDisplay(hardware.controls, device) : undefined),
   )
 
-/** What a simulated display shows: the pixels the board sent, as bright as its backlight. */
+/** What a simulated display shows: the pixels the board sent, as bright as its backlight. One pixel high it is an LED strip: a pixel an LED. */
 export function DisplayPicture({ hardware, control }: { hardware: SimHardware; control: SimControl }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const picture = useSyncExternalStore(
@@ -27,7 +27,7 @@ export function DisplayPicture({ hardware, control }: { hardware: SimHardware; c
   if (!picture) return null
   const light = (control.value / control.max) ** (1 / GAMMA)
   return (
-    <canvas ref={canvas} className="sim-picture" width={picture.width} height={picture.height} role="img"
+    <canvas ref={canvas} className={`sim-picture ${picture.height === 1 ? 'is-strip' : ''}`.trim()} width={picture.width} height={picture.height} role="img"
       aria-label={`What the display shows, ${picture.width} × ${picture.height} px, brightness ${simText(control)}`} style={{ filter: `brightness(${light})` }} />
   )
 }

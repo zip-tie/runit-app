@@ -12,6 +12,7 @@ export type {
   Field,
   FieldOption,
   FieldType,
+  ConfigWhen,
   Hint,
   InputMode,
   Integration,

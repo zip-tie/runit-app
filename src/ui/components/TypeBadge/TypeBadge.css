@@ -7,6 +7,7 @@
 .object-type-icon.bool { --icon-color: var(--type-boolean); }
 .object-type-icon:is(.number, .text, .bool) { color: var(--icon-color); background: color-mix(in srgb, var(--icon-color) 26%, transparent); }
 .object-text-glyph { font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 700; white-space: nowrap; }
+.object-array-glyph { font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 700; letter-spacing: -0.5px; white-space: nowrap; }
 .object-type-icon.folder { color: var(--color-teal); background: color-mix(in srgb, var(--color-teal) 13%, transparent); }
 .object-type-icon.reference { color: var(--color-amber); background: color-mix(in srgb, var(--color-amber) 17%, transparent); }
 /* A boolean's lead carries its value: true green, false red (as Switch tone="truefalse"); plain .bool is the teal type marker.

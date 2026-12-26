@@ -14,8 +14,9 @@ import { floatBits, RAW, wireNumber, writeRaw } from './values'
  *
  *   core block      the fields of the descriptor at their offsets; a formula or cases by the block's codec; a loop's span;
  *                   a text constant with its NUL after them (`overrides_text`)
- *   device block    `vm_block_device_data_t` (56 bytes): the device id, the operation, the idle operation, and the constant of
- *                   each input of the operation for while the input is unwired (`k[]`)
+ *   device block    `vm_block_device_data_t` (80 bytes): the device id, the operation, the idle operation, and the constant of
+ *                   each input of the operation for while the input is unwired (`k[]`); one without operations (LED colours) has a
+ *                   state of its own: the device id at the same place, then its fields at their offsets
  */
 
 export interface StateContext {
@@ -59,29 +60,42 @@ const encodeFields = (bytes: Uint8Array, fields: readonly Field[], ctx: StateCon
   }
 }
 
-/** `vm_block_device_data_t`: device id, op, idle op, the side of op, then `k[]` for the operation's input fields in the command's order. */
-const encodeDevice = (ctx: StateContext, wired: WiredFields): Uint8Array | null => {
-  const { type, instance, variant } = ctx
-  if (!variant) {
-    ctx.report('error', 'variant-missing', `'${type.alias}' needs one of its operations.`)
-    return null
-  }
-  if (variant.unsupported) {
-    ctx.report('error', 'variant-unsupported', `'${variant.alias}' cannot be compiled yet: ${variant.unsupported}.`)
-    return null
-  }
-  const operation = variant.operation
-  if (!operation) {
-    ctx.report('error', 'variant-unsupported', `'${variant.alias}' has no operation.`)
-    return null
-  }
+/** The device a device block works on, or null (with the reason reported) when it names none. */
+const deviceId = ({ type, instance, report }: StateContext): number | null => {
   if (instance.device === undefined || instance.device === null || instance.device === ID_NONE) {
-    ctx.report('error', 'device-missing', `'${type.alias}' needs a device: choose which one it works on.`)
+    report('error', 'device-missing', `'${type.alias}' needs a device: choose which one it works on.`)
     return null
   }
   if (!Number.isInteger(instance.device) || instance.device < 0 || instance.device > 0xfffe) {
-    ctx.report('error', 'device-invalid', `${instance.device} is not a device id.`)
+    report('error', 'device-invalid', `${instance.device} is not a device id.`)
     return null
+  }
+  return instance.device
+}
+
+/** `vm_block_device_data_t`: device id, op, idle op, the side of op, then `k[]` for the operation's input fields in the command's order. */
+const encodeDevice = (ctx: StateContext, wired: WiredFields): Uint8Array | null => {
+  const { type, instance, variant } = ctx
+  if (!variant && type.variants.length > 0) {
+    ctx.report('error', 'variant-missing', `'${type.alias}' needs one of its operations.`)
+    return null
+  }
+  if (variant?.unsupported) {
+    ctx.report('error', 'variant-unsupported', `'${variant.alias}' cannot be compiled yet: ${variant.unsupported}.`)
+    return null
+  }
+  const operation = variant?.operation
+  if (variant && !operation) {
+    ctx.report('error', 'variant-unsupported', `'${variant.alias}' has no operation.`)
+    return null
+  }
+  const device = deviceId(ctx)
+  if (device === null) return null
+  if (!variant || !operation) {
+    const own = new Uint8Array(type.stateLength)
+    writeRaw(own, DEVICE_STATE.deviceId, 'u16', device)
+    encodeFields(own, type.fields, ctx, wired)
+    return own
   }
   if (variant.fields.length > DEVICE_STATE.fields) {
     ctx.report('error', 'too-many-arguments', `'${variant.alias}' takes ${variant.fields.length} arguments; a device block carries ${DEVICE_STATE.fields}.`)
@@ -89,7 +103,7 @@ const encodeDevice = (ctx: StateContext, wired: WiredFields): Uint8Array | null 
   }
 
   const bytes = new Uint8Array(type.stateLength)
-  writeRaw(bytes, DEVICE_STATE.deviceId, 'u16', instance.device)
+  writeRaw(bytes, DEVICE_STATE.deviceId, 'u16', device)
   writeRaw(bytes, DEVICE_STATE.op, 'u16', operation.value)
   writeRaw(bytes, DEVICE_STATE.dir, 'u8', operation.dir)
   // block-level fields with an offset: `idle` is the idle operation, written at its place in the state

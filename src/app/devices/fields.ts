@@ -1,4 +1,5 @@
 import type { FieldInput, FieldValues, Layout, WireField } from '@backend'
+import { lightColors } from '@ui/framework/colorList'
 
 /*
  * The values of a layout's fields as the forms and the checks before a Write read them: what a field holds, whether the board needs
@@ -22,11 +23,12 @@ export const fieldValue = (field: WireField, values: FieldValues): FieldInput | 
 }
 
 /** A field the command or CREATE needs and nothing gives: no value, no default, not optional (or optional but named in
- *  `required`: a controller's pins while it has none). The form paints it red, a Write is refused (`deviceProblems`). */
+ *  `required`: a controller's pins while it has none), or a list of colours with none in it. The form paints it red, a Write is refused (`deviceProblems`). */
 export const isMissing = (field: WireField, values: FieldValues, required?: ReadonlySet<string>): boolean => {
   if (field.optional && !required?.has(field.id)) return false
   const v = fieldValue(field, values)
-  return v === undefined || v === null || (Array.isArray(v) && v.some((x) => x === null))
+  if (v === undefined || v === null) return true
+  return Array.isArray(v) && (v.some((x) => x === null) || (field.type === 'color' && lightColors(v as number[]).length === 0))
 }
 
 /** Whether a field is active given sibling values and its descriptor `enabled_when` guard. */

@@ -496,10 +496,13 @@ export class ServiceCatalog {
         ...(indexEnum ? { indexEnum } : {}),
         ...(str(f.requires_contract) ? { requiresContract: str(f.requires_contract) } : {}),
         ...(str(f.requires) ? { requires: str(f.requires) } : {}),
+        ...(f.soc_pin === true ? { ofChip: true } : {}),
         ...(Array.isArray(f.pin_state) ? { pinState: f.pin_state.filter((x): x is string => typeof x === 'string') } : {}),
         pinRef: f.pin_ref === true,
         ...(f.pin_ref === true && this.pinNone ? { pinNone: this.pinNone } : {}),
         ...(enabledWhen && Object.keys(enabledWhen).length > 0 ? { enabledWhen } : {}),
+        ...(f.color_part === 'red' || f.color_part === 'green' || f.color_part === 'blue' ? { colorPart: f.color_part } : {}),
+        ...(obj(f.config_when) ? { configWhen: obj(f.config_when) as Readonly<Record<string, number | string | boolean>> } : {}),
       })
       if (f.pin_ref === true && (rawType !== 'bytes' || size === undefined || size % PIN_REF_SIZE !== 0)) problem(`${where}: field ${id} is a pin reference but not bytes of a multiple of ${PIN_REF_SIZE} (sys_io_pin_t).`)
       if (size === undefined) variable = true

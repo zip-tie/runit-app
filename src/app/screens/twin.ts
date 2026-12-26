@@ -1,5 +1,6 @@
 import { bundledEnums } from '@backend'
 import { TEMPLATE_DECIMALS_MAX } from '@engine'
+import { colorHex } from '@ui/components/ColorField/color'
 import type { Catalog, CompileResult, Project, WatchPlan } from '@engine'
 import type { LiveValue } from '../run/live'
 import type { TwinAsk } from './boardTwins'
@@ -153,7 +154,7 @@ const packed = (value: LiveValue | undefined, size: 1 | 2 | 4, signed: boolean):
 /** A colour as sys_screen takes it: a u32 0xRRGGBB, one past 0xFFFFFF refused. */
 const colorOf = (value: LiveValue | undefined): string | undefined => {
   const n = packed(value, 4, false)
-  return n === undefined || n > 0xffffff ? undefined : `#${n.toString(16).padStart(6, '0')}`
+  return n === undefined || n > 0xffffff ? undefined : colorHex(n)
 }
 
 /** A font as sys_screen takes it: a u8 `sys_screen_font_e`, its px; one the board has not refused. */

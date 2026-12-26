@@ -12,7 +12,7 @@ const MAX_ELEMENTS = 48
 const MAX_CELLS = 8
 
 /** The lead square of what a pin carries. */
-export const pinLead = (value: ValueKind): LeadKind => (value === 'object' || value === 'cell' ? 'reference' : value === 'bool' || value === 'flow' ? 'bool' : value === 'text' ? 'text' : 'number')
+export const pinLead = (value: ValueKind): LeadKind => (value === 'array' ? 'array' : value === 'object' || value === 'cell' ? 'reference' : value === 'bool' || value === 'flow' ? 'bool' : value === 'text' ? 'text' : 'number')
 
 /** The type a new variable for a pin gets; none for a pin that takes a whole object. */
 const typeForPin = (value: ValueKind): ValueType | undefined =>

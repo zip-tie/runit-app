@@ -1,5 +1,7 @@
 import { RAW } from '@engine/compiler'
 import { hexBytes, hexNumber } from '@ui/hex'
+import { colorName } from '@ui/components/ColorField/color'
+import { lightColors } from '@ui/framework/colorList'
 import { bundledEnums, createDeviceCall, createRemoteDeviceCall, deviceCall, deviceOp, firmwareConst, isMirror, onboardActionIds, PIN_REF_SIZE, rangesForConfig, requestFrame, serviceCall, sidesOf } from '@backend'
 import type { CatalogEntry, CommandDef, DeviceLack, DevicePins, FieldRanges, FieldValues, PinRef, ServiceCall, ServiceCatalog, Side, WireField } from '@backend'
 import type { BoardPart, BoardView, ProjectBoard, ProjectDevice, Step } from '../project/projectFile'
@@ -532,6 +534,14 @@ export const devicePins = (device: { readonly type?: CatalogEntry | undefined; r
   return { ...rest, count: variant.count, ...(variant.labels ? { labels: variant.labels } : {}) }
 }
 
+/** A config value of a device: its own, else the field's default. */
+const configValue = (device: { readonly type?: CatalogEntry | undefined; readonly config?: FieldValues }, field: string): unknown =>
+  device.config?.[field] ?? device.type?.config?.fields.find((f) => f.id === field)?.default
+
+/** Whether a field or a pin that is only for some configs (`config_when`: the white of a strip with a white LED) is for this device; with no device, it is. */
+export const forConfig = (when: Readonly<Record<string, unknown>> | undefined, device: { readonly type?: CatalogEntry | undefined; readonly config?: FieldValues } | undefined): boolean =>
+  !when || !device || Object.entries(when).every(([field, value]) => configValue(device, field) === value)
+
 /** The numbers of the pins a device has, in order: none the chip lacks (`absent`). */
 export const pinList = (pins: DevicePins | undefined): number[] =>
   pins ? Array.from({ length: pins.count }, (_, pin) => pin).filter((pin) => !pins.absent?.includes(pin)) : []
@@ -943,6 +953,7 @@ export const showValue = (field: WireField, value: unknown, nameOf: (device: num
   if (value === null) return 'none'
   if (isPin(value)) return `${nameOf(value.device) ?? `Device ${value.device}`} · ${pinName(value.device, value.pin)}`
   if (Array.isArray(value)) {
+    if (field.type === 'color') return lightColors(value as number[]).map(({ color, white }) => `${colorName(color)}${white > 0 ? ` + white ${white}` : ''}`).join(', ') || 'none'
     if (field.rawType === 'bytes' && !field.pinRef) return hexBytes(value as number[])
     return value.map((v) => showValue(field, v, nameOf, pinName, own)).join(', ')
   }

@@ -27,3 +27,4 @@
 .sim-send { display: flex; align-items: center; gap: 6px; }
 /* A display's pixels: sharp at any size, never wider than what it is in. */
 .sim-picture { display: block; max-width: 100%; height: auto; margin-inline: auto; image-rendering: pixelated; }
+.sim-picture.is-strip { width: 100%; height: 16px; border: 1px solid var(--divider); border-radius: 4px; }
