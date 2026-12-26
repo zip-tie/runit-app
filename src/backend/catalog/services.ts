@@ -13,6 +13,7 @@ import type {
   EntryKind,
   EventDef,
   PinsVariant,
+  PowerPin,
   Returns,
   ReturnsLead,
   Side,
@@ -34,9 +35,11 @@ export type {
   EntryKind,
   EventDef,
   PinsVariant,
+  PowerPin,
   Returns,
   ReturnsLead,
   Side,
+  SupplyRange,
 } from './serviceTypes'
 
 /*
@@ -51,6 +54,19 @@ const obj = (v: unknown): Json | undefined => (v && typeof v === 'object' && !Ar
 const arr = (v: unknown): readonly unknown[] => (Array.isArray(v) ? v : [])
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+
+/** One entry of a device's `power_pins`. */
+const powerPinOf = (raw: unknown): PowerPin[] => {
+  const json = obj(raw)
+  const name = str(json?.name)
+  const kind = str(json?.kind)
+  if (!name || !kind) return []
+  const volts = obj(json!.voltage_mV)
+  const min = num(volts?.min)
+  const max = num(volts?.max)
+  const nominal = num(volts?.nominal)
+  return [{ name, kind, ...(min !== undefined && max !== undefined ? { voltage: { min, max, ...(nominal !== undefined ? { nominal } : {}) } } : {}) }]
+}
 
 /** One entry of a device's `lacks`: `CURRENT`, or `CURRENT:read` for one side. */
 const lackOf = (raw: unknown): DeviceLack[] => {
@@ -260,6 +276,8 @@ export class ServiceCatalog {
         : {}),
       ...(kind === 'device' && channelCount !== undefined ? { channels: { count: channelCount, ...(channelLabels.length > 0 ? { labels: channelLabels } : {}), ...(channelsByConfig ? { byConfig: channelsByConfig } : {}) } } : {}),
       ...(kind === 'device' && Object.keys(parseRanges(json.ranges)).length > 0 ? { ranges: parseRanges(json.ranges) } : {}),
+      ...(kind === 'device' && arr(json.power_pins).length > 0 ? { powerPins: arr(json.power_pins).flatMap(powerPinOf) } : {}),
+      ...(kind === 'device' && num(obj(json.electrical)?.max_current_mA) !== undefined ? { maxCurrentMa: num(obj(json.electrical)?.max_current_mA) } : {}),
       ...(kind === 'device' && arr(json.presets).length > 0
         ? {
             presets: arr(json.presets).flatMap((p) => {

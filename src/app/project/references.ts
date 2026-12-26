@@ -32,7 +32,7 @@ export const policyActions = (step: Step): readonly number[] | undefined =>
     : undefined
 
 /** The parts of a board's part that name a device under a key `device` (a pin of a config, a step's, a block's, a pin's name). */
-const DEVICE_PARTS = ['program', 'actions', 'boardDefaults', 'devices', 'settings', 'screens', 'pinAliases', 'powerDisplay', 'reservedPins', 'power'] as const satisfies readonly (keyof BoardPart)[]
+const DEVICE_PARTS = ['program', 'actions', 'boardDefaults', 'devices', 'settings', 'screens', 'pinAliases', 'powerDisplay', 'reservedPins', 'power', 'wiring'] as const satisfies readonly (keyof BoardPart)[]
 
 let catalog: Catalog | undefined
 const blockCatalog = (): Catalog => (catalog ??= createEngine().catalog)

@@ -4,7 +4,8 @@ import { useLive } from '../../run/live'
 import { sameTarget, wiresOf } from '../blocks'
 import type { BlockPin, PinTarget, Wire } from '../blocks'
 import { CHIP_HEIGHT, CHIP_WIDTH, chipFor, curve, flowY, pinAnchor, ribbon } from './layout'
-import type { BlockShape, CanvasLayout, Point, RibbonSpan } from './layout'
+import type { Point } from '@ui/canvas/geometry'
+import type { BlockShape, CanvasLayout, RibbonSpan } from './layout'
 
 /*
  * The wires (world layer): a curve from an output to an input; a link into Run when as a faded band, narrow where it leaves its

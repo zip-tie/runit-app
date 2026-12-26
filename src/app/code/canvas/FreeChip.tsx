@@ -1,6 +1,7 @@
 import { CHIP_HEIGHT, CHIP_WIDTH } from './layout'
-import { useDrag } from './useDrag'
-import type { CanvasChip, Point } from './layout'
+import type { Point } from '@ui/canvas/geometry'
+import { useDrag } from '@ui/canvas/useDrag'
+import type { CanvasChip } from './layout'
 
 /** A press that moves less than this is a click. */
 const CLICK_SLOP = 4
@@ -21,7 +22,7 @@ export function FreeChip({ chip, label, full, selected, zoom, onSelect, onMove, 
   onDropAt: (clientX: number, clientY: number) => boolean
   onWireStart: (event: React.PointerEvent) => void
 }) {
-  const drag = useDrag({ x: chip.x, y: chip.y }, zoom, CLICK_SLOP)
+  const drag = useDrag({ x: chip.x, y: chip.y }, zoom, { slop: CLICK_SLOP })
   const at = drag.at ?? chip
   return (
     <div className={`canvas-chip is-free ${selected ? 'is-selected' : ''}`} style={{ left: at.x, top: at.y, width: CHIP_WIDTH, height: CHIP_HEIGHT }}

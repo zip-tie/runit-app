@@ -113,6 +113,21 @@ export interface DeviceLack {
   readonly unwired?: { readonly field: string; readonly slots: readonly number[] }
 }
 
+/** The voltages a supply terminal takes, mV. */
+export interface SupplyRange {
+  readonly min: number
+  readonly max: number
+  readonly nominal?: number
+}
+
+/** A supply or ground terminal of a device type (`power_pins` of its descriptor): no pin of the IO contract. */
+export interface PowerPin {
+  readonly name: string
+  /** `vcc` (logic supply), `vin` (main supply), `vbat`, `vref`, `gnd`, `nc`. */
+  readonly kind: string
+  readonly voltage?: SupplyRange
+}
+
 /** A named set of config values of a device type (`presets` of its descriptor: a common part, a mode). */
 export interface DevicePreset {
   readonly id: string
@@ -171,6 +186,10 @@ export interface CatalogEntry {
   readonly pins?: DevicePins
   /** A device type's channels, when they are not its pins. */
   readonly channels?: DeviceChannels
+  /** A device type's supply terminals; none given: its descriptor says nothing of its supply. */
+  readonly powerPins?: readonly PowerPin[]
+  /** The most current a device type draws, mA (`electrical.max_current_mA`); absent: not known. */
+  readonly maxCurrentMa?: number
   /** A device type's presets of its config. */
   readonly presets?: readonly DevicePreset[]
   /** A device type's ranges for the fields of its commands (`ranges`). */

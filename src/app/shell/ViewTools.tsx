@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Cast, CheckCheck, ClipboardPaste, Copy, Gamepad2, Maximize, Minimize, MonitorCheck, MonitorPlay, Pencil, RotateCw, SquareDashedMousePointer, Trash2 } from 'lucide-react'
+import { Cast, CheckCheck, ClipboardPaste, Copy, Gamepad2, Maximize, Minimize, MonitorCheck, MonitorPlay, Pencil, RotateCw, SquareDashedMousePointer, Trash2, Zap } from 'lucide-react'
 import { Switch, ToggleChip } from '@ui/components'
 import type { BlocksState } from '../code/useBlocks'
 import { NEEDS_BOARD } from '../connection/needsBoard'
@@ -11,6 +11,7 @@ import { LINK_LOSS_MS } from '../remote/linkGuard'
 import { withStopOnLoss } from '../remote/panel'
 import type { Fullscreen } from '../remote/useFullscreen'
 import type { RemoteDriveState, RemotePanelState } from '../remote/useRemote'
+import type { WiringState } from '../wiring/useWiring'
 import { ToolbarButton } from './ToolbarButton'
 
 /* The top bar's buttons of one view: what they do is to what is selected in it. */
@@ -46,6 +47,25 @@ export function CodeTools({ blocks, canvas, details }: { blocks: BlocksState; ca
       <ToolbarButton className="toolbar-danger" label="Remove the selection" help="Removes the selected blocks from the program, or the selected wire or variable from its pin (Delete on the canvas does the same)." title="Remove the selection (Delete)"
         disabled={!blocks.canRemove} onClick={blocks.removeSelected}>
         <Trash2 aria-hidden="true" />
+      </ToolbarButton>
+    </>
+  )
+}
+
+/** The device canvas's tools. */
+export function WiringTools({ wiring, connected, details, onTurn }: { wiring: WiringState; connected: boolean; details: Details; /** Absent: no device of the canvas is selected. */ onTurn: (() => void) | undefined }) {
+  return (
+    <>
+      <ToolbarButton label="Turn the selected device" help="Turns the selected device a quarter to the right; the R key does the same." title="Turn by 90° (R)" disabled={!onTurn} onClick={() => onTurn?.()}>
+        <RotateCw aria-hidden="true" />
+      </ToolbarButton>
+      <ToolbarButton label="Try each wire on the board" help="While it is on, a device wired on the canvas is put on the connected board at once with its new pin, and the bar says whether the board took it. Nothing is stored: Write does that." title={connected ? 'Try each wire on the board as it is made' : NEEDS_BOARD}
+        selected={wiring.trying} pressed={wiring.trying} disabled={!connected} onClick={() => wiring.setTrying(!wiring.trying)}>
+        <Zap aria-hidden="true" />
+      </ToolbarButton>
+      <ToolbarButton label="Show the selected device" help="Opens the details of the selected device in the right panel, or hides them; a double-click on a device does the same." title="Show or hide the details of the selected device"
+        selected={details.shown} pressed={details.shown} disabled={!details.any} onClick={details.toggle}>
+        <Pencil aria-hidden="true" />
       </ToolbarButton>
     </>
   )

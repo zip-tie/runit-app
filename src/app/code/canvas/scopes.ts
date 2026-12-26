@@ -1,9 +1,8 @@
 import type { BlockInstance, Catalog, Source } from '@engine'
 import { blockName, blockPinName, pinsOf } from '../blocks'
 import type { BlockPin } from '../blocks'
-import { GRID } from './layout'
-import { union } from './layout'
-import type { Rect } from './layout'
+import { GRID, union } from '@ui/canvas/geometry'
+import type { Rect } from '@ui/canvas/geometry'
 
 /*
  * The scopes of the canvas, pure: what runs only under a branch (a conditional output: if's Yes / No, a switch's case) or in

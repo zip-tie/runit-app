@@ -17,8 +17,11 @@ import type { BoardProject } from '../project/useProject'
 import { blockName, copyBlocks, disconnect, markStands, newBlockId, removeBlocks, withStartFormula } from './blocks'
 import type { BlockContext, Mark } from './blocks'
 import type { UsedIds } from './usedIds'
-import { blockExtent, blockShape, chipFor, DEFAULT_VIEWPORT, extentRect, freeSpot, GRID, newChipId, positionOf, screenToCanvas, snapPoint, withoutBlocks } from './canvas/layout'
-import type { CanvasLayout, Point, Viewport } from './canvas/layout'
+import { blockExtent, blockShape, chipFor, newChipId, positionOf, withoutBlocks } from './canvas/layout'
+import { DEFAULT_VIEWPORT, extentRect, freeSpot, GRID, screenToCanvas, snapPoint } from '@ui/canvas/geometry'
+import type { Point } from '@ui/canvas/geometry'
+import { useKeptView } from '@ui/canvas/usePanZoom'
+import type { CanvasLayout } from './canvas/layout'
 
 /** What a palette entry places: a block type, and for a device block its variant (`io#set_level`). */
 export interface Placement {
@@ -285,10 +288,8 @@ export function useBlocks(
   const layout = project.project.canvas
   const catalog = engine.catalog
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([])
-  /** Where the canvas was last looked at (the surface sets it); nothing before it was first shown. */
-  const viewport = useRef<Viewport | undefined>(undefined)
-  /** Size of the canvas on screen (the surface sets it): where the middle of the view is. */
-  const surfaceSize = useRef({ width: 0, height: 0 })
+  /** Where the canvas was last looked at and its size on the screen (the surface sets them): where the middle of the view is. */
+  const view = useKeptView()
   /** What is being dragged from the palette (a drag carries only its data types until the drop): the canvas shows where it lands. */
   const paletteDrag = useRef<Placement | undefined>(undefined)
   /** A block picked in the palette and not placed yet: the next click on the canvas places it there. */
@@ -377,8 +378,9 @@ export function useBlocks(
       ...(channelField && channels.length === 1 ? { values: { [channelField.id]: channels[0]!.id } } : {}),
     }), engine.expression(type.id))
     const size = blockShape(ctx, block)
-    const view = viewport.current ?? DEFAULT_VIEWPORT
-    const spot = at ?? freeSpot(screenToCanvas(view, { x: surfaceSize.current.width / 2 - size.width / 2, y: surfaceSize.current.height / 3 }), blockExtent(ctx, block, size, layout), rects())
+    const seen = view.viewport.current ?? DEFAULT_VIEWPORT
+    const { width, height } = view.surfaceSize.current
+    const spot = at ?? freeSpot(screenToCanvas(seen, { x: width / 2 - size.width / 2, y: height / 3 }), blockExtent(ctx, block, size, layout), rects())
     edit((p) => ({ ...p, program: { ...p.program, blocks: [...p.program.blocks, block] }, canvas: { ...p.canvas, blocks: { ...p.canvas.blocks, [id]: spot } } }))
     select(id)
   }
@@ -539,7 +541,7 @@ export function useBlocks(
   return {
     engine, catalog, ctx, program, layout, compiled, devices,
     selectedIds, selected, select, toggle, selectMany,
-    viewport, surfaceSize, paletteDrag,
+    view, paletteDrag,
     armed, arm: setArmed,
     selecting, setSelecting,
     /** What is selected on the canvas besides blocks. */

@@ -829,10 +829,10 @@ const deviceFrames = (catalog: ServiceCatalog, view: BoardView, device: DeviceIn
 
 /**
  * The devices what runs on the board names: the program, the actions, the start commands, the devices' configs, the
- * settings and the rows of their tables, the screens. Not the pins' names nor the Live power display, which are the
- * app's.
+ * settings and the rows of their tables, the screens. Not the pins' names, the Live power display nor the device canvas,
+ * which are the app's.
  */
-export const usedDevices = (part: BoardPart): ReadonlySet<number> => namedIds({ ...part, pinAliases: [], powerDisplay: [] }, 'device')
+export const usedDevices = (part: BoardPart): ReadonlySet<number> => namedIds({ ...part, pinAliases: [], powerDisplay: [], wiring: undefined }, 'device')
 
 /** A record the app writes: its id (sys_actions.md) and its frames. */
 export interface Section {
@@ -853,10 +853,20 @@ export const deviceSections = (catalog: ServiceCatalog, view: BoardView, board: 
 }
 
 /** What is wrong with the devices before they go to the board: an ID twice, a cycle of uses (the order is `creationOrder`'s), a controller without pins, a step the board cannot do. */
-export const deviceProblems = (part: BoardPart, catalog: ServiceCatalog, board: BoardDescriptor): string[] => {
-  const problems: string[] = []
+export const deviceProblems = (part: BoardPart, catalog: ServiceCatalog, board: BoardDescriptor): string[] => projectProblems(part, catalog, board).map((p) => p.text)
+
+/** A mistake of the project, and the device it is of (none: an action's). */
+export interface ProjectProblem {
+  readonly device?: number
+  readonly text: string
+}
+
+/** `deviceProblems`, each with its device. */
+export const projectProblems = (part: BoardPart, catalog: ServiceCatalog, board: BoardDescriptor): ProjectProblem[] => {
+  const all: ProjectProblem[] = []
   const devices = deviceList(part, catalog, board)
   devices.forEach((d, i) => {
+    const problems: string[] = []
     const twin = devices.findIndex((o) => o.id === d.id)
     if (twin !== i) problems.push(`${d.name} has the ID of ${devices[twin]!.name} (${d.id}).`)
     if (!d.type) problems.push(`${d.name}: no descriptor describes its type.`)
@@ -878,14 +888,15 @@ export const deviceProblems = (part: BoardPart, catalog: ServiceCatalog, board: 
       const wrong = stepProblem(catalog, devices, part.actions, step)
       if (wrong) problems.push(`${d.name}, start command ${wrong}`)
     }
+    all.push(...problems.map((text) => ({ device: d.id, text })))
   })
   for (const action of part.actions) {
     for (const step of action.steps) {
       const wrong = stepProblem(catalog, devices, part.actions, step)
-      if (wrong) problems.push(`Action ${action.name}, ${wrong}`)
+      if (wrong) all.push({ text: `Action ${action.name}, ${wrong}` })
     }
   }
-  return problems
+  return all
 }
 
 /** What an error policy can run beside the project's actions: the firmware's own, and its responses on the device itself. */

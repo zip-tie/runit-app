@@ -7,7 +7,7 @@ import type { LiveKind, PinHistory } from './livePins'
 import { defaultsDeviceId, isDisabledIntrMode, livePinRead, pinStartOf, pinStateOf, PIN_START_COMMANDS, answers } from './devices'
 import { EVENT_FOLLOW, pinEventFilter, pinEventMark } from './pinEvents'
 import type { PinEventMark } from './pinEvents'
-import type { DeviceInfo } from './devices'
+import type { DeviceInfo, DeviceOps } from './devices'
 import type { DevicesState } from './useDevices'
 
 /*
@@ -20,13 +20,55 @@ const REDRAW_MS = 250
 /** The least span of a voltage drawing: noise of a few millivolts stays flat. */
 const MIN_SPAN_V = 0.1
 
-const useLivePin = (device: DeviceInfo, pin: number, state: DevicesState): { readonly read?: LiveKind; readonly history: PinHistory; readonly now: number } => {
+/** How a pin can be read now, by what `ops` says its device answers (undefined: all its descriptor has); undefined: it cannot. */
+const readOf = (device: DeviceInfo, pin: number, state: DevicesState, ops: DeviceOps | undefined): LiveKind | undefined => {
+  if (!state.connected || state.live.get(device.id)?.state !== 'present') return undefined
   const io = state.catalog.contracts.get('IO')
   const modeDef = io?.commands.get(PIN_START_COMMANDS.mode)
-  const hasSetMode = !device.type?.pins?.fixedModes && (!modeDef || answers(state.catalog, state.ops, io!, modeDef, 'write'))
+  const hasSetMode = !device.type?.pins?.fixedModes && (!modeDef || answers(state.catalog, ops, io!, modeDef, 'write'))
+  return livePinRead(state.catalog, ops, device, pinStateOf(device, state.board, pin, hasSetMode, state.pinKinds))
+}
+
+/** A pin's last value and how it is read. */
+export interface PinValue {
+  readonly kind: LiveKind
+  readonly value: number | undefined
+}
+
+export const pinValueKey = (device: number, pin: number): string => `${device}/${pin}`
+
+/** The values of many pins now (`pinValueKey`), of those that can be read, followed while `on`. */
+export const usePinValues = (pins: readonly { readonly device: number; readonly pin: number }[], state: DevicesState, on: boolean): ReadonlyMap<string, PinValue> => {
+  const [values, setValues] = useState<ReadonlyMap<string, PinValue>>(new Map())
+  const { services, catalog } = state
+  // As text, so the watches stay while the same pins are read the same way.
+  const wanted = on
+    ? [...new Set(pins.flatMap(({ device, pin }) => {
+      const info = state.devices.find((d) => d.id === device)
+      const read = info && readOf(info, pin, state, undefined)
+      return read ? [`${device}/${pin}/${read}`] : []
+    }))].sort().join(' ')
+    : ''
+  useEffect(() => {
+    setValues((v) => (v.size === 0 ? v : new Map()))
+    if (wanted === '') return
+    const stops = wanted.split(' ').map((text) => {
+      const [device, pin, kind] = text.split('/') as [string, string, LiveKind]
+      const at = services.at(Number(device))
+      return at && LivePins.of(at.services.link).follow(catalog, at.device, kind, Number(pin), ({ samples }) => {
+        const value = samples[samples.length - 1]?.value
+        const key = pinValueKey(Number(device), Number(pin))
+        setValues((all) => (all.get(key)?.value === value && all.has(key) ? all : new Map(all).set(key, { kind, value })))
+      })
+    })
+    return () => { for (const stop of stops) stop?.() }
+  }, [services, catalog, wanted])
+  return values
+}
+
+const useLivePin = (device: DeviceInfo, pin: number, state: DevicesState): { readonly read?: LiveKind; readonly history: PinHistory; readonly now: number } => {
   // Only once the board said what the device answers: until then it may not have it.
-  const there = state.connected && state.live.get(device.id)?.state === 'present' && state.ops !== undefined
-  const read = there ? livePinRead(state.catalog, state.ops, device, pinStateOf(device, state.board, pin, hasSetMode, state.pinKinds)) : undefined
+  const read = state.ops === undefined ? undefined : readOf(device, pin, state, state.ops)
   const [history, setHistory] = useState<PinHistory>(NO_HISTORY)
   const [now, setNow] = useState(() => Date.now())
   const { services, catalog } = state

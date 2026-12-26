@@ -5,8 +5,9 @@ import type { ValueKind } from '@engine'
 import { MenuOption, OptionMenu, TypeLead } from '@ui/components'
 import type { PinTarget } from '../blocks'
 import { pinLead } from '../PathEditor'
-import { canvasToScreen } from './layout'
-import type { BlockShape, Point, Viewport } from './layout'
+import { canvasToScreen } from '@ui/canvas/geometry'
+import type { Point, Viewport } from '@ui/canvas/geometry'
+import type { BlockShape } from './layout'
 
 /** One thing a block can send on: an output or its When done. */
 export interface SourceChoice {

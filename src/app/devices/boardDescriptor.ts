@@ -67,6 +67,33 @@ export interface BoardPower {
   readonly rails: readonly { readonly id: string; readonly name: string; readonly regulator: number; readonly monitor?: PowerProbe; readonly min_mA: number; readonly description?: string }[]
 }
 
+/** What a pin of a connector is, as board.json names it. */
+export type TerminalPinKind = 'io' | 'analog_in' | 'pwm_out' | 'hbridge_out' | 'bus' | 'power_out' | 'power_in' | 'gnd'
+
+/** A pin of a connector: a pin of a device of the board (`at`), or one of a supply (`rail`: which regulator feeds it) or the ground. */
+export interface TerminalPin {
+  readonly name: string
+  readonly kind: TerminalPinKind
+  readonly at?: BoardPin
+  readonly rail?: string
+}
+
+/** A connector on the edge of the board (`terminals` of board.json): where wires go. */
+export interface BoardTerminal {
+  readonly id: string
+  readonly name: string
+  readonly type: string
+  readonly group: string
+  readonly description?: string
+  readonly pins: readonly TerminalPin[]
+}
+
+/** What board.json says of a board that no profile keeps, as no setting changes it: its connectors, and what its rails can give. */
+export interface BoardHardware {
+  readonly terminals: readonly BoardTerminal[]
+  readonly rails: readonly { readonly id: string; readonly min_mV: number; readonly max_mV: number }[]
+}
+
 /** Any board kind discovered from `common/board*.json` in the active descriptor bundle. */
 export type BoardKind = string
 
@@ -129,5 +156,24 @@ export const bundledBoard = (kind: BoardKind = defaultBoardKind()): BoardDescrip
       ...(usbOk && extOk ? { sourcePins: { usbOk, extOk } } : {}),
       rails: (json.power.rails ?? []).map((r) => ({ id: r.id, name: r.name, regulator: r.vreg_device, ...(r.monitor ? { monitor: r.monitor } : {}), min_mA: r.min_mA, ...(r.description ? { description: r.description } : {}) })),
     },
+  }
+}
+
+/** The hardware of a bundled board; undefined for a kind the app has no descriptor of (a board of the user's own). */
+export const boardHardware = (kind: BoardKind | undefined): BoardHardware | undefined => {
+  const json = kind === undefined ? undefined : (getRuntimeBundle().boards[boardKindToFile(kind)] as {
+    terminals?: (Omit<BoardTerminal, 'pins'> & { pins: { name: string; kind: TerminalPinKind; device?: number; pin?: number; channel?: number; rail?: string }[] })[]
+    power?: { rails?: { id: string; mV_min?: number; mV_max?: number }[] }
+  } | undefined)
+  if (!json) return undefined
+  return {
+    terminals: (json.terminals ?? []).map(({ id, name, type, group, description, pins }) => ({
+      id, name, type, group, ...(description ? { description } : {}),
+      pins: pins.map(({ name: pinName, kind: pinKind, device, pin, channel, rail }) => {
+        const number = pin ?? channel
+        return { name: pinName, kind: pinKind, ...(device !== undefined && number !== undefined ? { at: { device, pin: number } } : {}), ...(rail ? { rail } : {}) }
+      }),
+    })),
+    rails: (json.power?.rails ?? []).flatMap((r) => (r.mV_min !== undefined && r.mV_max !== undefined ? [{ id: r.id, min_mV: r.mV_min, max_mV: r.mV_max }] : [])),
   }
 }

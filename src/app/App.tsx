@@ -25,6 +25,7 @@ import { DevicesScreen } from './devices/DevicesScreen'
 import { DeviceLifecycleButtons, DeviceTestPanel, PinPanel } from './devices/DeviceTestPanel'
 import { useDevices } from './devices/useDevices'
 import type { DeviceSelection } from './devices/useDevices'
+import type { DeviceInfo } from './devices/devices'
 import { deviceList, isBuiltinType, pinAbout, remoteDeviceOf } from './devices/devices'
 import { storedBoard, useBoardProfile } from './devices/useBoardProfile'
 import type { PartState } from './devices/useBoardProfile'
@@ -89,6 +90,9 @@ import { defaultReadings, readablePower } from './power/powerDisplay'
 import type { CodeState } from './code/useCode'
 import { useScreens } from './screens/useScreens'
 import { useSimDisplay } from './sim/DisplayPicture'
+import { DeviceWiringCard } from './wiring/DeviceWiringCard'
+import { useWiring } from './wiring/useWiring'
+import { WiringCanvas } from './wiring/WiringCanvas'
 import { SimulatedHardware } from './sim/SimulatedHardware'
 import { noPictureText } from './sim/simView'
 import { RemoteDetails } from './remote/RemoteDetails'
@@ -116,7 +120,7 @@ import { SummaryCard } from './shell/SummaryCard'
 import { ToolbarButton } from './shell/ToolbarButton'
 import { leftViews, ViewButton, ViewTabs } from './shell/ViewTabs'
 import type { ViewName } from './shell/ViewTabs'
-import { CodeTools, ConsoleTools, RemoteBar, RemoteTools, ScreensTools } from './shell/ViewTools'
+import { CodeTools, ConsoleTools, RemoteBar, RemoteTools, ScreensTools, WiringTools } from './shell/ViewTools'
 
 /**
  * Code has two screens, switched by the first button of the action bar: the details (lists and forms) and the canvas (a drawing
@@ -303,6 +307,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   /** `next` in the centre, the left panel kept in its view. */
   const showCentre = useCallback((next: ViewName) => setCentre(next === leftView ? undefined : next), [leftView])
   const [codeMode, setCodeMode] = usePersistedChoice<ScreenMode>('runit.code.mode', SCREEN_MODES, 'details')
+  const [devicesMode, setDevicesMode] = usePersistedChoice<ScreenMode>('runit.devices.mode', SCREEN_MODES, 'details')
   // The bug button's panel (debug) takes the right panel the way the connection does; one covers the other.
   const [debugOpen, setDebugOpen] = useState(false)
   const covered = connectionOpen || debugOpen
@@ -441,6 +446,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const providers = useMemo(() => buildProviderRegistry({ live: routing.snapshot.providers, project: project.project, devices: devices.devices }), [routing.snapshot.providers, project.project, devices.devices])
   useEffect(() => usedIds.add(devices.writtenProgram), [usedIds, devices.writtenProgram])
   const blocks = useBlocks(project, code.engine, devices, usedIds, () => providers.freeFrom(FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER), providers.name)
+  const wiring = useWiring(project, devices, boardProfile.project.hardware)
   const [codePalette, setCodePalette] = usePersistedChoice<CodePalette>('runit.code.palette', CODE_PALETTES.map(([key]) => key), 'variables')
   const [screenPalette, setScreenPalette] = usePersistedChoice<ScreenPalette>('runit.screens.palette', SCREEN_PALETTES.map(([key]) => key), 'widgets')
   const [pickedScreenSource, setPickedScreenSource] = useState<ScreenSource | undefined>()
@@ -538,6 +544,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const settingsCards = tabSettings.map((s) => <SettingsSection key={s.service.id} {...(projectTab === POWER_TAB ? {} : { title: projectTab === BLUETOOTH_TAB ? 'Your own Bluetooth channels' : s.title })} section={s} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} routing={routing} />)
   // The Devices view's test panel: the selected device's operations, in the details panel while the connection is not open there.
   const testDevice = view === 'Devices' ? ed.selectedDevice : undefined
+  const selectedPart = ed.selectedDevice && wiring.parts.find((p) => p.device?.id === ed.selectedDevice!.id)
   const testId = testDevice?.id
   // The Code view's details panel: the selected block, else the selected variable.
   const codeBlock = view === 'Code' ? blocks.selected?.id : undefined
@@ -555,8 +562,10 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // follows the selection while it is open, and a double-click on a block or the toolbar's pencil opens it, or
   // hides it when it already shows that block (`toggleDetails`).
   const onCodeCanvas = view === 'Code' && codeMode === 'canvas'
+  // The device canvas is of the project; an action and the list of devices to add have no place on it.
+  const onDevicesCanvas = view === 'Devices' && !profileMode && devicesMode === 'canvas' && (devices.selection === undefined || devices.selection.kind === 'device')
   // The Screens view is a canvas too: the stage keeps its zoom while widgets are picked.
-  const onCanvas = onCodeCanvas || view === 'Screens' || view === 'Remote'
+  const onCanvas = onCodeCanvas || onDevicesCanvas || view === 'Screens' || view === 'Remote'
   const toggleDetails = (block?: string) => {
     const showing = panels.rightOpen && !covered && detailsKey !== undefined && (block === undefined || codeBlock === block)
     setConnectionOpen(false); setDebugOpen(false)
@@ -638,6 +647,12 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     rightButtons: 4 + shownRunButtons + (choices.length > 0 ? 1 : 0),
     pills: (behind ? 1 : 0) + (profileMode ? 1 : 0),
   })
+  // The button that switches a view between its lists and its drawing: Code's and Devices' own.
+  const [mode, setMode] = view === 'Code' ? [codeMode, setCodeMode] : [devicesMode, setDevicesMode]
+  const wiringCard = (device: DeviceInfo) => (
+    <DeviceWiringCard state={wiring} device={device} blocks={blocks.program.blocks.filter((b) => b.device === device.id).map((b) => ({ id: b.id, name: blocks.nameOf(b.id) ?? 'Block' }))}
+      onOpenBlock={(block) => { showCentre('Code'); blocks.select(block) }} {...(onDevicesCanvas ? { onOpenSettings: () => setDevicesMode('details') } : {})} />
+  )
   /** Opens the left panel; where the window has no room for both, the right one closes for it. */
   const openLeft = () => {
     if (!frame.leftFits) closeDetails()
@@ -739,10 +754,10 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
           label="Main screen"
           toolbar={
             <>
-              {view === 'Code' && (
+              {(view === 'Code' || (view === 'Devices' && !profileMode)) && (
                 // One button, a full touch target: it shows the screen it switches to.
-                <ToolbarButton className="bar-mode-toggle" label={codeMode === 'canvas' ? 'Show the details' : 'Show the canvas'} help="Switches between the lists and settings of this screen and its drawing." title={codeMode === 'canvas' ? 'Details: lists and settings' : 'Canvas: the drawing'} onClick={() => setCodeMode(codeMode === 'canvas' ? 'details' : 'canvas')}>
-                  {codeMode === 'canvas' ? <SlidersHorizontal aria-hidden="true" /> : <Workflow aria-hidden="true" />}
+                <ToolbarButton className="bar-mode-toggle" label={mode === 'canvas' ? 'Show the details' : 'Show the canvas'} help="Switches between the lists and settings of this screen and its drawing." title={mode === 'canvas' ? 'Details: lists and settings' : 'Canvas: the drawing'} onClick={() => setMode(mode === 'canvas' ? 'details' : 'canvas')}>
+                  {mode === 'canvas' ? <SlidersHorizontal aria-hidden="true" /> : <Workflow aria-hidden="true" />}
                 </ToolbarButton>
               )}
               <ToolbarButton label="Undo" help="Undoes the last change (Ctrl+Z)." title="Undo (Ctrl+Z)" disabled={!toUndo} onClick={runUndo}><Undo2 aria-hidden="true" /></ToolbarButton>
@@ -763,6 +778,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                   {view === 'Devices' && <DeviceLifecycleButtons device={ed.selectedDevice} state={ed} />}
                 </>
               )}
+              {onDevicesCanvas && <WiringTools wiring={wiring} connected={state === 'connected'} details={details} onTurn={selectedPart && (() => wiring.turn(selectedPart))} />}
               {view === 'Code' && <CodeTools blocks={blocks} canvas={codeMode === 'canvas'} details={details} />}
               {view === 'Console' && <ConsoleTools state={board} shown={consoleShown(board, jumps, consoleShow, consoleSubject)} onClear={() => clearConsole(board, jumps, consoleShow, consoleSubject)} />}
               {view === 'Screens' && <ScreensTools screens={screens} connected={state === 'connected'} details={details} {...(simBoard && screens.display ? { real: { on: pictured !== undefined, toggle: () => setRealPicture(!realPicture), ...(simDisplay ? {} : { none: noPictureText(devices.isPresent(screens.display.id)) }) } } : {})} />}
@@ -794,6 +810,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
             ? <ConsoleScreen state={board} jumps={jumps} show={consoleShow} subject={consoleSubject} onSubject={setConsoleSubject} />
             : view === 'Devices' && profileMode
             ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={boardEditor} /></div>
+            : onDevicesCanvas
+            ? <WiringCanvas state={wiring} devices={devices} {...(simBoard ? { hardware: simBoard } : {})} onOpenDetails={openDetails} />
             : view === 'Devices'
             ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenBoards={() => { openTab(BOARDS_TAB) }} /></div>
             : view === 'Code' && codeMode === 'details'
@@ -892,7 +910,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               <PowerLive onBoard={onBoard} layout="row" services={devices.services} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} />
               {!covered && testDevice && (ed.pinSelection?.device === testDevice.id
                 ? <PinPanel key={`${profileMode ? 'board' : 'app'}:${testDevice.id}/${ed.pinSelection.pin}`} device={testDevice} pin={ed.pinSelection.pin} state={ed} {...simulated(testDevice.id, ed.pinSelection.pin)} />
-                : <DeviceTestPanel key={`${profileMode ? 'board' : 'app'}:${testDevice.id}`} device={testDevice} state={ed} {...simulated(testDevice.id)} />)}
+                : <DeviceTestPanel key={`${profileMode ? 'board' : 'app'}:${testDevice.id}`} device={testDevice} state={ed} above={<>{!profileMode && wiringCard(testDevice)}{simulated(testDevice.id).above}</>} />)}
               {!covered && codeBlock !== undefined && <BlockDetails key={codeBlock} blocks={blocks} code={code} />}
               {!covered && codeVariable !== undefined && <VariableDetails code={code} />}
               {!covered && screenObject !== undefined && <ScreenDetails state={screens} program={project.project.program} others={others} catalog={code.engine.catalog} picked={pickedScreenSource} />}

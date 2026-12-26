@@ -98,5 +98,6 @@
     },
     "rails": []
   },
-  "platform": "esp32"
+  "platform": "esp32",
+  "hardware": "esp32_devkit"
 }

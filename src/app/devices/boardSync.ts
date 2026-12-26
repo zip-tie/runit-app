@@ -125,7 +125,7 @@ const linksOfBoard = (view: BoardView) => view.links.filter((l) => l.from === vi
  * screens show.
  */
 export const writtenText = (view: BoardView): string => {
-  const { canvas: _canvas, powerDisplay: _display, remote: _remote, id: _id, name: _name, ble: _ble, boards: _boards, links: _links, ...part } = view
+  const { canvas: _canvas, wiring: _wiring, powerDisplay: _display, remote: _remote, id: _id, name: _name, ble: _ble, boards: _boards, links: _links, ...part } = view
   const used = usedDevices(view)
   const kept = view.devices.filter((d) => d.board === undefined || used.has(d.id))
   return JSON.stringify({

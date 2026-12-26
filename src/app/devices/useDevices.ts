@@ -6,6 +6,7 @@ import type { CatalogEntry, LinkState, RunitLink } from '@backend'
 import type { BoardProfileState, PartState } from './useBoardProfile'
 import { serializeProfile } from '../project/projectFile'
 import type { BoardProfile, BoardView, ProjectAction, ProjectDevice, Step } from '../project/projectFile'
+import { withoutDevice } from '../wiring/projectWiring'
 import { profileDiff } from './profileDiff'
 import { boardRefs } from '../run/boardProgram'
 import { boardLinkKind } from '../linkedBoards/linkedBoards'
@@ -292,8 +293,8 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
   }, [edit, project.project, board, scope, elsewhere])
 
   const dropLocalDevice = useCallback((id: number) => {
-    // Its pins' names are its own and go with it; what else names it is a mistake the user is told of.
-    edit((p) => ({ ...p, devices: p.devices.filter((d) => d.id !== id), pinAliases: p.pinAliases.filter((a) => a.device !== id) }))
+    // Its pins' names and its place on the canvas are its own and go with it; what else names it is a mistake the user is told of.
+    edit((p) => ({ ...p, devices: p.devices.filter((d) => d.id !== id), pinAliases: p.pinAliases.filter((a) => a.device !== id), ...(p.wiring ? { wiring: withoutDevice(p.wiring, id) } : {}) }))
     setSelection((s) => (s?.kind === 'device' && s.id === id ? undefined : s))
   }, [edit])
 
