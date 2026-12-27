@@ -6,11 +6,13 @@
  *   protocol      the frame (the header of every frame, requests, answers, pushes, the session's control frames), the request of
  *                 any catalog command and its answer, the error record, the events, the watches' entries, the GATT table and ways
  *   errors        an error record read for a user: messages from errors.json, the instances it is about, the app's names
+ *   library       a package file (.runitpkg) read, and joined with the descriptors
  *   transport     the platform interface and the platforms: Web Bluetooth, MQTT, the simulated board's console; their framing
  *   sim           the simulated board's hardware: what a user sets on its inputs and sees on its outputs
  *   session       the commands, the link that keeps itself connected, the catalog's commands, the board's sessions, the watches,
  *                 the dead-man, the records, the errors kept for a user
  */
+export type { PackageAbout } from './bundle'
 export { getRuntimeBundle, initRuntimeBundle, onRuntimeBundleChange, packRuntimeBundle, setRuntimeBundle, unpackRuntimeBundle } from './bundle'
 export type { ActiveBundle, RuntimeBundlePayload } from './bundle'
 export { firmwareConst, firmwareField, firmwareString, firmwareStruct, getFirmware } from '@engine/generated/firmware'
@@ -22,7 +24,7 @@ export type { ErrorField, ErrorInfo, IdKindInfo, LinkDefinitions, OnboardAction,
 export { decodeFields, encodeFields, parseRanges, PayloadError, PIN_REF_SIZE, RAW_TYPES, rangesForConfig, rawWidth, readValue, withRanges } from './catalog/codec'
 export type { Choice, EnabledWhen, FieldInput, FieldRanges, FieldRecord, FieldValue, FieldValues, Layout, PinRef, RawType, WireField } from './catalog/codec'
 export { isMirror, ServiceCatalog, sideOf, sidesOf } from './catalog/services'
-export type { CatalogEntry, CommandDef, CommandSide, ControllerKindId, DeviceChannels, DeviceControllerSpec, DeviceLack, DevicePins, DevicePreset, DescriptorFile, EntryKind, EventDef, Returns, ReturnsLead, Side } from './catalog/services'
+export type { CatalogEntry, CommandDef, CommandSide, ControllerKindId, DeviceChannels, DeviceControllerSpec, DeviceLack, DevicePins, DevicePreset, DescriptorFile, EntryKind, EventDef, PowerPin, Returns, ReturnsLead, Side, SupplyRange } from './catalog/services'
 export { errorText } from './errorText'
 export { decodeFrame, decodeHello, encodeControl, encodeFrame, encodeHello, encodeRequest, frameRequest, requestFrame } from './protocol/frame'
 export type { Frame, FrameHeader, Hello, Request } from './protocol/frame'
@@ -70,5 +72,13 @@ export { WATCH_HEAD, Watches } from './session/watches'
 export type { FollowSpec, WatchHandler, WatchSpec } from './session/watches'
 export { ACTIONS_COMMANDS, crc32, frameImage, listRecords, parseImage, readRecord, recordInfo, recordMaxBytes, removeRecord, runRecord, storeRecord } from './session/records'
 export type { RecordInfo } from './session/records'
+export { restartBoard } from './session/restart'
+export { readFirmware, updateFirmware, updateInfo } from './session/update'
+export type { FirmwareFile, UpdateInfo, UpdateOptions, UpdateProgress, UpdateStep } from './session/update'
+export { installImage, installPlan, listPackages, removePackage } from './session/packages'
+export type { InstallOptions, InstallStep, InstallTarget, PackageRole, PackageSlot } from './session/packages'
+export { conflictOf, withPackages } from './library/merge'
+export { compareVersions, readPackage } from './library/packageFile'
+export type { PackageFile, PackageImage } from './library/packageFile'
 export { ErrorLog } from './session/errorlog'
 export type { ErrorEntry, ErrorFilter, ErrorLogOptions, SeenRecords } from './session/errorlog'

@@ -39,6 +39,8 @@ export interface OpenHandlers {
 
 export interface BlePlatform {
   readonly available: boolean
+  /** The board is a program: it takes the packages' models of their chips too. */
+  readonly simulated?: boolean
   /** The platform's chooser (a user gesture is needed); only boards that advertise the runIT service are offered. */
   requestDevice(): Promise<BleDeviceRef>
   /** Boards this app was allowed to use before: they can be opened again with no chooser. */

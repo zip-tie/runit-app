@@ -13,6 +13,7 @@ import type {
   EntryKind,
   EventDef,
   PinsVariant,
+  PowerPin,
   Returns,
   ReturnsLead,
   Side,
@@ -34,9 +35,11 @@ export type {
   EntryKind,
   EventDef,
   PinsVariant,
+  PowerPin,
   Returns,
   ReturnsLead,
   Side,
+  SupplyRange,
 } from './serviceTypes'
 
 /*
@@ -51,6 +54,19 @@ const obj = (v: unknown): Json | undefined => (v && typeof v === 'object' && !Ar
 const arr = (v: unknown): readonly unknown[] => (Array.isArray(v) ? v : [])
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+
+/** One entry of a device's `power_pins`. */
+const powerPinOf = (raw: unknown): PowerPin[] => {
+  const json = obj(raw)
+  const name = str(json?.name)
+  const kind = str(json?.kind)
+  if (!name || !kind) return []
+  const volts = obj(json!.voltage_mV)
+  const min = num(volts?.min)
+  const max = num(volts?.max)
+  const nominal = num(volts?.nominal)
+  return [{ name, kind, ...(min !== undefined && max !== undefined ? { voltage: { min, max, ...(nominal !== undefined ? { nominal } : {}) } } : {}) }]
+}
 
 /** One entry of a device's `lacks`: `CURRENT`, or `CURRENT:read` for one side. */
 const lackOf = (raw: unknown): DeviceLack[] => {
@@ -231,12 +247,14 @@ export class ServiceCatalog {
     const channelsJson = obj(obj(json.provides)?.channels)
     const channelCount = num(channelsJson?.count)
     const channelLabels = arr(channelsJson?.labels).filter((l): l is string => typeof l === 'string')
+    const channelUnits = arr(channelsJson?.units).filter((u): u is string => typeof u === 'string')
     const channelsByConfig = parseByConfig(obj(channelsJson?.by_config))
     const configJson = obj(json.config)
     const serviceRecord = this.recordOf(json.record, problem)
     const ctrlJson = obj(json.controller)
     const ctrlKind = str(ctrlJson?.kind)
     const ctrlPort = str(ctrlJson?.port_field)
+    const pinModes = arr(pinsJson?.pin_modes).map(obj).map((group) => ({ pins: arr(group?.pins).filter((n): n is number => typeof n === 'number'), modes: arr(group?.modes).filter((m): m is string => typeof m === 'string') }))
     const controller: DeviceControllerSpec | undefined =
       (ctrlKind === 'uart' || ctrlKind === 'i2c' || ctrlKind === 'spi') && ctrlPort ? { kind: ctrlKind, portField: ctrlPort } : undefined
     const entry: CatalogEntry = {
@@ -256,10 +274,13 @@ export class ServiceCatalog {
       ...(kind === 'device' && arr(json.lacks).length > 0 ? { lacks: arr(json.lacks).flatMap(lackOf) } : {}),
       ...(kind === 'device' && configJson ? { config: this.layout(configJson, `config`, problem, num(configJson.size)) } : {}),
       ...(kind === 'device' && pinCount !== undefined
-        ? { pins: { count: pinCount, ...(arr(pinsJson?.absent).length > 0 ? { absent: arr(pinsJson?.absent).filter((n): n is number => typeof n === 'number') } : {}), ...(pinLabels.length > 0 ? { labels: pinLabels } : {}), modes: arr(pinsJson?.modes).filter((m): m is string => typeof m === 'string'), ...(typeof pinsJson?.default_mode === 'string' ? { defaultMode: pinsJson.default_mode } : {}), ...(pinsJson?.fixed_modes === true ? { fixedModes: true } : {}), ...(byConfig ? { byConfig } : {}) } }
+        ? { pins: { count: pinCount, ...(arr(pinsJson?.absent).length > 0 ? { absent: arr(pinsJson?.absent).filter((n): n is number => typeof n === 'number') } : {}), ...(pinLabels.length > 0 ? { labels: pinLabels } : {}), modes: arr(pinsJson?.modes).filter((m): m is string => typeof m === 'string'), ...(pinModes.length > 0 ? { pinModes } : {}), ...(typeof pinsJson?.default_mode === 'string' ? { defaultMode: pinsJson.default_mode } : {}), ...(pinsJson?.fixed_modes === true ? { fixedModes: true } : {}), ...(byConfig ? { byConfig } : {}) } }
         : {}),
-      ...(kind === 'device' && channelCount !== undefined ? { channels: { count: channelCount, ...(channelLabels.length > 0 ? { labels: channelLabels } : {}), ...(channelsByConfig ? { byConfig: channelsByConfig } : {}) } } : {}),
+      ...(kind === 'device' && channelCount !== undefined ? { channels: { count: channelCount, ...(channelLabels.length > 0 ? { labels: channelLabels } : {}), ...(channelUnits.length > 0 ? { units: channelUnits } : {}), ...(channelsByConfig ? { byConfig: channelsByConfig } : {}) } } : {}),
       ...(kind === 'device' && Object.keys(parseRanges(json.ranges)).length > 0 ? { ranges: parseRanges(json.ranges) } : {}),
+      ...(str(json.datasheet)?.startsWith('https://') ? { datasheet: str(json.datasheet) } : {}),
+      ...(kind === 'device' && arr(json.power_pins).length > 0 ? { powerPins: arr(json.power_pins).flatMap(powerPinOf) } : {}),
+      ...(kind === 'device' && num(obj(json.electrical)?.max_current_mA) !== undefined ? { maxCurrentMa: num(obj(json.electrical)?.max_current_mA) } : {}),
       ...(kind === 'device' && arr(json.presets).length > 0
         ? {
             presets: arr(json.presets).flatMap((p) => {

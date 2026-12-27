@@ -1,7 +1,7 @@
 import { errorText } from '@backend'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Cpu, RefreshCw, Trash2, Upload, Usb, X } from 'lucide-react'
-import { ActionRow, Badge, Button, Card, ChoiceField, Dialog, FieldError, FormGrid, FormRow, ScreenNote, Switch } from '@ui/components'
+import { ActionRow, Badge, Button, Card, ChoiceField, Dialog, FieldError, FormGrid, FormRow, ProgressBar, ScreenNote, Switch } from '@ui/components'
 import { desktop } from '../desktop'
 import type { SerialPortChoice } from '../desktop'
 import { flashFirmware, loadFirmwareManifest, webSerialSupported } from './flasher'
@@ -219,17 +219,7 @@ export function FirstFlashCard() {
         )}
       </ActionRow>
 
-      {progress && (
-        <div className="first-flash-progress">
-          <div className="first-flash-progress-head">
-            <span>{progress.stage}</span>
-            <span>{Math.round(progress.fraction * 100)} %</span>
-          </div>
-          <div className="first-flash-bar">
-            <div className="first-flash-bar-fill" style={{ width: `${Math.round(progress.fraction * 100)}%` }} />
-          </div>
-        </div>
-      )}
+      {progress && <ProgressBar label={progress.stage} fraction={progress.fraction} />}
 
       {error && <FieldError>{error}</FieldError>}
 

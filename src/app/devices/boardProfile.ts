@@ -183,6 +183,13 @@ export const writeBoardProfile = async (link: RunitLink, catalog: ServiceCatalog
   else if (await storedRecord(link, catalog)) await removeRecord(link, catalog, BOARD_RECORD_ID)
 }
 
+/** Takes the profile off the board: after a restart it makes no devices of its own. */
+export const eraseBoardProfile = async (link: RunitLink, catalog: ServiceCatalog): Promise<void> => {
+  // The JSON first: a board without it is given the project's profile when it connects, whatever ends this half way.
+  await link.request(serviceCall(catalog, BOARD_SERVICE, 'JSON_ERASE').request, { label: 'BOARD JSON_ERASE' })
+  if (await storedRecord(link, catalog)) await removeRecord(link, catalog, BOARD_RECORD_ID)
+}
+
 /** The profile the board keeps as JSON; none when it keeps none (or not one this app reads). */
 export const readBoardProfile = async (link: RunitLink, catalog: ServiceCatalog): Promise<BoardProfile | undefined> => {
   const info = await jsonInfo(link, catalog)

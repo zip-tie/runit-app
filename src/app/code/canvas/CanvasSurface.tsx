@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
-import { Crosshair, Minus, Plus, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { draftForVariable, newBlock, toPath } from '@engine'
 import type { BlockInstance, ObjectPath, PathStep, Source } from '@engine'
 import { OptionMenu } from '@ui/components'
@@ -17,13 +16,17 @@ import { CanvasScopes } from './CanvasScopes'
 import { CanvasWires } from './CanvasWires'
 import { FreeChip } from './FreeChip'
 import { useLive } from '../../run/live'
-import { blockExtent, blockRect, blockShape, canvasToScreen, CHIP_HEIGHT, CHIP_WIDTH, chipFor, collides, extentRect, fitView, GRID, nearestFreeSpot, overlaps, panInto, positionOf, screenToCanvas, snapPoint, zoomAt } from './layout'
-import { DEFAULT_VIEWPORT } from './layout'
-import type { BlockShape, Point, Rect, Viewport } from './layout'
+import { blockExtent, blockRect, blockShape, CHIP_HEIGHT, CHIP_WIDTH, chipFor, positionOf } from './layout'
+import { canvasToScreen, collides, extentRect, GRID, nearestFreeSpot, overlaps, screenToCanvas, snapPoint } from '@ui/canvas/geometry'
+import type { Point, Rect } from '@ui/canvas/geometry'
+import { CLICK_SLOP, gridStyle, usePanZoom, worldStyle } from '@ui/canvas/usePanZoom'
+import { ZoomBar } from '@ui/canvas/ZoomBar'
+import type { BlockShape } from './layout'
 import { LinkWindows, PinRow, windowSpot } from './LinkWindows'
 import { onlyWay } from './onlyWay'
 import { scopesOf } from './scopes'
 import type { PickerRow, SourceChoice } from './LinkWindows'
+import '@ui/canvas/canvas.css'
 import './Canvas.css'
 
 /*
@@ -38,14 +41,8 @@ import './Canvas.css'
  * pins are offered; onto the open canvas, it stays there as a free chip.
  */
 
-/** Every MAJOR-th grid point is drawn stronger. */
-const MAJOR = 5
-const WHEEL_ZOOM = 0.0015
-const BUTTON_ZOOM = 1.25
 /** Where a dropped block's corner sits from the pointer: the pointer holds its header. */
 const GRAB = { x: 24, y: 14 }
-/** A press that moves less than this is a click. */
-const CLICK_SLOP = 4
 /** How long after a tap a second click still makes a double-click (the windows of a link wait for it). */
 const DOUBLE_CLICK_MS = 260
 /** Width of the menu that asks which pin a dropped variable or wire goes on. */
@@ -78,19 +75,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   const { ctx, program, layout, selectedIds } = blocks
   const list = program.blocks
   const errors = useErrors()
-  const surfaceRef = useRef<HTMLDivElement>(null)
-  // Drawn from this state; the ref is what handlers read between renders, and `blocks` keeps it for the next time the canvas shows.
-  const [viewport, setViewportState] = useState<Viewport>(blocks.viewport.current ?? DEFAULT_VIEWPORT)
-  const viewportRef = useRef(viewport)
-  const setViewport = (next: Viewport) => {
-    viewportRef.current = next
-    blocks.viewport.current = next
-    setViewportState(next)
-  }
   const [ghost, setGhost] = useState<{ at: Point; shape?: BlockShape }>()
-  const pressAt = useRef<Point | undefined>(undefined)
-  const pointers = useRef(new Map<number, Point>())
-  const [panning, setPanning] = useState(false)
   const [cursor, setCursor] = useState<Point>()
   const [draft, setDraft] = useState<{ from: { block: string; pin: BlockPin }; at: Point }>()
   const [picker, setPicker] = useState<Picker>()
@@ -123,63 +108,17 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
     blocks.add(placement, block ? nearestFreeSpot(wanted, extentOf(block), list.map(takenBy)) : snapPoint(wanted))
   }
   const scopes = useMemo(() => scopesOf(ctx.catalog, list, (b) => blockRect(positionOf(layout, list, b.id), shapes.get(b.id)!)), [ctx.catalog, list, layout, shapes])
-  // The selected block, for the resize observer (it reads it when a panel opens, after this render).
-  const latest = useRef<{ selected?: { at: Point; width: number } }>({})
   const selectedBlock = selectedIds.length === 1 ? list.find((b) => b.id === selectedIds[0]) : undefined
-  latest.current = { selected: selectedBlock && { at: place(selectedBlock.id), width: shapeOf(selectedBlock).width } }
+  const view = usePanZoom({ kept: blocks.view, content: () => list.map(takenBy), keep: () => selectedBlock && rectOf(selectedBlock) })
+  const { surface: surfaceRef, viewport, panning, local } = view
   const byId = (id: string) => list.find((b) => b.id === id)
   const label = (s: Source) => sourceLabel(ctx, s)
-
-  // First shown in this session: all the blocks (the origin when there are none).
-  useLayoutEffect(() => {
-    if (blocks.viewport.current) return
-    const surface = surfaceRef.current
-    if (!surface) return
-    setViewport(fitView(list.map(takenBy), { width: surface.clientWidth, height: surface.clientHeight }))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // The middle of the view, for blocks added by a click in the palette.
-  useEffect(() => {
-    const surface = surfaceRef.current
-    if (!surface || typeof ResizeObserver === 'undefined') return
-    // The surface narrows and widens with the panels beside it: the blocks stay where they are on the screen. Only a move of the
-    // surface's own corner (the left panel resized) is made up for; a panel opening on the right just covers less or more.
-    // The selected block is the exception: a panel that would cover it moves the view just enough to keep it in sight.
-    let corner = surface.getBoundingClientRect()
-    const observer = new ResizeObserver(() => {
-      const before = blocks.surfaceSize.current
-      const size = { width: surface.clientWidth, height: surface.clientHeight }
-      blocks.surfaceSize.current = size
-      const now = surface.getBoundingClientRect()
-      const dx = now.left - corner.left
-      const dy = now.top - corner.top
-      corner = now
-      let view = viewportRef.current
-      if (dx || dy) view = { ...view, x: view.x - dx, y: view.y - dy }
-      const keep = latest.current.selected
-      if (keep && size.width < before.width) {
-        const left = keep.at.x * view.zoom + view.x
-        const right = (keep.at.x + keep.width) * view.zoom + view.x
-        const over = right - (size.width - 16)
-        if (over > 0) view = { ...view, x: view.x - Math.min(over, Math.max(0, left - 16)) }
-      }
-      if (view === viewportRef.current) return
-      setViewport(view)
-    })
-    observer.observe(surface)
-    return () => observer.disconnect()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   // Stepped by block, the board waits before the next one: it is brought into view.
   const next = useLive().next
   useEffect(() => {
     const block = next === undefined ? undefined : byId(next)
-    const surface = surfaceRef.current
-    if (!block || !surface) return
-    const view = panInto(viewportRef.current, takenBy(block), { width: surface.clientWidth, height: surface.clientHeight })
-    if (view !== viewportRef.current) setViewport(view)
+    if (block) view.show(takenBy(block))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [next])
 
@@ -224,24 +163,6 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
-
-  const local = (clientX: number, clientY: number): Point => {
-    const rect = surfaceRef.current!.getBoundingClientRect()
-    return { x: clientX - rect.left, y: clientY - rect.top }
-  }
-
-  // Wheel zoom needs a listener that is not passive, to keep the page from scrolling.
-  useEffect(() => {
-    const surface = surfaceRef.current
-    if (!surface) return
-    const onWheel = (event: WheelEvent) => {
-      event.preventDefault()
-      setViewport(zoomAt(viewportRef.current, Math.exp(-event.deltaY * WHEEL_ZOOM), local(event.clientX, event.clientY)))
-    }
-    surface.addEventListener('wheel', onWheel, { passive: false })
-    return () => surface.removeEventListener('wheel', onWheel)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   const blockAt = (point: Point, except?: string): BlockInstance | undefined =>
     [...list].reverse().find((b) => {
@@ -294,7 +215,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
       return true
     }
     if (options.ask === false) return false
-    const over = blockAt(screenToCanvas(viewportRef.current, local(clientX, clientY)))
+    const over = blockAt(view.toCanvas(clientX, clientY))
     if (!over) return false
     setPicker({ source, block: over.id, label: label(source), ...(options.moveFrom ? { moveFrom: options.moveFrom } : {}) })
     return true
@@ -302,7 +223,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
 
   /** Where a free chip lands when it is let go on the open canvas: the pointer holds its middle. */
   const chipSpot = (clientX: number, clientY: number): Point => {
-    const at = screenToCanvas(viewportRef.current, local(clientX, clientY))
+    const at = view.toCanvas(clientX, clientY)
     return snapPoint({ x: at.x - CHIP_WIDTH / 2, y: at.y - CHIP_HEIGHT / 2 })
   }
 
@@ -314,13 +235,10 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
     setPicker(undefined)
     setLink(undefined)
     clearPicks()
-    event.currentTarget.setPointerCapture(event.pointerId)
-    const point = local(event.clientX, event.clientY)
-    pointers.current.set(event.pointerId, point)
-    pressAt.current = pointers.current.size === 1 ? point : undefined
     // Shift or the select tool: one finger draws a box instead of panning; a second finger still pinches.
-    if (pointers.current.size === 1 && (event.shiftKey || blocks.selecting)) setMarquee({ from: point, to: point })
-    else setPanning(true)
+    const boxing = event.shiftKey || blocks.selecting
+    const { at, alone } = view.press(event, !boxing)
+    if (alone && boxing) setMarquee({ from: at, to: at })
   }
 
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -333,35 +251,20 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
       }
       return
     }
-    if (chipDraft) return setChipDraft({ ...chipDraft, at: screenToCanvas(viewportRef.current, point) })
-    if (draft) return setDraft({ ...draft, at: screenToCanvas(viewportRef.current, point) })
-    const previous = pointers.current.get(event.pointerId)
-    if (!previous) return
-    const others = [...pointers.current].filter(([id]) => id !== event.pointerId).map(([, at]) => at)
-    pointers.current.set(event.pointerId, point)
-    if (marquee) {
-      if (others.length === 0) return setMarquee({ from: marquee.from, to: point })
-      setMarquee(undefined)
-      setPanning(true)
-    }
-    const current = viewportRef.current
-    if (others.length === 1) {
-      // Pinch: zoom by the change in finger distance around their midpoint, pan by the midpoint's move.
-      const other = others[0]!
-      const before = Math.hypot(previous.x - other.x, previous.y - other.y)
-      const after = Math.hypot(point.x - other.x, point.y - other.y)
-      const middle = { x: (point.x + other.x) / 2, y: (point.y + other.y) / 2 }
-      const zoomed = before > 0 ? zoomAt(current, after / before, middle) : current
-      setViewport({ ...zoomed, x: zoomed.x + (point.x - previous.x) / 2, y: zoomed.y + (point.y - previous.y) / 2 })
-    } else if (others.length === 0) {
-      setViewport({ ...current, x: current.x + point.x - previous.x, y: current.y + point.y - previous.y })
-    }
+    if (chipDraft) return setChipDraft({ ...chipDraft, at: view.fromSurface(point) })
+    if (draft) return setDraft({ ...draft, at: view.fromSurface(point) })
+    const fingers = view.fingers(event)
+    if (fingers === 0) return
+    const boxing = marquee !== undefined && fingers === 1
+    if (boxing) setMarquee({ from: marquee.from, to: point })
+    else if (marquee) setMarquee(undefined)
+    view.move(event, boxing)
   }
 
   /** The blocks a box drawn on the screen touches join the selection. */
   const selectInside = (a: Point, b: Point) => {
-    const from = screenToCanvas(viewportRef.current, { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) })
-    const to = screenToCanvas(viewportRef.current, { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) })
+    const from = view.fromSurface({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) })
+    const to = view.fromSurface({ x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) })
     const box = { x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y }
     const inside = list.filter((block) => overlaps(rectOf(block), box))
     blocks.selectMany(inside.map((block) => block.id), true)
@@ -401,43 +304,35 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
         setDraft(undefined)
         return
       }
-      const over = blockAt(screenToCanvas(viewportRef.current, local(event.clientX, event.clientY)), draft.from.block)
+      const over = blockAt(view.toCanvas(event.clientX, event.clientY), draft.from.block)
       const only = over && !message && onlyWay([{ key: 'wire' }], rowsInto(over, source))
       if (only) blocks.update(over.id, (b) => connectWithFlow(ctx.catalog, list, b, only.target, source))
       else if (over) setPicker({ source, block: over.id, label: label(source) })
       setDraft(undefined)
       return
     }
-    const press = pressAt.current
-    if (press && pointers.current.size === 1 && pointers.current.has(event.pointerId)) {
-      const end = local(event.clientX, event.clientY)
-      if (Math.hypot(end.x - press.x, end.y - press.y) < CLICK_SLOP) {
-        // A block picked in the palette lands where the canvas is clicked (the pointer holds its header).
-        if (blocks.armed) {
-          const under = screenToCanvas(viewportRef.current, end)
-          addAt(blocks.armed, { x: under.x - GRAB.x, y: under.y - GRAB.y })
-          blocks.arm(undefined)
-        } else {
-          // A click on the empty canvas clears the selection, and lets go of a variable picked in the tree.
-          blocks.select(undefined)
-          if (picked) onPickedUsed?.()
-          onBackgroundClick?.()
-        }
-      } else if (marquee) selectInside(marquee.from, end)
-    }
-    pressAt.current = undefined
-    pointers.current.delete(event.pointerId)
+    const press = view.release(event)
+    if (press?.click) {
+      // A block picked in the palette lands where the canvas is clicked (the pointer holds its header).
+      if (blocks.armed) {
+        const under = view.fromSurface(press.to)
+        addAt(blocks.armed, { x: under.x - GRAB.x, y: under.y - GRAB.y })
+        blocks.arm(undefined)
+      } else {
+        // A click on the empty canvas clears the selection, and lets go of a variable picked in the tree.
+        blocks.select(undefined)
+        if (picked) onPickedUsed?.()
+        onBackgroundClick?.()
+      }
+    } else if (press && marquee) selectInside(marquee.from, press.to)
     setMarquee(undefined)
-    if (!pointers.current.size) {
-      setPanning(false)
-    }
   }
 
   const startWire = (block: string, pin: BlockPin, event: React.PointerEvent) => {
     surfaceRef.current?.setPointerCapture(event.pointerId)
     setMark(undefined)
     setPicker(undefined)
-    setDraft({ from: { block, pin }, at: screenToCanvas(viewportRef.current, local(event.clientX, event.clientY)) })
+    setDraft({ from: { block, pin }, at: view.toCanvas(event.clientX, event.clientY) })
   }
 
   const pick = (target: PinTarget) => {
@@ -480,27 +375,10 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
 
   // A block dragged from the palette: where its corner would land.
   const dropPoint = (event: React.DragEvent): Point => {
-    const under = screenToCanvas(viewport, local(event.clientX, event.clientY))
+    const under = view.toCanvas(event.clientX, event.clientY)
     return snapPoint({ x: under.x - GRAB.x, y: under.y - GRAB.y })
   }
 
-  const zoomButton = (factor: number) => {
-    const rect = surfaceRef.current!.getBoundingClientRect()
-    setViewport(zoomAt(viewportRef.current, factor, { x: rect.width / 2, y: rect.height / 2 }))
-  }
-  const recenter = () => {
-    const rect = surfaceRef.current!.getBoundingClientRect()
-    setViewport(fitView(list.map(takenBy), rect))
-  }
-
-  const cell = GRID * viewport.zoom
-  // Dots on the grid points (each layer shifted half a tile so a dot sits on the origin); the minor dots drop out when they would crowd.
-  const layers = [{ size: cell * MAJOR, color: 'var(--canvas-dot-major)', radius: 1.4 }, ...(cell >= 8 ? [{ size: cell, color: 'var(--canvas-dot)', radius: 1 }] : [])]
-  const gridStyle: CSSProperties = {
-    backgroundImage: layers.map((l) => `radial-gradient(circle, ${l.color} ${l.radius}px, transparent ${l.radius + 0.4}px)`).join(', '),
-    backgroundSize: layers.map((l) => `${l.size}px ${l.size}px`).join(', '),
-    backgroundPosition: layers.map((l) => `${viewport.x - l.size / 2}px ${viewport.y - l.size / 2}px`).join(', '),
-  }
   const pointed = cursor && screenToCanvas(viewport, cursor)
   const marker = pointed && canvasToScreen(viewport, snapPoint(pointed))
   // A block picked in the palette: its outline follows the pointer until a click places it.
@@ -557,7 +435,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   // The pin menu is a window over the block, as wide as it (at least PICKER_WIDTH), kept inside the canvas.
   const pickerMessage = messageSource(ctx, picker?.source)
   const pickerRows = pickerPins ? (pickerMessage ? 3 : 1) + pickerPins.inputs.length + (picker?.source.kind === 'variable' ? pickerPins.outputs.length : 0) : 0
-  const pickerSpot = pickerBlock && windowSpot(place(pickerBlock.id), shapeOf(pickerBlock), viewport, blocks.surfaceSize.current, pickerRows, PICKER_WIDTH)
+  const pickerSpot = pickerBlock && windowSpot(place(pickerBlock.id), shapeOf(pickerBlock), viewport, blocks.view.surfaceSize.current, pickerRows, PICKER_WIDTH)
   const failed = (id: string) => errors?.console.aboutTarget((t) => isBlockTarget(t, id)).some((e) => !e.read) ?? false
   const problem = (id: string) => blockDiagnostics(blocks.compiled.diagnostics, id).filter((d) => d.severity === 'error').map((d) => d.message).join(' ') || undefined
 
@@ -565,7 +443,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
     <div
       ref={surfaceRef}
       className={`canvas-surface ${panning ? 'is-panning' : ''} ${blocks.armed ? 'is-placing' : ''} ${blocks.selecting && !panning ? 'is-selecting' : ''}`}
-      style={gridStyle}
+      style={gridStyle(viewport)}
       aria-label="Canvas"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -605,7 +483,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
         if (placement.type) addAt(placement, dropPoint(event))
       }}
     >
-      <div className="canvas-world" style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})` }}>
+      <div className="canvas-world" style={worldStyle(viewport)}>
         <div className="canvas-origin" aria-hidden="true" />
         <CanvasScopes scopes={scopes} />
         <CanvasWires
@@ -703,7 +581,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
               onWireStart={(event) => {
                 surfaceRef.current?.setPointerCapture(event.pointerId)
                 setPicker(undefined)
-                setChipDraft({ id: chip.id, at: screenToCanvas(viewportRef.current, local(event.clientX, event.clientY)) })
+                setChipDraft({ id: chip.id, at: view.toCanvas(event.clientX, event.clientY) })
               }}
             />
           )
@@ -746,7 +624,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
           chosen={chosen}
           rows={linkRows}
           viewport={viewport}
-          bounds={blocks.surfaceSize.current}
+          bounds={blocks.view.surfaceSize.current}
           onChoose={(index) => index !== chosen && setLink({ from: link.from, to: link.to, source: index })}
           field={sentMessage ? <MessageField key={`${link.from}:${sent.key}`} source={sentMessage} label={`Field of ${sent.label} to send`} autoFocus onChange={(steps) => setLink({ ...link, field: steps ?? 'wrong' })} /> : undefined}
           onPick={linkInto}
@@ -761,13 +639,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
       {picked && !blocks.armed && !picker && <div className="canvas-hint is-placing" aria-hidden="true">Click a block to put {label({ kind: 'variable', path: picked })} on one of its pins · a click on the empty canvas lets it go</div>}
       {blocks.armed && armedType && <div className="canvas-hint is-placing" aria-hidden="true">Click where {armedType.alias} goes · Esc puts it back</div>}
       {list.length === 0 && !ghost && !blocks.armed && <div className="canvas-hint" aria-hidden="true">Pick a block in the palette (Blocks, on the left), then click here; or drag it here · drag the background to move, scroll or pinch to zoom</div>}
-      <div className="canvas-zoom" role="toolbar" aria-label="Zoom">
-        <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomButton(1 / BUTTON_ZOOM)}><Minus aria-hidden="true" /></button>
-        <button type="button" className="canvas-zoom-value" title="Back to 100 %" onClick={() => zoomButton(1 / viewport.zoom)}>{`${Math.round(viewport.zoom * 100)}%`}</button>
-        <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => zoomButton(BUTTON_ZOOM)}><Plus aria-hidden="true" /></button>
-        <button // ui-raw: an icon of the canvas's zoom bar, which styles its own buttons
-          type="button" aria-label="Show all blocks" title="Show all the blocks, at 100 % at most" onClick={recenter}><Crosshair aria-hidden="true" /></button>
-      </div>
+      <ZoomBar view={view} showAll="Show all the blocks" />
     </div>
   )
 }

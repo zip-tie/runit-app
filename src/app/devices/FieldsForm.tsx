@@ -5,7 +5,7 @@ import { BitmaskField, BytesField, ColorListField } from '@ui/framework'
 import { bundledServiceCatalog, PIN_REF_SIZE } from '@backend'
 import type { FieldInput, FieldValues, Layout, PinRef, WireField } from '@backend'
 import { colorFields, joinColor, splitColor } from './colorParts'
-import { boardDeviceId, deviceChannels, devicePins, forConfig, isBuiltinType, mayOffer, pinList, noPinReady, offersMember, pinChoiceLabel, pinHint, pinNamer, pinNumber, pinNotes, pinReady, pinUsers } from './devices'
+import { boardDeviceId, channelChoices, devicePins, forConfig, isBuiltinType, mayOffer, pinList, noPinReady, offersMember, pinCan, pinChoiceLabel, pinHint, pinNamer, pinNumber, pinNotes, pinReady, pinUsers } from './devices'
 import type { DeviceInfo } from './devices'
 import { choiceInput, fieldValue, isFieldEnabled, isMissing } from './fields'
 import type { FieldChoice } from './fields'
@@ -39,15 +39,15 @@ const PIN_NONE = bundledServiceCatalog().pinNone
 
 const WIDTH: Partial<Record<string, number>> = { u8: 1, i8: 1, u16: 2, i16: 2, u32: 4, i32: 4, u64: 8, i64: 8, float: 4, double: 8 }
 
-/** The pins of device `d` a reference may take: free ones only (not used by another device, not reserved), and the one it holds now. */
-const freePins = (context: PinContext, d: DeviceInfo, current: PinRef | null): Choice<number>[] => {
+/** The pins of device `d` a reference may take: free ones only (not used by another device, not reserved) that can be in the mode it needs, and the one it holds now. */
+const freePins = (context: PinContext, d: DeviceInfo, current: PinRef | null, requires?: string): Choice<number>[] => {
   const pins = devicePins(d)
   if (!pins) return []
   const notes = pinNotes(d.remoteBoard ?? context.board, boardDeviceId(d))
   // Every pin something uses, the device's own other fields too (its TX is not its RX); the field's own pin stays (`current`).
   const users = pinUsers(context.devices, d)
   return pinList(pins)
-    .filter((pin) => (current?.device === d.id && current.pin === pin) || (!users.some((u) => u.use.pin.pin === pin) && mayOffer(context.board, d, pin)))
+    .filter((pin) => (current?.device === d.id && current.pin === pin) || (!users.some((u) => u.use.pin.pin === pin) && mayOffer(context.board, d, pin) && pinCan(pins, pin, requires)))
     .map((pin): Choice<number> => {
       const note = notes.get(pin)
       return { value: pin, label: current?.device === d.id && current.pin === pin ? pinNamer(context.devices)(d.id, pin) : pinChoiceLabel(context.devices, d.id, pin), ...(note ? { description: note } : {}) }
@@ -60,13 +60,13 @@ function PinRefControl({ error, disabled, label, value, requires, ofChip, option
   const candidates = context.devices.filter((d) => d.type?.pins && d.id !== context.own?.id && (!requires || d.type.pins.modes.includes(requires))
     && (!context.pinSources || context.pinSources.has(d.id)) && (!ofChip || isBuiltinType(d.type)))
   const device = value?.device ?? picked ?? (candidates.length === 1 ? candidates[0]!.id : undefined)
-  const devices = candidates.filter((d) => d.id === device || freePins(context, d, value).length > 0).map((d): Choice<number> => ({ value: d.id, label: d.name }))
+  const devices = candidates.filter((d) => d.id === device || freePins(context, d, value, requires).length > 0).map((d): Choice<number> => ({ value: d.id, label: d.name }))
   const target = candidates.find((d) => d.id === device)
   return (
     <span className="fields-pinref">
       <ChoiceField<number> aria-label={`${label}: device`} value={device} choices={devices} emptyLabel="No device" placeholder="Choose a device" error={error && device === undefined} disabled={disabled}
         onChange={(id) => { setPicked(id); if (id === undefined || id !== value?.device) onChange(null) }} unavailableLabel={() => 'A removed device'} />
-      <ChoiceField<number> aria-label={`${label}: pin`} value={value?.pin} choices={target ? freePins(context, target, value) : []} disabled={disabled || !target} error={error} placeholder={optional ? 'None' : 'Choose a pin'}
+      <ChoiceField<number> aria-label={`${label}: pin`} value={value?.pin} choices={target ? freePins(context, target, value, requires) : []} disabled={disabled || !target} error={error} placeholder={optional ? 'None' : 'Choose a pin'}
         {...(optional ? { emptyLabel: 'None' } : {})}
         onChange={(pin) => (pin === undefined ? optional && onChange(null) : device !== undefined && onChange({ device, pin }))} />
     </span>
@@ -122,9 +122,8 @@ function FieldControl({ field, value, onChange, context, missing, disabled, layo
   }
   // A channel of the device the form is about (`type: channel`): its measurement channels by name.
   if (field.type === 'channel' && context.own) {
-    const channels = deviceChannels(context.own)
-    if (channels) {
-      const choices = Array.from({ length: channels.count }, (_, i): Choice<number> => ({ value: i, label: channels.labels?.[i] ?? `Channel ${i + 1}` }))
+    const choices = channelChoices(context.own)
+    if (choices.length > 0) {
       return <ChoiceField<number> aria-label={label} disabled={disabled} error={missing} value={typeof value === 'number' ? value : undefined} choices={choices} placeholder="Choose a channel"
         unavailableLabel={(i) => `Channel ${i + 1}`} onChange={(i) => i !== undefined && onChange(i)} />
     }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeftRight, ListChecks, Play, Plus, RotateCcw } from 'lucide-react'
+import { ArrowLeftRight, BookOpen, ListChecks, Play, Plus, RotateCcw } from 'lucide-react'
 import { bundledEnums, frameRequest, onboardActions, PIN_REF_SIZE } from '@backend'
 import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, DeviceTile, EditableField, FormGrid, FormRow, PageShell, PaletteSearch, PanelHeader, RefPill, ScreenNote, TreeSlab, bestMatch, deviceIcon, matchesSearch, useErrorToast } from '@ui/components'
 import { JsonLayoutRenderer } from '@ui/framework'
@@ -18,6 +18,7 @@ import { PinLiveCell } from './PinLive'
 import { admittedSeverities, defaultsDeviceId, pinModeLabel, pinStartOf, baseConfig, devicePins, shownPins, extraSettingCommands, isBuiltinType, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsChange, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, startSettings, stepCall, usedBy } from './devices'
 import { POLICY } from '../project/references'
 import { isInterfaceType } from '../interfaces/interfaces'
+import { isElement } from '../library/elements'
 import { categoryLabel } from './categories'
 import type { DeviceInfo } from './devices'
 import type { DevicesState } from './useDevices'
@@ -26,6 +27,9 @@ import './Devices.css'
 import { useBusy } from '../useBusy'
 import { PresetField } from './PresetField'
 import { NEEDS_BOARD } from '../connection/needsBoard'
+
+/** Opens the library's page of a device type, or its shelf. */
+type OpenLibrary = (type?: string) => void
 
 
 /*
@@ -342,7 +346,7 @@ function RemoteGhostScreen({ device, state, onOpenRemoteDevice, onOpenBoards }: 
   )
 }
 
-function DeviceScreen({ device, state }: { device: DeviceInfo; state: DevicesState }) {
+function DeviceScreen({ device, state, onOpenLibrary }: { device: DeviceInfo; state: DevicesState; onOpenLibrary: OpenLibrary }) {
   return (
     <>
       <PanelHeader icon={<DeviceTile tags={device.type?.tags} />}
@@ -350,6 +354,7 @@ function DeviceScreen({ device, state }: { device: DeviceInfo; state: DevicesSta
           {...(device.system ? { disabled: true, iconTitle: "The board's own device: its name is fixed" } : {})}
           onChange={(name) => state.updateDevice(device.id, (d) => ({ ...d, name }), `device-name:${device.id}`)} />}>
         <LiveBadge device={device} live={state.live.get(device.id)} connected={state.connected} />
+        {device.type && isElement(device.type) && <Button size="icon" aria-label="Its page in the library" title="Its page in the library" onClick={() => onOpenLibrary(device.type!.id)}><BookOpen aria-hidden="true" /></Button>}
       </PanelHeader>
       {device.description && <ScreenNote>{device.description}</ScreenNote>}
       <JsonLayoutRenderer
@@ -401,7 +406,7 @@ function ActionScreen({ action, state }: { action: ProjectAction; state: Devices
 }
 
 /** Every type that can be installed, as a tile, by category; a tile adds the device and opens it. The controllers are turned on in Interfaces. */
-function AddScreen({ state }: { state: DevicesState }) {
+function AddScreen({ state, onOpenLibrary }: { state: DevicesState; onOpenLibrary: OpenLibrary }) {
   const [query, setQuery] = useState('')
   const q = query.trim()
   const platform = state.board.platform
@@ -416,7 +421,9 @@ function AddScreen({ state }: { state: DevicesState }) {
   }
   return (
     <>
-      <PanelHeader icon={<DeviceTile icon={Plus} />} title="Add device" />
+      <PanelHeader icon={<DeviceTile icon={Plus} />} title="Add device">
+        <Button onClick={() => onOpenLibrary()}><BookOpen aria-hidden="true" />Library</Button>
+      </PanelHeader>
       <PaletteSearch value={query} onChange={setQuery} placeholder="Filter device types…" label="Filter device types"
         onEnter={() => { if (state.locked) return; const hit = bestMatch(all, (t) => [t.label, ...(t.category ? [categoryLabel(t.category)] : [])], q); if (hit) state.addDevice(hit) }} />
       <CardStack>
@@ -441,8 +448,9 @@ function AddScreen({ state }: { state: DevicesState }) {
 }
 
 /** The Devices view's details screen: the selected device or action. */
-export function DevicesScreen({ state, onOpenRemoteDevice, onOpenBoards }: {
+export function DevicesScreen({ state, onOpenLibrary, onOpenRemoteDevice, onOpenBoards }: {
   state: DevicesState
+  onOpenLibrary: OpenLibrary
   onOpenRemoteDevice?: (boardId: number, remoteDeviceId: number) => boolean
   onOpenBoards?: () => void
 }) {
@@ -453,11 +461,11 @@ export function DevicesScreen({ state, onOpenRemoteDevice, onOpenBoards }: {
     // A click in the centre outside a pin (its row, or its Run at start line) leaves the pin: the right panel is the device's again.
     <PageShell className="devices-screen" onClick={(event) => { if (state.pinSelection && !(event.target as HTMLElement).closest('.devices-pin, .devices-pin-start')) state.clearPin() }}>
       {selection?.kind === 'add'
-        ? <AddScreen state={state} />
+        ? <AddScreen state={state} onOpenLibrary={onOpenLibrary} />
         : device && device.board !== undefined
         ? <RemoteGhostScreen device={device} state={state} onOpenRemoteDevice={onOpenRemoteDevice} onOpenBoards={onOpenBoards} />
         : device
-        ? <DeviceScreen device={device} state={state} />
+        ? <DeviceScreen device={device} state={state} onOpenLibrary={onOpenLibrary} />
         : action
           ? <ActionScreen action={action} state={state} />
           : (

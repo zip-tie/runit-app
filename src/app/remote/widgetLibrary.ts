@@ -20,6 +20,8 @@
  * with why: it may come from anyone, so its HTML is held to the elements and attributes below.
  */
 
+import { markupProblemOf, SVG_ATTRIBUTES, SVG_TAGS } from '@ui/markup'
+
 const KIND = 'remote-widget'
 
 /** `axis` rests in its middle, `level` at its start unless its binding has a default; `flag` is off or on; `text` is a value as it is, shown or entered, `line` a number over time. */
@@ -63,25 +65,13 @@ export interface WidgetDef {
 export type ReadWidget = { readonly ok: true; readonly widget: WidgetDef } | { readonly ok: false; readonly error: string }
 
 const ID = /^[a-z][a-z0-9_-]*$/
-const TAGS = new Set(['div', 'span', 'p', 'b', 'i', 'svg', 'g', 'path', 'circle', 'rect', 'line', 'text', 'canvas'])
-const ATTRIBUTES = new Set(['class', 'viewBox', 'preserveAspectRatio', 'd', 'cx', 'cy', 'r', 'x', 'y', 'x1', 'x2', 'y1', 'y2', 'rx', 'ry', 'width', 'height', 'pathLength', 'transform',
-  'data-drag', 'data-inset', 'data-toggle', 'data-hold', 'data-entry', 'data-choice', 'data-text', 'data-prop', 'data-chart'])
-const TOKEN = /<(\/?)([a-zA-Z]+)((?:\s+[a-zA-Z][a-zA-Z0-9-]*="[^"<>]*")*)\s*(\/?)>|[^<>]+/y
+const ALLOWED = {
+  tags: new Set(['div', 'span', 'p', 'b', 'i', 'canvas', ...SVG_TAGS]),
+  attributes: new Set([...SVG_ATTRIBUTES, 'data-drag', 'data-inset', 'data-toggle', 'data-hold', 'data-entry', 'data-choice', 'data-text', 'data-prop', 'data-chart']),
+}
 
 /** What the HTML has that a widget may not; undefined when it is fine. */
-export const markupProblem = (html: string): string | undefined => {
-  TOKEN.lastIndex = 0
-  while (TOKEN.lastIndex < html.length) {
-    const at = TOKEN.lastIndex
-    const token = TOKEN.exec(html)
-    if (!token) return `its HTML is not readable at "${html.slice(at, at + 20)}"`
-    const [, , tag, attributes = ''] = token
-    if (tag === undefined) continue
-    if (!TAGS.has(tag)) return `its HTML has <${tag}>`
-    for (const [, name] of attributes.matchAll(/([a-zA-Z][a-zA-Z0-9-]*)="/g)) if (!ATTRIBUTES.has(name!)) return `its HTML has the attribute ${name}`
-  }
-  return undefined
-}
+export const markupProblem = (html: string): string | undefined => markupProblemOf('HTML', html, ALLOWED)
 
 /** CSS that would load something, or hide that it does. */
 const styleProblem = (css: string): string | undefined => (/url\s*\(|@import|image-set|\\/i.test(css) ? 'its CSS loads something or has a backslash' : undefined)

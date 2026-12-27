@@ -45,6 +45,7 @@ const CLASSES = [
   [/^ui-action-row/, 'ActionRow'],
   [/^ui-screen-note/, 'ScreenNote'],
   [/^ui-disclosure/, 'DisclosureSection'],
+  [/^ui-progress/, 'ProgressBar'],
 ];
 
 const CLASS_ATTR = /className=(?:"([^"]*)"|'([^']*)'|\{`([^`]*)`\}|\{'([^']*)'\}|\{"([^"]*)"\})/g;

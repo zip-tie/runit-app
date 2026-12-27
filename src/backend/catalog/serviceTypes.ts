@@ -80,6 +80,8 @@ export interface DevicePins {
   readonly absent?: readonly number[]
   readonly labels?: readonly string[]
   readonly modes: readonly string[]
+  /** The pins that do not have all of them, with those they have (`pin_modes`: the ESP32's inputs only); `pinCan` (app/devices) reads it. */
+  readonly pinModes?: readonly { readonly pins: readonly number[]; readonly modes: readonly string[] }[]
   /** The mode its pins are in after a reset, with no MODE write (`default_mode`); none: a pin has no mode until a MODE write gives it one. */
   readonly defaultMode?: string
   /** Its pins have their modes for good: the device has no MODE write (`fixed_modes`: the PCA9685's channels are PWM / output). */
@@ -92,6 +94,8 @@ export interface DevicePins {
 export interface DeviceChannels {
   readonly count: number
   readonly labels?: readonly string[]
+  /** What each is measured in; a single one is for all of them. */
+  readonly units?: readonly string[]
   /** How many channels and their names follow a config field, as for pins (`by_config`). */
   readonly byConfig?: { readonly field: string; readonly variants: readonly PinsVariant[] }
 }
@@ -111,6 +115,21 @@ export interface DeviceLack {
   readonly events: readonly string[]
   /** It holds only while none of these places of the config's list of pins is wired. */
   readonly unwired?: { readonly field: string; readonly slots: readonly number[] }
+}
+
+/** The voltages a supply terminal takes, mV. */
+export interface SupplyRange {
+  readonly min: number
+  readonly max: number
+  readonly nominal?: number
+}
+
+/** A supply or ground terminal of a device type (`power_pins` of its descriptor): no pin of the IO contract. */
+export interface PowerPin {
+  readonly name: string
+  /** `vcc` (logic supply), `vin` (main supply), `vbat`, `vref`, `gnd`, `nc`. */
+  readonly kind: string
+  readonly voltage?: SupplyRange
 }
 
 /** A named set of config values of a device type (`presets` of its descriptor: a common part, a mode). */
@@ -171,6 +190,12 @@ export interface CatalogEntry {
   readonly pins?: DevicePins
   /** A device type's channels, when they are not its pins. */
   readonly channels?: DeviceChannels
+  /** Where its maker's datasheet is (https). */
+  readonly datasheet?: string
+  /** A device type's supply terminals; none given: its descriptor says nothing of its supply. */
+  readonly powerPins?: readonly PowerPin[]
+  /** The most current a device type draws, mA (`electrical.max_current_mA`); absent: not known. */
+  readonly maxCurrentMa?: number
   /** A device type's presets of its config. */
   readonly presets?: readonly DevicePreset[]
   /** A device type's ranges for the fields of its commands (`ranges`). */

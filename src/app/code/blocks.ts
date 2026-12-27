@@ -38,6 +38,7 @@ export interface BlockContext {
   /** Whether an input only for some configs of a device (`configWhen`) is for this one. */
   readonly forDevice?: (when: ConfigWhen, id: number) => boolean
   readonly pinName: (device: number, pin: number) => string
+  readonly channelName: (device: number, channel: number) => string
   /** An event of a device (`code`, `contract_*.json` events) by its label; device undefined: of any device. */
   readonly eventName: (device: number | undefined, code: number) => string | undefined
   readonly actionName: (id: number) => string | undefined
@@ -357,6 +358,10 @@ export const fieldText = (ctx: BlockContext, block: BlockInstance, field: Field)
   if (field.type === 'screen_element') return ctx.elements.find((e) => e.id === raw)?.name ?? 'a removed element'
   if (field.type === 'mqtt_channel') return ctx.mqttChannels?.find((c) => c.id === raw)?.name ?? 'a removed MQTT channel'
   if (field.type === 'ble_channel') return ctx.bleChannels?.find((c) => c.id === raw)?.name ?? 'a removed Bluetooth channel'
+  if (field.channel) {
+    const device = deviceOf()
+    if (device !== undefined) return ctx.channelName(device, raw)
+  }
   return numberText(raw, field.unit)
 }
 

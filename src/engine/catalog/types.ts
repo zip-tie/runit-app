@@ -5,7 +5,7 @@
  */
 
 export type Category = 'flow' | 'logic' | 'data' | 'time' | 'device' | 'system'
-export type Integration = 'core' | 'contract' | 'custom'
+export type Integration = 'core' | 'contract' | 'custom' | 'device'
 export type ActivationKind = 'enabled' | 'enable-rising'
 
 /** What a wire carries. `flow` is an execution wire (enable / gate); `object` a whole object of the program; `cell` an element of a pointer object; `array` a whole array of numbers. */
@@ -69,6 +69,8 @@ export interface Field {
   readonly configWhen?: ConfigWhen
   /** For an event or pin field: the id of the device field of this block that says whose events / pins. */
   readonly deviceField?: string
+  /** The number is a channel of the block's device, which names its channels. */
+  readonly channel?: boolean
   readonly required: boolean
   /** Hardcoded by the variant: not shown and, with `input` none, not changeable. */
   readonly fixed?: FieldScalar
@@ -146,6 +148,24 @@ export interface Operation {
    * `SYS_DEVICE_OWN_OP(n)` = `0xFF00 | n` of a device's own command (sys_device.h). Not the command's bare `op` of the descriptor.
    */
   readonly value: number
+  /** How the board runs a device's own command, for a block with no code of its own there (`integration: device`): it goes into the state. */
+  readonly row?: OperationRow
+}
+
+/** `vm_dev_op_t` as the descriptors say it: the block's state holds one, so the board needs no table for the device type. */
+export interface OperationRow {
+  /** `vm_dev_act_e`. */
+  readonly act: number
+  /** `vm_dev_ftype_e` of each argument, in the command's order. */
+  readonly fields: readonly number[]
+  /** What each argument is multiplied by; 0: it is in the command's own unit. */
+  readonly scale: readonly number[]
+  /** The largest value of each argument, which a larger one is held to; 0: the device checks. */
+  readonly limit: readonly number[]
+  /** `vm_dev_ftype_e` of each value of the answer. */
+  readonly results: readonly number[]
+  /** What each value of the answer is divided by; 0: it stays as it is. */
+  readonly resultScale: readonly number[]
 }
 
 export interface Variant {
@@ -198,6 +218,8 @@ export interface BlockType {
   /** A block that owns a run of the blocks below it (for). `offset`: where the run's [start, end) goes in the state. */
   readonly span?: { readonly offset: number }
   readonly device?: { readonly contract?: string; readonly deviceType?: string }
+  /** How many of an operation's first arguments the idle operation takes too: the channel that is switched off. */
+  readonly idleArgs?: number
   readonly inputs: readonly PinSpec[]
   readonly outputs: readonly PinSpec[]
   readonly fields: readonly Field[]

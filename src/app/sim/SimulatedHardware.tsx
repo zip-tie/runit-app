@@ -70,6 +70,13 @@ function ControlRow({ row, hardware }: { row: SimRow; hardware: SimHardware }) {
   )
 }
 
+/** The simulated controls of one pin, in a row: for a bar beside the pin. */
+export function PinControls({ hardware, device, pin }: { hardware: SimHardware; device: number; pin: number }) {
+  const own = useControls(hardware).filter((control) => control.device === device)
+  const { spec } = simDeviceType(own[0]?.type ?? -1)
+  return <>{simPinControls(own, spec, pin).map((control) => <ControlRow key={control.id} row={{ control, name: control.name, slider: false }} hardware={hardware} />)}</>
+}
+
 /** A device's controls, a card for each group. */
 function Groups({ controls, spec, hardware, pinAbout }: { controls: readonly SimControl[]; spec: SimDeviceSpec | undefined; hardware: SimHardware; pinAbout: PinAbout }) {
   return (

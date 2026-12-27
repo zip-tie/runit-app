@@ -69,7 +69,7 @@ export class FakeBoard {
 
   /** Publishes event `id` of the device contract about device `source`; `src`: the board it comes from. */
   publish(id: string, source: number, src = this.id): void {
-    const tag = lifecycleOf(this.catalog).events.find((e) => e.id === id)!.code
+    const tag = [...lifecycleOf(this.catalog).events, ...this.catalog.service('SYS').events].find((e) => e.id === id)!.code
     const layout = this.catalog.contracts.get(EVENT_LAYOUT.contract)!.commands.get(EVENT_LAYOUT.command)!.write!.args
     const data = pack(layout as unknown as Shape['layout'], { source, tag: tag! })
     for (const { stream, hear } of [...this.streams]) if (stream === 'events') hear(data, { src })

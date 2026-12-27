@@ -77,6 +77,8 @@ export function syncFirmware(appDir, espDir) {
     }
 
     const fsSettings = args.flash_settings ?? {}
+    // The firmware itself, which an update over the link sends (src/backend/session/update.ts).
+    const appPart = parts.find((p) => p.address === Number.parseInt(args.app?.offset ?? '', 16))
     images.push({
       id: target.id,
       chip: target.chip,
@@ -87,6 +89,7 @@ export function syncFirmware(appDir, espDir) {
       flashFreq: fsSettings.flash_freq ?? '80m',
       flashSize: fsSettings.flash_size ?? 'keep',
       totalBytes,
+      ...(appPart ? { app: appPart.file } : {}),
       parts,
     })
   }

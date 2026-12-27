@@ -23,6 +23,8 @@ export interface FirmwareImage {
   readonly flashFreq: string
   readonly flashSize: string
   readonly totalBytes: number
+  /** The file of `parts` that is the firmware itself: what an update over the link sends. */
+  readonly app?: string
   readonly parts: readonly FirmwarePart[]
 }
 
@@ -94,7 +96,8 @@ export async function loadFirmwareManifest(): Promise<FirmwareManifest> {
   }
 }
 
-async function fetchBinary(relPath: string): Promise<Uint8Array> {
+/** A file of `public/firmware/`. */
+export async function fetchBinary(relPath: string): Promise<Uint8Array> {
   const res = await fetch(`./firmware/${relPath}`, { cache: 'no-store' })
   if (!res.ok) throw new Error(`Could not load firmware part ${relPath} (${res.status})`)
   return new Uint8Array(await res.arrayBuffer())

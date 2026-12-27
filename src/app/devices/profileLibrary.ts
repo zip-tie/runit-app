@@ -2,7 +2,7 @@ import type { ServiceCatalog } from '@backend'
 import { asProfile, parseProfile, serializeProfile } from '../project/projectFile'
 import type { BoardProfile } from '../project/projectFile'
 import { profileFromBoard } from './boardEditor'
-import { BOARD_KINDS, bundledBoard, defaultBoardKind } from './boardDescriptor'
+import { BOARD_KINDS, defaultBoardKind } from './boardDescriptor'
 import type { BoardKind } from './boardDescriptor'
 
 /*
@@ -45,7 +45,7 @@ export const defaultProfileId = (): string => bundledId(defaultBoardKind())
 const isBundledId = (id: string): boolean => id.startsWith('bundled:')
 
 export const bundledProfiles = (catalog: ServiceCatalog): ProfileEntry[] =>
-  BOARD_KINDS.map((kind) => ({ id: bundledId(kind), project: profileFromBoard(bundledBoard(kind), catalog), locked: true, bundled: true }))
+  BOARD_KINDS.map((kind) => ({ id: bundledId(kind), project: profileFromBoard(kind, catalog), locked: true, bundled: true }))
 
 /** The name of a chip (a profile's `platform`): its own GPIO device's, without "GPIO" (`ESP32-S3`). */
 export const chipLabel = (catalog: ServiceCatalog, platform: string | undefined): string | undefined => {

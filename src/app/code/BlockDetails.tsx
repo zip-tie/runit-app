@@ -8,7 +8,7 @@ import type { Choice, LinkChoice } from '@ui/components'
 import { useAppPrefs } from '../appSettings/AppPrefs'
 import { ErrorsCard } from '../console/ErrorView'
 import { colorFields, joinColor, splitColor } from '../devices/colorParts'
-import { devicePins, pinChoiceLabel, pinHint, pinNumber } from '../devices/devices'
+import { channelChoices, devicePins, pinChoiceLabel, pinHint, pinNumber } from '../devices/devices'
 import { childStep, liveTreeSummary, useLive } from '../run/live'
 import type { LiveTreeNode } from '../run/live'
 import { findMqttChannelsByTopic, mqttChannelLabel, mqttTopicError } from '../settings/mqttChannels'
@@ -105,6 +105,8 @@ function FieldInput({ field, block, blocks, onChange }: { field: Field; block: B
     default:
       break
   }
+  const channels = field.channel ? channelChoices(devices.devices.find((d) => d.id === deviceOf())) : []
+  if (channels.length > 0) return choose(channels.map((c) => ({ ...c, value: String(c.value) })), undefined, (n) => `Channel ${Number(n) + 1} (not available)`)
   const integer = field.rawType !== undefined && field.rawType !== 'float' && (field.scale === undefined || field.scale === 1)
   const number = typeof value === 'number' ? value : typeof field.default === 'number' ? field.default : undefined
   if (field.slider && prefs.sliders && field.min !== undefined && field.max !== undefined) {

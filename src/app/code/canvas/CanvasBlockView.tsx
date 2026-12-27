@@ -6,8 +6,9 @@ import { chipLabel, deviceLine, formulaParts, headline, pinsOf, settingOnPin, so
 import type { BlockContext, BlockPin, PinTarget } from '../blocks'
 import { pinLead } from '../PathEditor'
 import { useLive } from '../../run/live'
-import { useDrag } from './useDrag'
-import type { BlockShape, PinView, Point } from './layout'
+import { useDrag } from '@ui/canvas/useDrag'
+import type { BlockShape, PinView } from './layout'
+import type { Point } from '@ui/canvas/geometry'
 
 /*
  * A block on the canvas: its header (the descriptor's words with the values filled in, or the user's name), the Run when strip on

@@ -1,0 +1,129 @@
+import { useEffect, useRef, useState } from 'react'
+import { BatteryFull, ChevronDown, ChevronRight, CircleAlert, Crosshair, Info, Plug, SlidersHorizontal, TriangleAlert, Usb } from 'lucide-react'
+import { ActionRow, Badge, Button, Card, ChoiceField, Dialog, FormRow, NumberField, SegmentedSwitch, Slider } from '@ui/components'
+import { usePersistedFlag } from '@ui/hooks/useStorage'
+import { batteryOf, chargerOf, CHARGERS, packVolts, supplyFigures } from './feeds'
+import type { Activity } from './loads'
+import type { FeedKind, FeedValues, PowerFeed } from './projectWiring'
+import { amps, volts } from './supply'
+import type { SupplyHint, SupplyNet, VoltageOffer } from './supply'
+import type { WiringState } from './useWiring'
+
+const ACTIVITIES: readonly (readonly [Activity, string])[] = [['idle', 'Idle'], ['run', 'Running'], ['peak', 'Worst case']]
+const ICONS = { error: CircleAlert, warning: TriangleAlert, info: Info }
+const FEEDS = [['battery', 'Battery', 'Feed the board from a battery', BatteryFull], ['supply', 'Supply', 'Feed the board from a power supply', Plug], ['usb', 'USB-C', 'Feed the board from a USB-C charger', Usb]] as const
+const CELLS = [1, 2, 3, 4, 5, 6]
+
+/** A regulator's voltage offered for what is wired to it: nothing is set until the user says yes, with this voltage or another its loads take. */
+function OfferDialog({ offer, onSet, onClose }: { offer: VoltageOffer; onSet: (offer: VoltageOffer) => void; onClose: () => void }) {
+  const [mV, setMv] = useState(offer.mV)
+  const { min, max } = offer.range
+  return (
+    <Dialog label={`The voltage of ${offer.net}`} onCancel={onClose}>
+      <Card title={`Set ${offer.net} to ${volts(mV)}?`} subhead={`What is wired to it takes ${volts(min)} to ${volts(max)}. It is on from the start of the project.`}>
+        <FormRow label="Voltage, V">
+          <NumberField value={mV / 1000} min={min / 1000} max={max / 1000} step={0.1} aria-label="Voltage in volts" onCommit={(v) => setMv(Math.round(v * 1000))} />
+        </FormRow>
+        <ActionRow>
+          <Button onClick={onClose}>Leave it</Button>
+          <Button variant="primary" onClick={() => { onSet({ ...offer, mV }); onClose() }}>Set {volts(mV)}</Button>
+        </ActionRow>
+      </Card>
+    </Dialog>
+  )
+}
+
+/** What a battery, a supply or a charger is. */
+function FeedSettings({ feed, onChange }: { feed: PowerFeed; onChange: (feed: PowerFeed) => void }) {
+  const set = (change: FeedValues) => onChange({ ...feed, ...change })
+  if (feed.kind === 'usb') {
+    return <FormRow label="Charger"><ChoiceField aria-label="Charger" value={chargerOf(feed).id} choices={CHARGERS.map((c) => ({ value: c.id, label: c.label }))} onChange={(charger) => set({ charger })} /></FormRow>
+  }
+  if (feed.kind === 'supply') {
+    const { mV, mA } = supplyFigures(feed)
+    return (
+      <>
+        <FormRow label="Voltage, V"><NumberField value={mV / 1000} min={1} max={60} step={0.1} aria-label="Voltage, V" onCommit={(v) => set({ mV: Math.round(v * 1000) })} /></FormRow>
+        <FormRow label="Current, A"><NumberField value={mA / 1000} min={0.1} max={100} step={0.1} aria-label="Highest current, A" onCommit={(v) => set({ mA: Math.round(v * 1000) })} /></FormRow>
+      </>
+    )
+  }
+  const { cells, mAh, c, charge_pct } = batteryOf(feed)
+  return (
+    <>
+      <FormRow label="Cells"><ChoiceField aria-label="Cells" value={cells} choices={CELLS.map((n) => ({ value: n, label: `${n}S, ${volts(packVolts(n))}` }))} onChange={(n) => set({ cells: n })} /></FormRow>
+      <FormRow label="Capacity, mAh"><NumberField value={mAh} min={50} max={50_000} step={50} aria-label="Capacity, mAh" onCommit={(v) => set({ mAh: v })} /></FormRow>
+      <FormRow label="C rating"><NumberField value={c} min={1} max={200} step={1} aria-label="C rating" onCommit={(v) => set({ c: v })} /></FormRow>
+      <FormRow label="Charge"><Slider label="Charge" value={charge_pct} min={0} max={100} step={5} format={(v) => `${v} %`} onChange={(v) => set({ charge_pct: v })} /></FormRow>
+    </>
+  )
+}
+
+const lasts = (minutes: number): string => (minutes < 90 ? `${Math.round(minutes)} min` : `${Number((minutes / 60).toFixed(1))} h`)
+
+function Net({ net, settings, onSettings }: { net: SupplyNet; /** Its settings are open, of one that comes in from outside. */ settings?: boolean; onSettings?: () => void }) {
+  const { limit_mA: limit, mA, mV, set_mV: set, complete } = net
+  const over = limit !== undefined && mA > limit
+  return (
+    <div className={`wiring-net ${over ? 'is-over' : ''}`} title={net.loads.map((l) => `${l.device.name}: ${l.mA === undefined ? 'not known' : amps(l.mA)}`).join('\n')}>
+      <span className="wiring-net-name">{net.name}{onSettings && <Button size="icon-sm" aria-label={`Settings of ${net.name}`} title="What it is" aria-expanded={settings} onClick={onSettings}><SlidersHorizontal aria-hidden="true" /></Button>}</span>
+      <span className="wiring-net-value">{mV !== undefined ? volts(mV) : net.regulator ? 'not set' : ''}{set !== undefined && mV !== undefined && mV < set ? ` of ${volts(set)}` : ''}</span>
+      <span className="wiring-net-value">{complete ? '' : 'at least '}{amps(mA)}{limit !== undefined ? ` of ${amps(limit)}` : ''}{net.lasts_min !== undefined ? `, lasts ${lasts(net.lasts_min)}` : ''}</span>
+      <span className="wiring-net-bar" aria-hidden="true"><i style={{ width: `${limit ? Math.min(100, (mA / limit) * 100) : 0}%` }} /></span>
+    </div>
+  )
+}
+
+function Hint({ hint, onShow, onOffer }: { hint: SupplyHint; onShow: () => void; onOffer: (offer: VoltageOffer) => void }) {
+  const Icon = ICONS[hint.severity]
+  return (
+    <div className={`wiring-hint is-${hint.severity}`}>
+      <Icon aria-hidden="true" />
+      <span>{hint.text}</span>
+      <Button size="icon-sm" aria-label="Show it on the canvas" title="Show it on the canvas" onClick={onShow}><Crosshair aria-hidden="true" /></Button>
+      {hint.offer && <Button className="wiring-hint-offer" size="sm" variant="primary" onClick={() => onOffer(hint.offer!)}>Set {volts(hint.offer.mV)}…</Button>}
+    </div>
+  )
+}
+
+/** The supply of the canvas, simulated in a simple way (supply.ts): each source with its voltage and current, and what is wrong with it. */
+export function SupplyPanel({ state, onShow, onPlug }: { state: WiringState; onShow: (hint: SupplyHint) => void; onPlug: (kind: FeedKind) => void }) {
+  const [open, setOpen] = usePersistedFlag('runit.wiring.supply', true)
+  const [offer, setOffer] = useState<VoltageOffer | undefined>()
+  const { nets, hints } = state.supply
+  // The settings of a cable just plugged in or picked on the canvas are in sight.
+  const settings = useRef<HTMLDivElement>(null)
+  const picked = state.selectedCable?.key
+  useEffect(() => { if (picked) settings.current?.scrollIntoView({ block: 'nearest' }) }, [picked])
+  const wrong = hints.filter((h) => h.severity !== 'info').length
+  const Chevron = open ? ChevronDown : ChevronRight
+  return (
+    <div className={`wiring-supply ${open ? 'is-open' : ''}`} data-help="What feeds the board, and what the parts draw from each supply. Simulated from their models, not measured.">
+      <Button block className="wiring-supply-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Chevron aria-hidden="true" /><span>Supply</span>
+        {wrong > 0 && <Badge tone={hints.some((h) => h.severity === 'error') ? 'danger' : 'warning'} size="compact" title={`${wrong} to look at`}>{wrong}</Badge>}
+      </Button>
+      {open && (
+        <div className="wiring-supply-body">
+          <SegmentedSwitch label="What the parts do" value={state.activity} options={ACTIVITIES} onChange={state.setActivity} />
+          <div className="wiring-feeds">
+            {FEEDS.map(([kind, label, title, Icon]) => { const free = state.inletFor(kind) !== undefined; return <Button key={kind} size="sm" disabled={!free} title={free ? title : 'No free inlet for it'} onClick={() => onPlug(kind)}><Icon aria-hidden="true" />{label}</Button> })}
+          </div>
+          {nets.map((net) => {
+            const { cable } = net
+            if (!cable) return <Net key={net.id} net={net} />
+            const chosen = state.selectedCable?.key === cable.key
+            return (
+              <div key={net.id} ref={chosen ? settings : undefined} className="wiring-feed">
+                <Net net={net} settings={chosen} onSettings={() => state.selectLine(chosen ? undefined : cable.key)} />
+                {chosen && <FeedSettings feed={cable.feed} onChange={state.setFeed} />}
+              </div>
+            )
+          })}
+          {hints.map((hint) => <Hint key={hint.text} hint={hint} onShow={() => onShow(hint)} onOffer={setOffer} />)}
+        </div>
+      )}
+      {offer && <OfferDialog key={`${offer.net}:${offer.mV}`} offer={offer} onSet={state.setVoltage} onClose={() => setOffer(undefined)} />}
+    </div>
+  )
+}

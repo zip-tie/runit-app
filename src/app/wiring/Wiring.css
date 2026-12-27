@@ -1,0 +1,168 @@
+/* The device canvas (WiringCanvas.tsx): the parts, their pins and wires, the supply panel and the bar at its foot. */
+.wiring-screen { width: 100%; height: 100%; min-height: 0; overflow: hidden; container-type: size; }
+.wiring-columns { position: relative; display: flex; width: 100%; height: 100%; }
+.wiring-stage { position: relative; flex: 1; min-width: 0; min-height: 0; }
+.wiring-surface:focus-visible { outline: none; }
+.wiring-surface.is-linking { cursor: crosshair; }
+.wiring-world { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
+
+/* The materials the drawings are made of: the pieces (pieces.ts) and the packages (parts/part_*.json) */
+.part-pcb-green { fill: var(--part-pcb-green); }
+.part-pcb-black { fill: var(--part-pcb-black); }
+.part-pcb-red { fill: var(--part-pcb-red); }
+.part-pcb-blue { fill: var(--part-pcb-blue); }
+.part-black { fill: var(--part-black); }
+.part-dark { fill: var(--part-dark); }
+.part-chip { fill: var(--part-chip); }
+.part-white { fill: var(--part-white); }
+.part-cream { fill: var(--part-cream); }
+.part-tan { fill: var(--part-tan); }
+.part-ferrite { fill: var(--part-ferrite); }
+.part-sleeve { fill: var(--part-sleeve); }
+.part-glass { fill: var(--part-glass); }
+.part-can { fill: var(--part-can); }
+.part-gold { fill: var(--part-gold); }
+.part-silver { fill: var(--part-silver); }
+.part-red { fill: var(--part-red); }
+.part-brown { fill: var(--part-brown); }
+.part-orange { fill: var(--part-orange); }
+.part-yellow { fill: var(--part-yellow); }
+.part-green { fill: var(--part-green); }
+.part-leaf { fill: var(--part-leaf); }
+.part-blue { fill: var(--part-blue); }
+.part-azure { fill: var(--part-azure); }
+.part-mark { fill: var(--part-mark); }
+.part-etch { fill: var(--part-etch); }
+.part-lamp { fill: var(--part-lamp); }
+.part-hole { fill: var(--background); }
+/* White on a light canvas and black on a dark one: a rim shows where they end. */
+.part-white { stroke: var(--part-shade); stroke-opacity: 0.18; stroke-width: 0.2; }
+:is(.part-pcb-black, .part-dark, .part-black) { stroke: var(--part-shine); stroke-opacity: 0.2; stroke-width: 0.2; }
+.part-flat { stroke: none; }
+.part-rim { fill: none; stroke: var(--part-shine); stroke-opacity: 0.2; stroke-width: 0.2; }
+/* Light and shade on any of them */
+.part-shine { fill: var(--part-shine); fill-opacity: 0.22; }
+.part-shade { fill: var(--part-shade); fill-opacity: 0.26; }
+.part-shadow { fill: var(--part-shade); fill-opacity: 0.1; }
+/* Lines: the copper under the lacquer, the holes between its layers, an aerial, a scratch, a screw's slot, a seam, bare pins, a strap, a cable's cores */
+.part-trace, .part-via, .part-copper, .part-scratch, .part-slot, .part-seam, .part-edge, .part-stub, .part-strap, .part-core { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.part-trace { stroke: var(--part-shine); stroke-opacity: 0.13; stroke-width: 0.28; }
+.part-via { stroke: var(--part-shine); stroke-opacity: 0.22; stroke-width: 0.6; }
+.part-copper { stroke: var(--part-copper); stroke-width: 0.55; }
+.part-scratch { stroke: var(--part-shade); stroke-opacity: 0.22; stroke-width: 0.25; }
+.part-slot { stroke: var(--part-shade); stroke-opacity: 0.5; stroke-width: 0.55; }
+.part-seam { stroke: var(--part-shade); stroke-opacity: 0.28; stroke-width: 0.25; }
+.part-edge { stroke: var(--part-shade); stroke-opacity: 0.3; stroke-width: 0.3; }
+.part-stub { stroke: var(--part-gold); stroke-width: 0.9; }
+.part-strap { stroke: var(--part-shine); stroke-opacity: 0.45; stroke-width: 1.5; }
+.part-core { stroke-width: 1.15; stroke-opacity: 1; }
+.part-core.part-red { stroke: var(--part-red); }
+.part-core.part-black { stroke: var(--part-ferrite); }
+.part-core.part-brown { stroke: var(--part-brown); }
+.part-core.part-orange { stroke: var(--part-orange); }
+.part-core.part-white { stroke: var(--part-white); }
+.part-core.part-yellow { stroke: var(--part-yellow); }
+/* Geometric: the letters are scaled with the drawing. Else the browser fits them to the screen, and keeps the fit of the view before. */
+.wiring-drawing text[class^='part-'] { font-family: var(--font-sans); font-size: var(--text-xs); font-weight: 600; text-rendering: geometricPrecision; }
+.part-print { fill: var(--part-print); }
+
+/* A part */
+.wiring-part { cursor: grab; }
+.wiring-part[data-part='board'] { cursor: inherit; }
+.wiring-part [data-turn] { transition: transform 180ms linear; }
+.wiring-part-tint { fill: transparent; stroke: transparent; stroke-width: 2; }
+.wiring-part.is-driven .wiring-part-tint { fill: color-mix(in srgb, var(--color-green) 14%, transparent); stroke: color-mix(in srgb, var(--color-green) 60%, transparent); }
+.wiring-part.has-warnings .wiring-part-tint { stroke: var(--color-amber); }
+.wiring-part.has-errors .wiring-part-tint { fill: color-mix(in srgb, var(--color-red) 10%, transparent); stroke: var(--color-red); stroke-width: 3; }
+.wiring-part.is-selected .wiring-part-tint { stroke: var(--accent); stroke-width: 3; }
+/* The names keep their size on the screen as the view goes farther, as far as they have room (--far: 1 / zoom, at least 1). */
+.wiring-part-name { fill: var(--active); font-size: calc(var(--text-md) * min(var(--far), 2.2)); font-weight: 600; }
+.wiring-pin-name { fill: var(--part-print); font-size: calc(var(--text-xs) * min(var(--far), 1.3)); font-weight: 600; dominant-baseline: central; paint-order: stroke; stroke: var(--part-shade); stroke-opacity: 0.35; stroke-width: 2; stroke-linejoin: round; pointer-events: none; }
+
+/* A pin: bare metal, in its wire's colour once wired; while a wire is made only those it may end on stay bright, in a glow */
+.wiring-pin { fill: var(--part-gold); stroke: var(--part-dark); stroke-width: 1.5; pointer-events: none; }
+.wiring-pin:is(.is-pad, .is-tab, .is-screw, .is-terminal, .is-lead) { fill: var(--part-silver); }
+.wiring-pin.is-none { fill: var(--part-etch); }
+.wiring-pin.is-signal { fill: var(--wire-signal); }
+.wiring-pin.is-bus { fill: var(--wire-bus); }
+.wiring-pin.is-motor { fill: var(--wire-motor); }
+.wiring-pin.is-supply { fill: var(--wire-supply); }
+.wiring-pin.is-ground { fill: var(--wire-ground); }
+.wiring-pin.is-low { fill: var(--part-dark); stroke: var(--part-gold); }
+.wiring-pin.is-high { fill: var(--color-green); stroke: var(--part-gold); }
+.wiring-pin.is-adrift { stroke: var(--color-amber); stroke-dasharray: 3 2; }
+.wiring-pin.is-off { opacity: 0.25; }
+.wiring-pin.is-fit { stroke: var(--accent); stroke-width: 3.4; }
+.wiring-pin.is-over { stroke: var(--active); stroke-width: 3; }
+.wiring-pin.is-fit.is-over { fill: var(--accent); stroke: var(--on-accent); stroke-width: 3; }
+.wiring-pin.is-picked { fill: var(--accent); stroke: var(--on-accent); stroke-width: 2.5; }
+.wiring-glow { fill: var(--accent); opacity: 0.38; pointer-events: none; }
+
+/* A wire, round: its edge, its colour, the light on it */
+.wiring-wire { --wire: var(--wire-signal); --edge: color-mix(in srgb, var(--wire) 55%, var(--part-shade)); }
+.wiring-wire.is-bus { --wire: var(--wire-bus); }
+.wiring-wire.is-motor { --wire: var(--wire-motor); }
+.wiring-wire.is-supply { --wire: var(--wire-supply); }
+.wiring-wire.is-ground { --wire: var(--wire-ground); }
+.wiring-wire.is-ground { --edge: var(--wire-ground-edge); }
+.wiring-wire.is-high { --wire: var(--color-green); }
+.wiring-wire { --thick: 5px; }
+/* A battery's leads and a whole USB cable: thicker */
+.wiring-wire.is-lead { --thick: 24px; }
+.wiring-wire.is-cable { --wire: var(--part-dark); --edge: color-mix(in srgb, var(--part-dark) 60%, var(--part-shine)); --thick: 30px; }
+.wiring-wire.is-cable .wiring-wire-light { stroke-opacity: 0.16; }
+.wiring-wire-edge, .wiring-wire-line, .wiring-wire-light { fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.wiring-wire-edge { stroke: var(--edge); stroke-width: calc(var(--thick) + 1.8px); }
+.wiring-wire-line { stroke: var(--wire); stroke-width: var(--thick); }
+.wiring-wire-light { stroke: var(--part-shine); stroke-opacity: 0.4; stroke-width: calc(var(--thick) * 0.24); transform: translate(calc(var(--thick) * -0.16), calc(var(--thick) * -0.16)); }
+/* The end on a connector goes on in the wire under the part: no round end between them */
+.wiring-wire.is-end path { stroke-linecap: butt; }
+.wiring-wire.is-selected .wiring-wire-edge { stroke: var(--accent); stroke-width: calc(var(--thick) + 7px); }
+.wiring-wire-hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
+.wiring-wire-hit:hover + .wiring-wire .wiring-wire-edge { stroke: var(--accent); }
+.wiring-cable { cursor: pointer; }
+.wiring-cable:hover .wiring-wire-edge { stroke: var(--accent); }
+.wiring-cable-name { fill: var(--active); font-size: calc(var(--text-sm) * min(var(--far), 1.6)); font-weight: 600; dominant-baseline: central; paint-order: stroke; stroke: var(--background); stroke-width: 5; stroke-linejoin: round; }
+.wiring-cable-name tspan { fill: var(--muted); }
+.wiring-draft { fill: none; stroke: var(--accent); stroke-width: 3; stroke-dasharray: 6 4; pointer-events: none; }
+
+/* The place a wire would end on, enlarged beside the pointer, with the pin's name */
+.wiring-lens { position: absolute; z-index: 7; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
+.wiring-lens svg { display: block; flex: none; width: 100%; height: auto; aspect-ratio: 1; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 50%; background: var(--background); box-shadow: 0 4px 14px var(--shadow); --far: 1; }
+.wiring-lens span { max-width: 100%; overflow: hidden; padding: 1px 8px; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-size: var(--text-sm); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.wiring-lens .is-empty { visibility: hidden; }
+
+/* The pins to choose from, where a wire was let go, or what to plug in */
+.wiring-menu { position: absolute; z-index: 8; max-height: 50%; overflow-y: auto; }
+.shell .wiring-menu-pin { justify-content: flex-start; }
+
+/* The bar at the foot: what is under the pointer, what became of a wire */
+.wiring-bar { position: absolute; left: 10px; bottom: 8px; display: flex; align-items: center; gap: 10px; max-width: calc(100% - 210px); min-height: 34px; box-sizing: border-box; padding: 2px 8px 2px 12px; border: 1px solid var(--divider); border-radius: 7px; background: var(--panel); box-shadow: 0 2px 8px var(--shadow); color: var(--active); font-size: var(--text-sm); }
+.wiring-bar-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wiring-bar-text.is-note { padding: 4px 0; white-space: normal; }
+
+/* The supply: a column beside the canvas while it is open, so it covers no part; closed only its head, in the same corner */
+.wiring-supply { position: absolute; right: 0; top: 0; display: flex; flex-direction: column; border-left: 1px solid var(--divider); background: var(--panel); font-size: var(--text-sm); }
+.wiring-supply.is-open { position: relative; flex: none; width: 280px; }
+/* With the details open beside it the canvas is narrow: the supply goes under it. */
+@container (max-width: 720px) {
+  .wiring-columns { flex-direction: column; }
+  .wiring-supply.is-open { width: auto; max-height: 40%; border-left: 0; border-top: 1px solid var(--divider); }
+}
+.wiring-supply .wiring-supply-head { flex: none; justify-content: flex-start; border: 0; background: transparent; }
+.wiring-supply-body { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 4px 12px 12px; overflow-y: auto; }
+.wiring-supply-body p { margin: 0; color: var(--muted); }
+.wiring-feeds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.wiring-feed { display: flex; flex-direction: column; gap: 8px; }
+.wiring-net { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; }
+.wiring-net-name { display: flex; grid-row: span 2; align-items: center; align-self: center; gap: 6px; font-weight: 600; }
+.wiring-net-value { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.wiring-net-bar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--hover); overflow: hidden; }
+.wiring-net-bar i { display: block; height: 100%; background: var(--wire-bus); }
+.wiring-net.is-over .wiring-net-value { color: var(--color-red); }
+.wiring-net.is-over .wiring-net-bar i { background: var(--color-red); }
+.wiring-hint { display: grid; grid-template-columns: 16px 1fr auto; gap: 6px 8px; padding-top: 8px; border-top: 1px solid var(--divider); overflow-wrap: anywhere; }
+.wiring-hint > svg { width: 15px; height: 15px; margin-top: 2px; color: var(--muted); }
+.wiring-hint.is-error > svg { color: var(--color-red); }
+.wiring-hint.is-warning > svg { color: var(--color-amber); }
+.wiring-hint .wiring-hint-offer { grid-column: 2; justify-self: start; }

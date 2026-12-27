@@ -9,6 +9,8 @@ import type { BoardPower } from '../devices/boardDescriptor'
 import { readPanel } from '../remote/panel'
 import type { RemotePanel } from '../remote/panel'
 import { renumberSources } from '../screens/screenBindings'
+import { readWiring } from '../wiring/projectWiring'
+import type { ProjectWiring } from '../wiring/projectWiring'
 import { readScreens, saysSomething } from '../screens/screens'
 import type { ProjectScreens } from '../screens/screens'
 
@@ -192,6 +194,14 @@ export const KEEP_ALIVE = (() => {
 
 export const DEFAULT_PROJECT_MQTT: ProjectMqtt = { host: '127.0.0.1', port: 1883, wsUrl: 'ws://localhost:9001', username: '', password: '', keepAliveSec: KEEP_ALIVE.default }
 
+/** A package a project uses, and which of its device types. */
+export interface PackageUse {
+  /** author/name */
+  readonly name: string
+  readonly version: string
+  readonly devices: readonly string[]
+}
+
 /** What the project puts on one board, and what the app keeps of it (the canvas, the Live power display). */
 export interface BoardPart {
   readonly program: Project
@@ -220,6 +230,13 @@ export interface BoardPart {
   readonly screens?: ProjectScreens
   /** The Remote view's panel of controls and displays (remote/panel.ts). The app's own, like the canvas. Absent: none. */
   readonly remote?: RemotePanel
+  /** What the device canvas keeps that the devices' settings do not say (wiring/projectWiring.ts). The app's own, like the canvas. Absent: nothing. */
+  readonly wiring?: ProjectWiring
+  /**
+   * The packages its devices come from (library/projectPackages.ts), kept up with the devices: the app says which one is missing where
+   * the project is opened next. The app's own, like the canvas. Absent: none.
+   */
+  readonly packages?: readonly PackageUse[]
   /** Whether Write saves the compiled VM program to start automatically at boot (default: true). */
   readonly autorun?: boolean
   /** The Wi-Fi this board joins (Project: Wi-Fi / MQTT). Absent: none set. */
@@ -233,6 +250,8 @@ export interface BoardPart {
    * bundled one a board starts on (`defaultBoardKind`, boardDescriptor.ts).
    */
   readonly profile?: string
+  /** The board's profile only: which bundled board it is of (`BoardKind`), so what the board is drawn with. Absent: a board of the user's own. */
+  readonly hardware?: string
   /** The board's profile only: MCU platform id (`esp32s3`, ...); selects matching SoC devices and controllers. */
   readonly platform?: string
 }
@@ -346,6 +365,8 @@ export const renumberBoard = (project: ProjectFile, from: number, to: number): P
 
 /* ---- profiles ---- */
 
+const isPackageUse = (p: unknown): p is PackageUse => isObject(p) && typeof p.name === 'string' && typeof p.version === 'string' && Array.isArray(p.devices) && p.devices.every((d) => typeof d === 'string')
+
 /**
  * Every part of a board, and whether a profile keeps it. A profile is static configuration: what the board is (its
  * devices and their pins, the pins' names, the reserved pins, its power hardware, its chip) and how each chip of it
@@ -354,9 +375,9 @@ export const renumberBoard = (project: ProjectFile, from: number, to: number): P
  * answer here.
  */
 const PROFILE_PARTS: Readonly<Record<keyof BoardProfile, boolean>> = {
-  name: true, devices: true, pinAliases: true, reservedPins: true, power: true, platform: true,
+  name: true, devices: true, pinAliases: true, reservedPins: true, power: true, platform: true, hardware: true,
   program: false, boardDefaults: false, actions: false, providerNames: false, settings: false, canvas: false, powerDisplay: false,
-  powerManager: false, screens: false, remote: false, autorun: false, wifi: false, profile: false,
+  powerManager: false, screens: false, remote: false, wiring: false, packages: false, autorun: false, wifi: false, profile: false,
 }
 
 /**
@@ -534,12 +555,15 @@ const readPart = (data: Record<string, unknown>): ReadPart => {
     ...(Array.isArray(data.powerDisplay) && data.powerDisplay.every((r) => isObject(r) && typeof r.name === 'string' && isObject(r.read)) ? { powerDisplay: data.powerDisplay as unknown as PowerReading[] } : {}),
     ...((() => { const screens = readScreens(data.screens); return screens && saysSomething(screens) ? { screens } : {} })()),
     ...((() => { const remote = readPanel(data.remote); return remote ? { remote } : {} })()),
+    ...((() => { const wiring = readWiring(data.wiring); return wiring ? { wiring } : {} })()),
+    ...(Array.isArray(data.packages) && data.packages.length > 0 && data.packages.every(isPackageUse) ? { packages: data.packages } : {}),
     ...(typeof data.autorun === 'boolean' ? { autorun: data.autorun } : {}),
     ...(data.powerManager === true ? { powerManager: true } : {}),
     ...(wifi ? { wifi } : {}),
     ...(Array.isArray(data.reservedPins) && data.reservedPins.every((r) => isObject(r) && Number.isInteger(r.device) && Number.isInteger(r.pin) && typeof r.label === 'string') ? { reservedPins: data.reservedPins as unknown as ProfileReservedPin[] } : {}),
     ...(isObject(data.power) && isObject(data.power.limits) && Array.isArray(data.power.rails) ? { power: data.power as unknown as BoardPower } : {}),
     ...(typeof data.platform === 'string' && data.platform.trim() ? { platform: data.platform.trim() } : {}),
+    ...(typeof data.hardware === 'string' && data.hardware ? { hardware: data.hardware } : {}),
     ...(typeof data.profile === 'string' && data.profile ? { profile: data.profile } : {}),
   }
   return { ok: true, part, problems: checkVariables(part.program.variables).map((problem) => problem.message) }

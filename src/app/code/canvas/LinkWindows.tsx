@@ -5,8 +5,9 @@ import type { ValueKind } from '@engine'
 import { MenuOption, OptionMenu, TypeLead } from '@ui/components'
 import type { PinTarget } from '../blocks'
 import { pinLead } from '../PathEditor'
-import { canvasToScreen } from './layout'
-import type { BlockShape, Point, Viewport } from './layout'
+import { canvasToScreen, keepInside } from '@ui/canvas/geometry'
+import type { Point, Viewport } from '@ui/canvas/geometry'
+import type { BlockShape } from './layout'
 
 /** One thing a block can send on: an output or its When done. */
 export interface SourceChoice {
@@ -40,9 +41,7 @@ const MIN_WIDTH = 160
 export const windowSpot = (at: Point, shape: BlockShape, viewport: Viewport, bounds: { readonly width: number; readonly height: number }, rows: number, least = MIN_WIDTH) => {
   const width = Math.max(least, shape.width * viewport.zoom)
   const height = 31 * (rows + 1)
-  const screen = canvasToScreen(viewport, at)
-  const inside = (value: number, size: number, room: number) => (room > 0 ? Math.max(8, Math.min(value, room - size - 8)) : value)
-  return { at: { x: inside(screen.x, width, bounds.width), y: inside(screen.y, height, bounds.height) }, width }
+  return { at: keepInside(canvasToScreen(viewport, at), { width, height }, bounds), width }
 }
 
 /** A row of such a window: the pin's type and its name. */

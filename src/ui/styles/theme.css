@@ -71,6 +71,46 @@
   --type-text: var(--color-purple);
   --type-other: var(--color-amber);
 
+  /* The device canvas: what boards and devices are made of. A thing has its own colour, whatever the theme. */
+  --part-pcb-green: #2f7d46;
+  --part-pcb-black: #17191d;
+  --part-pcb-red: #b3282f;
+  --part-pcb-blue: #135a94;
+  --part-black: #33373c;
+  --part-dark: #1b1d20;
+  --part-chip: #2a2c30;
+  --part-white: #f1f1ec;
+  --part-cream: #d9cfb8;
+  --part-tan: #b9895a;
+  --part-ferrite: #4b4e53;
+  --part-sleeve: #23314d;
+  --part-glass: #1c2733;
+  --part-can: #b3aea2;
+  --part-gold: #d9b552;
+  --part-copper: #c9a24a;
+  --part-silver: #c3c8ce;
+  --part-red: #d63b35;
+  --part-brown: #7a4a2b;
+  --part-orange: #f08a24;
+  --part-yellow: #f2c230;
+  --part-green: #3fbf6a;
+  --part-leaf: #4aa35f;
+  --part-blue: #2f7fc4;
+  --part-azure: #2c66c9;
+  --part-print: #f6f7f4;
+  --part-mark: #a9aeb5;
+  --part-etch: #7d7a70;
+  --part-lamp: #fff7dc;
+  --part-shine: #ffffff;
+  --part-shade: #000000;
+  /* Its wires, as wires are coloured on a desk; the ground's black needs a light edge on a dark canvas */
+  --wire-signal: #f2c230;
+  --wire-bus: #4aa3ea;
+  --wire-motor: #a878e8;
+  --wire-supply: #e5483d;
+  --wire-ground: #3a3f45;
+  --wire-ground-edge: #a3aab3;
+
   /* Block categories */
   --category-flow: #c586c0;
   --category-data: var(--color-blue-bright);
@@ -119,6 +159,13 @@
   --syntax-number: #098658;
   --syntax-function: #795e26;
   --syntax-operator: #444444;
+
+  --wire-signal: #e0a800;
+  --wire-bus: #2f86d6;
+  --wire-motor: #8a55d0;
+  --wire-supply: #d8352b;
+  --wire-ground: #2a2e33;
+  --wire-ground-edge: #0e1012;
 
   --category-flow: #9b3d95;
   --category-data: var(--color-blue-bright);

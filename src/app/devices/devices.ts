@@ -118,9 +118,12 @@ export const hydrateRemoteDevices = (
  */
 export const boardDeviceId = (device: { readonly id: number; readonly remoteId?: number }): number => device.remoteId ?? device.id
 
+/** The descriptor file name of a type (`device_tca6424a`), what a board device names: a package's file has no folder before it. */
+export const descriptorOf = (type: CatalogEntry): string => /([^/]+)\.json$/.exec(type.source)?.[1] ?? type.id
+
 /** The device type of a board device: the descriptor board.json names. */
-export const boardType =(catalog: ServiceCatalog, descriptor: string): CatalogEntry | undefined =>
-  [...catalog.devices.values()].find((entry) => entry.source.endsWith(`/${descriptor}.json`))
+export const boardType = (catalog: ServiceCatalog, descriptor: string): CatalogEntry | undefined =>
+  [...catalog.devices.values()].find((type) => descriptorOf(type) === descriptor)
 
 /** What a use is called: the config field's label, and the place in a list of pins (`in_pin[0]` -> `In pin 1`). */
 const useLabel = (type: CatalogEntry | undefined, use: string): string => {
@@ -139,6 +142,12 @@ export const configPins = (type: CatalogEntry | undefined, config: FieldValues =
     const list = Array.isArray(value) ? value : [value]
     return list.flatMap((pin, i) => (isPin(pin) ? [{ field: field.id, use: list.length > 1 ? `${field.label} ${i + 1}` : field.label, pin, ...(field.description ? { description: field.description } : {}) }] : []))
   })
+
+/** The devices a config names: by a pin of theirs, or in a field that takes a device. */
+export const namedDevices = (type: CatalogEntry | undefined, config: FieldValues = {}): number[] => [...new Set([
+  ...configPins(type, config).map((u) => u.pin.device),
+  ...(type?.config?.fields ?? []).flatMap((f) => { const id = f.type === 'device' ? config[f.id] : undefined; return typeof id === 'number' ? [id] : [] }),
+])]
 
 /** The user's names of a device's pins, by pin. */
 const aliasesOf = (part: BoardPart, device: number): ReadonlyMap<number, string> =>
@@ -534,6 +543,10 @@ export const devicePins = (device: { readonly type?: CatalogEntry | undefined; r
   return { ...rest, count: variant.count, ...(variant.labels ? { labels: variant.labels } : {}) }
 }
 
+/** Whether a pin of a device can be in a mode (`requires` of a config field); undefined: any will do. */
+export const pinCan = (pins: DevicePins | undefined, pin: number, mode: string | undefined): boolean =>
+  mode === undefined || (pins?.pinModes?.find((p) => p.pins.includes(pin)) ?? pins)?.modes.includes(mode) === true
+
 /** A config value of a device: its own, else the field's default. */
 const configValue = (device: { readonly type?: CatalogEntry | undefined; readonly config?: FieldValues }, field: string): unknown =>
   device.config?.[field] ?? device.type?.config?.fields.find((f) => f.id === field)?.default
@@ -562,6 +575,22 @@ export const deviceChannels = (device: { readonly type?: CatalogEntry | undefine
   const variant = variants.find((v) => v.value === value)
   return variant ? { count: variant.count, ...(variant.labels ? { labels: variant.labels } : {}) } : channels
 }
+
+/** The name of a channel of a device: its descriptor's, else `Channel n`. */
+export const channelLabel = (device: Parameters<typeof deviceChannels>[0], channel: number): string => deviceChannels(device)?.labels?.[channel] ?? `Channel ${channel + 1}`
+
+/** What a channel of a device is measured in, when its descriptor says it (a sensor's: `provides.channels.units`). */
+export const channelUnit = (device: Parameters<typeof deviceChannels>[0], channel: number): string | undefined => {
+  const units = device?.type?.channels?.units
+  return units?.[channel] ?? (units?.length === 1 ? units[0] : undefined)
+}
+
+/** The channels of a device to choose from, each with what it is measured in. */
+export const channelChoices = (device: Parameters<typeof deviceChannels>[0]): readonly { readonly value: number; readonly label: string }[] =>
+  Array.from({ length: deviceChannels(device)?.count ?? 0 }, (_, channel) => {
+    const unit = channelUnit(device, channel)
+    return { value: channel, label: `${channelLabel(device, channel)}${unit ? ` (${unit})` : ''}` }
+  })
 
 /** The descriptor's own name of a pin (`P26`, `CH8`, `Bridge A`): a hint beside the number, never in its place. */
 export const pinHint = (device: { readonly type?: CatalogEntry | undefined; readonly config?: FieldValues } | undefined, pin: number): string | undefined => devicePins(device)?.labels?.[pin]
@@ -829,10 +858,10 @@ const deviceFrames = (catalog: ServiceCatalog, view: BoardView, device: DeviceIn
 
 /**
  * The devices what runs on the board names: the program, the actions, the start commands, the devices' configs, the
- * settings and the rows of their tables, the screens. Not the pins' names nor the Live power display, which are the
- * app's.
+ * settings and the rows of their tables, the screens. Not the pins' names, the Live power display nor the device canvas,
+ * which are the app's.
  */
-export const usedDevices = (part: BoardPart): ReadonlySet<number> => namedIds({ ...part, pinAliases: [], powerDisplay: [] }, 'device')
+export const usedDevices = (part: BoardPart): ReadonlySet<number> => namedIds({ ...part, pinAliases: [], powerDisplay: [], wiring: undefined }, 'device')
 
 /** A record the app writes: its id (sys_actions.md) and its frames. */
 export interface Section {
@@ -853,13 +882,27 @@ export const deviceSections = (catalog: ServiceCatalog, view: BoardView, board: 
 }
 
 /** What is wrong with the devices before they go to the board: an ID twice, a cycle of uses (the order is `creationOrder`'s), a controller without pins, a step the board cannot do. */
-export const deviceProblems = (part: BoardPart, catalog: ServiceCatalog, board: BoardDescriptor): string[] => {
-  const problems: string[] = []
+export const deviceProblems = (part: BoardPart, catalog: ServiceCatalog, board: BoardDescriptor): string[] => projectProblems(part, catalog, board).map((p) => p.text)
+
+/** A mistake of the project, and the device it is of (none: an action's). */
+export interface ProjectProblem {
+  readonly device?: number
+  readonly text: string
+}
+
+/** `deviceProblems`, each with its device. */
+export const projectProblems = (part: BoardPart, catalog: ServiceCatalog, board: BoardDescriptor): ProjectProblem[] => {
+  const all: ProjectProblem[] = []
   const devices = deviceList(part, catalog, board)
   devices.forEach((d, i) => {
+    const problems: string[] = []
     const twin = devices.findIndex((o) => o.id === d.id)
     if (twin !== i) problems.push(`${d.name} has the ID of ${devices[twin]!.name} (${d.id}).`)
-    if (!d.type) problems.push(`${d.name}: no descriptor describes its type.`)
+    if (!d.type) {
+      const type = part.devices.find((own) => own.id === d.id)?.type
+      const pack = part.packages?.find((p) => type !== undefined && p.devices.includes(type))
+      problems.push(pack ? `${d.name} needs the package ${pack.name} ${pack.version}, which this app does not have: add its file in the Library.` : `${d.name}: no descriptor describes its type.`)
+    }
     // A controller turned on without its pins (a UART's TX and RX) is refused by the board at its CREATE.
     if (d.type?.controller && d.board === undefined && d.uses.length === 0) problems.push(`${d.name}: no pins set: set them on its Interfaces tab, or turn it off.`)
     // The board's own devices are its firmware's: their config here need not say all of it.
@@ -878,14 +921,15 @@ export const deviceProblems = (part: BoardPart, catalog: ServiceCatalog, board: 
       const wrong = stepProblem(catalog, devices, part.actions, step)
       if (wrong) problems.push(`${d.name}, start command ${wrong}`)
     }
+    all.push(...problems.map((text) => ({ device: d.id, text })))
   })
   for (const action of part.actions) {
     for (const step of action.steps) {
       const wrong = stepProblem(catalog, devices, part.actions, step)
-      if (wrong) problems.push(`Action ${action.name}, ${wrong}`)
+      if (wrong) all.push({ text: `Action ${action.name}, ${wrong}` })
     }
   }
-  return problems
+  return all
 }
 
 /** What an error policy can run beside the project's actions: the firmware's own, and its responses on the device itself. */
@@ -1012,8 +1056,8 @@ export const showPinMask = (mask: number | bigint, pinName: PinNamer, device?: n
   return count === 0 ? 'none' : `${parts.join(', ')} (${count})`
 }
 
-/** An answer of a side as a user reads it: a struct field by field, a value with its unit or choice, a list joined; a list of u16 in hex. */
-export const showAnswer = (command: CommandDef, side: Side, value: unknown, nameOf: (device: number) => string | undefined, pinName: PinNamer, own?: number): string => {
+/** An answer of a side as a user reads it: a struct field by field, a value with its unit or choice, a list joined; a list of u16 in hex. `channelUnit`: of the channel asked for, where the answer has none of its own. */
+export const showAnswer = (command: CommandDef, side: Side, value: unknown, nameOf: (device: number) => string | undefined, pinName: PinNamer, own?: number, channelUnit?: string): string => {
   const returns = command[side]?.returns
   if (!returns || value === undefined) return 'Done.'
   if (returns.kind === 'struct') {
@@ -1021,7 +1065,8 @@ export const showAnswer = (command: CommandDef, side: Side, value: unknown, name
     return Array.isArray(value) ? value.map(one).join('\n') : one(value)
   }
   if (returns.display === 'pin_mask' && (typeof value === 'number' || typeof value === 'bigint')) return `${returns.label ? `${returns.label}: ` : ''}${showPinMask(value, pinName, own)}`
-  const field = { id: '', label: returns.label ?? '', type: returns.boolean ? 'boolean' : 'number', rawType: returns.rawType, offset: 0, optional: false, pinRef: false, ...(returns.unit ? { unit: returns.unit } : {}), ...(returns.choices ? { choices: returns.choices } : {}) } satisfies WireField
+  const unit = returns.unit ?? channelUnit
+  const field = { id: '', label: returns.label ?? '', type: returns.boolean ? 'boolean' : 'number', rawType: returns.rawType, offset: 0, optional: false, pinRef: false, ...(unit ? { unit } : {}), ...(returns.choices ? { choices: returns.choices } : {}) } satisfies WireField
   const hex = returns.array && returns.rawType === 'u16' && !returns.unit
   const show = (v: unknown) => (hex && typeof v === 'number' ? hexNumber(v, 4) : showValue(field, v, nameOf, pinName, own))
   return `${returns.label ? `${returns.label}: ` : ''}${Array.isArray(value) ? value.map(show).join(', ') : show(value)}`

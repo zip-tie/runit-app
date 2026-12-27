@@ -166,5 +166,6 @@
     },
     "rails": []
   },
-  "platform": "esp32"
+  "platform": "esp32",
+  "hardware": "wrover_kit"
 }

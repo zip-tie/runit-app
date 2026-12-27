@@ -1,0 +1,119 @@
+{
+  "battery": {
+    "label": "LiPo",
+    "cells": 3,
+    "mAh": 2200,
+    "c": 25,
+    "charge_pct": 100,
+    "cell_mohm": 6.7,
+    "source": [
+      "https://www.flitetest.com/articles/LiPo_Battery_Internal_Resistance_Testing",
+      "https://hobbyking.com/zippy-compact-2200mah-3s-25c-lipo-pack.html"
+    ]
+  },
+  "supply": {
+    "label": "Supply",
+    "mV": 12000,
+    "mA": 5000,
+    "source": [
+      "https://www.meanwellaustralia.com.au/sites/default/files/2024-12/MEAN%20WELL%20GST60A%20DATA%20SHEET.pdf"
+    ]
+  },
+  "usb": {
+    "label": "USB-C",
+    "chargers": [
+      {
+        "id": "5v",
+        "label": "5 V only, 3 A",
+        "offers": [
+          [
+            5000,
+            3000
+          ]
+        ],
+        "source": [
+          "https://www.adafruit.com/product/4298"
+        ]
+      },
+      {
+        "id": "pd50",
+        "label": "PD 50 W",
+        "offers": [
+          [
+            5000,
+            3000
+          ],
+          [
+            9000,
+            3000
+          ],
+          [
+            15000,
+            3000
+          ],
+          [
+            20000,
+            2500
+          ]
+        ],
+        "source": [
+          "https://www.renesas.com/jp/en/support/engineer-school/usb-power-delivery-02-fast-role-swap-programmable-power-supply"
+        ]
+      },
+      {
+        "id": "pd65",
+        "label": "PD 65 W",
+        "offers": [
+          [
+            5000,
+            3000
+          ],
+          [
+            9000,
+            3000
+          ],
+          [
+            12000,
+            3000
+          ],
+          [
+            15000,
+            3000
+          ],
+          [
+            20000,
+            3250
+          ]
+        ],
+        "source": [
+          "https://www.asus.com/my/accessories/adapters-and-chargers/asus-adapters-and-chargers/asus-65w-usb-c-gan-charger/techspec/"
+        ]
+      },
+      {
+        "id": "pd100",
+        "label": "PD 100 W",
+        "offers": [
+          [
+            5000,
+            3000
+          ],
+          [
+            9000,
+            3000
+          ],
+          [
+            15000,
+            3000
+          ],
+          [
+            20000,
+            5000
+          ]
+        ],
+        "source": [
+          "https://pip-assets.raspberrypi.com/categories/685-app-notes-guides-whitepapers/documents/RP-009856-WP-1-USB%20Power%20delivery%20on%20Raspberry%20Pi%205.pdf"
+        ]
+      }
+    ]
+  }
+}

@@ -53,7 +53,7 @@ export const controllers = (catalog: ServiceCatalog, kind: ControllerKind, platf
 }
 
 /** The device of this board that holds a controller, when one does. */
-const holderOf = (devices: readonly DeviceInfo[], controller: Controller): DeviceInfo | undefined =>
+export const holderOf = (devices: readonly DeviceInfo[], controller: Controller): DeviceInfo | undefined =>
   devices.find((d) => d.board === undefined && d.type?.id === controller.typeId && Number(d.config[controller.portField]) === controller.port)
 
 /** What holds a controller: a device, the console, a link to another board, or nothing. */

@@ -1,6 +1,8 @@
 import enumsJson from '@generated/common/enums.json'
 import errorsJson from '@generated/common/errors.json'
+import guidesJson from '@generated/common/guides.json'
 import limitsJson from '@generated/common/limits.json'
+import packagesJson from '@generated/common/packages.json'
 import { getFirmware, setEngineBundle } from '@engine/generated'
 import type { EnumTables, FirmwareSpec, GeneratedLimits, VmContract } from '@engine/generated'
 import type { GeneratedInput } from '@engine/catalog/fromGenerated'
@@ -15,6 +17,17 @@ import type { DescriptorFile } from './catalog/services'
  * `RUNIT_DESCRIPTORS_DIR` or a sibling `descriptors/` folder is present) so descriptors can be updated without rebuilding.
  */
 
+/** A package as its author describes it (runit-package.json), with the device types it brings. */
+export interface PackageAbout {
+  readonly name: string
+  readonly version: string
+  readonly license: string
+  readonly summary?: string
+  readonly tags?: readonly string[]
+  readonly url?: string
+  readonly devices: readonly string[]
+}
+
 export interface RuntimeBundlePayload {
   readonly source: string
   readonly enums?: { readonly enums: EnumTables }
@@ -27,6 +40,9 @@ export interface RuntimeBundlePayload {
   readonly providers?: readonly DescriptorFile[]
   readonly blocks?: readonly DescriptorFile[]
   readonly simulation?: readonly DescriptorFile[]
+  readonly parts?: readonly DescriptorFile[]
+  readonly guides?: Readonly<Record<string, string>>
+  readonly packages?: readonly PackageAbout[]
   readonly boards?: Readonly<Record<string, unknown>>
 }
 
@@ -43,6 +59,12 @@ export interface ActiveBundle {
   readonly blocks: readonly DescriptorFile[]
   /** How the simulated board's hardware is shown (sim/simDevices.ts). */
   readonly simulation: readonly DescriptorFile[]
+  /** How a device type looks on the canvas (app/wiring/partLibrary.ts). */
+  readonly parts: readonly DescriptorFile[]
+  /** The page of a device type, by its id: HTML that is shown only cleaned. */
+  readonly guides: Readonly<Record<string, string>>
+  /** The device types that are not in the firmware: each package puts its own on the board. */
+  readonly packages: readonly PackageAbout[]
   readonly boards: Readonly<Record<string, unknown>>
 }
 
@@ -74,6 +96,9 @@ let activeBundle: ActiveBundle = {
   providers: descriptorFiles(import.meta.glob('@generated/providers/provider_*.json', { eager: true, import: 'default' })),
   blocks: descriptorFiles(import.meta.glob('@generated/blocks/block_*.json', { eager: true, import: 'default' })),
   simulation: descriptorFiles(import.meta.glob('@generated/simulation/sim_*.json', { eager: true, import: 'default' })),
+  parts: descriptorFiles(import.meta.glob('@generated/parts/part_*.json', { eager: true, import: 'default' })),
+  guides: guidesJson.guides,
+  packages: packagesJson.packages,
   boards: boardFiles(import.meta.glob('@generated/common/board*.json', { eager: true, import: 'default' })),
 }
 
@@ -97,10 +122,13 @@ export const setRuntimeBundle = (payload: RuntimeBundlePayload): void => {
   const providers = payload.providers ?? activeBundle.providers
   const blocks = payload.blocks ?? activeBundle.blocks
   const simulation = payload.simulation ?? activeBundle.simulation
+  const parts = payload.parts ?? activeBundle.parts
+  const guides = payload.guides ?? activeBundle.guides
+  const packages = payload.packages ?? activeBundle.packages
   const boards = payload.boards ?? activeBundle.boards
   const errors = payload.errors ?? activeBundle.errors
 
-  activeBundle = { source: payload.source, enums, limits, firmware, errors, services, contracts, devices, providers, blocks, simulation, boards }
+  activeBundle = { source: payload.source, enums, limits, firmware, errors, services, contracts, devices, providers, blocks, simulation, parts, guides, packages, boards }
 
   const vmService = services.find((s) => s.source.endsWith('contract_vm.json'))
   setEngineBundle({
@@ -182,6 +210,8 @@ export const packRuntimeBundle = async (bundle: ActiveBundle = activeBundle): Pr
     'common/limits.json': stripSchema(bundle.limits),
     'common/firmware.json': stripSchema(bundle.firmware),
     'common/errors.json': stripSchema(bundle.errors),
+    'common/guides.json': { guides: bundle.guides },
+    'common/packages.json': { packages: bundle.packages },
   }
   for (const [name, json] of Object.entries(bundle.boards)) docs[`common/${name}`] = stripSchema(json)
   const addList = (folder: string, list: readonly DescriptorFile[]) => {
@@ -196,6 +226,7 @@ export const packRuntimeBundle = async (bundle: ActiveBundle = activeBundle): Pr
   addList('providers', bundle.providers)
   addList('blocks', bundle.blocks)
   addList('simulation', bundle.simulation)
+  addList('parts', bundle.parts)
   const raw = new TextEncoder().encode(JSON.stringify(docs))
   return streamTransform(raw, new CompressionStream('gzip'))
 }
@@ -214,6 +245,7 @@ export const unpackRuntimeBundle = async (gzipBytes: Uint8Array, source = 'packe
       .map((k) => ({ source: `${source}/${k}`, json: docs[k] }))
   // The pack a board stores has none: the active ones stay.
   const simulation = pickFolder('simulation/')
+  const parts = pickFolder('parts/')
   const boards: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(docs)) {
     if (k.startsWith('common/board') && k.endsWith('.json')) boards[k.slice('common/'.length)] = v
@@ -230,6 +262,9 @@ export const unpackRuntimeBundle = async (gzipBytes: Uint8Array, source = 'packe
     providers: pickFolder('providers/'),
     blocks: pickFolder('blocks/'),
     ...(simulation.length > 0 ? { simulation } : {}),
+    ...(parts.length > 0 ? { parts } : {}),
+    ...(docs['common/guides.json'] ? docs['common/guides.json'] as { readonly guides: Record<string, string> } : {}),
+    ...(docs['common/packages.json'] ? docs['common/packages.json'] as { readonly packages: readonly PackageAbout[] } : {}),
     ...(Object.keys(boards).length > 0 ? { boards } : {}),
   }
 }

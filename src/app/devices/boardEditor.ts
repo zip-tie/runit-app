@@ -1,8 +1,9 @@
 import type { CatalogEntry, FieldValues, PinRef, ServiceCatalog } from '@backend'
 import { emptyProfile } from '../project/projectFile'
 import type { BoardProfile, ProfileReservedPin, ProjectDevice, Step } from '../project/projectFile'
-import { boardType, createConfig } from './devices'
-import type { BoardDescriptor, BoardDevice } from './boardDescriptor'
+import { boardType, createConfig, descriptorOf } from './devices'
+import { bundledBoard } from './boardDescriptor'
+import type { BoardDescriptor, BoardDevice, BoardKind } from './boardDescriptor'
 
 /*
  * The board's profile as the app edits and keeps it, pure. The board is a list of devices, each its install (type and
@@ -26,23 +27,27 @@ const I2C_BUS = 'i2c_bus'
 const I2C_ADDR = 'i2c_addr'
 
 /** The profile a board starts from: its bundled devices, each as the config its CREATE carries. */
-export const profileFromBoard = (board: BoardDescriptor, catalog: ServiceCatalog): BoardProfile => ({
-  ...emptyProfile(board.name),
-  reservedPins: ownReserved(board),
-  power: board.power,
-  ...(board.platform ? { platform: board.platform } : {}),
-  devices: board.devices.flatMap((d): ProjectDevice[] => {
-    const type = boardType(catalog, d.descriptor)
-    // The pins the bundled board sets up at start (its `pin_setup`) are the device's Run at start: its MODE, then its LEVEL.
-    const setup = board.pinSetup.filter((p) => p.device === d.id).flatMap((p): Step[] => [
-      { kind: 'device', device: d.id, contract: IO, command: MODE, args: { pin: p.pin, mode: p.mode } },
-      ...(p.level !== undefined ? [{ kind: 'device' as const, device: d.id, contract: IO, command: LEVEL, args: { pin: p.pin, level: p.level ? 1 : 0 } }] : []),
-    ])
-    return type ? [{ id: d.id, type: type.id, name: d.name, config: createConfig(catalog, d) as FieldValues, defaults: setup }] : []
-  }),
-  // Their labels are the pins' names.
-  pinAliases: board.pinSetup.map((p) => ({ device: p.device, pin: p.pin, name: p.label })),
-})
+export const profileFromBoard = (kind: BoardKind, catalog: ServiceCatalog): BoardProfile => {
+  const board = bundledBoard(kind)
+  return {
+    ...emptyProfile(board.name),
+    hardware: kind,
+    reservedPins: ownReserved(board),
+    power: board.power,
+    ...(board.platform ? { platform: board.platform } : {}),
+    devices: board.devices.flatMap((d): ProjectDevice[] => {
+      const type = boardType(catalog, d.descriptor)
+      // The pins the bundled board sets up at start (its `pin_setup`) are the device's Run at start: its MODE, then its LEVEL.
+      const setup = board.pinSetup.filter((p) => p.device === d.id).flatMap((p): Step[] => [
+        { kind: 'device', device: d.id, contract: IO, command: MODE, args: { pin: p.pin, mode: p.mode } },
+        ...(p.level !== undefined ? [{ kind: 'device' as const, device: d.id, contract: IO, command: LEVEL, args: { pin: p.pin, level: p.level ? 1 : 0 } }] : []),
+      ])
+      return type ? [{ id: d.id, type: type.id, name: d.name, config: createConfig(catalog, d) as FieldValues, defaults: setup }] : []
+    }),
+    // Their labels are the pins' names.
+    pinAliases: board.pinSetup.map((p) => ({ device: p.device, pin: p.pin, name: p.label })),
+  }
+}
 
 const IO = 'IO'
 const MODE = 'MODE'
@@ -62,9 +67,6 @@ const pinSetupOf = (profile: BoardProfile): BoardDescriptor['pinSetup'] =>
   }))
 
 const isPin = (value: unknown): value is PinRef => typeof value === 'object' && value !== null && 'device' in value && 'pin' in value
-
-/** The descriptor file name of a type (`device_tca6424a`): what a board device names. */
-const descriptorOf = (type: CatalogEntry): string => /([^/]+)\.json$/.exec(type.source)?.[1] ?? type.id
 
 /** A profile device as the board's descriptor has it: the pins and the I2C place out of the config. */
 const boardDevice = (device: ProjectDevice, type: CatalogEntry, base: BoardDevice | undefined): BoardDevice => {

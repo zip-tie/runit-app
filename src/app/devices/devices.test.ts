@@ -4,6 +4,9 @@ import { newBlock } from '@engine'
 import { boardView, emptyPart, emptyProject, withPart, type BoardPart, type ProjectDevice, type Step } from '../project/projectFile'
 import { bundledBoard, type BoardDescriptor } from './boardDescriptor'
 import {
+  channelChoices,
+  channelUnit,
+  namedDevices,
   creationOrder,
   deviceList,
   deviceProblems,
@@ -11,6 +14,7 @@ import {
   deviceSections,
   gpioPins,
   hexText,
+  pinCan,
   liveSettingsArgs,
   liveSettingsChange,
   liveSettingsOf,
@@ -21,6 +25,7 @@ import {
   pinStartOf,
   pinUsers,
   renumberDevice,
+  showAnswer,
   showPinMask,
   shownPins,
   usedDevices,
@@ -36,6 +41,44 @@ const stubBoard: BoardDescriptor = {
   pinSetup: [],
   power: undefined as never,
 } as unknown as BoardDescriptor
+
+describe('the modes of a pin', () => {
+  it('are its own where it does not have all of its device', () => {
+    const pins = bundledServiceCatalog().device('esp32_gpio').pins
+    expect([pinCan(pins, 33, 'output'), pinCan(pins, 34, 'output'), pinCan(pins, 34, 'pwm'), pinCan(pins, 34, 'input'), pinCan(pins, 34, undefined)]).toEqual([true, false, false, true, true])
+  })
+})
+
+describe('the devices a config names', () => {
+  const catalog = bundledServiceCatalog()
+  it('are those of its pins and of its device fields, each once', () => {
+    expect(namedDevices(catalog.device('servo'), { pwm_pin: { device: 3, pin: 1 } })).toEqual([3])
+    expect(namedDevices(catalog.device('dc_motor'), { bridge: 5, channel: 1 })).toEqual([5])
+    expect(namedDevices(catalog.device('servo'), {})).toEqual([])
+    expect(namedDevices(undefined, { bridge: 5 })).toEqual([])
+  })
+})
+
+describe('the channels of a sensor', () => {
+  const catalog = bundledServiceCatalog()
+  const of = (type: string) => ({ type: catalog.device(type) })
+
+  it('are offered by name, with what each is measured in', () => {
+    expect(channelChoices(of('bme280'))).toEqual([{ value: 0, label: 'Temperature (°C)' }, { value: 1, label: 'Humidity (%)' }, { value: 2, label: 'Air pressure (hPa)' }])
+    expect(channelChoices(of('ina3221')).map((c) => c.label).join()).not.toContain('(')
+  })
+
+  it('have one unit for all of them where the descriptor gives one', () => {
+    expect([0, 7].map((channel) => channelUnit(of('ds18b20'), channel))).toEqual(['°C', '°C'])
+    expect(channelUnit(of('bme280'), 3)).toBeUndefined()
+  })
+
+  it('give their unit to an answer that has none', () => {
+    const value = catalog.contracts.get('SENSOR')!.commands.get('VALUE')!
+    const none = () => undefined
+    expect(showAnswer(value, 'read', 21.5, none, () => '', 1, channelUnit(of('bme280'), 0))).toBe('Value: 21.5 °C')
+  })
+})
 
 describe('devices', () => {
   /** A command on device `device`, as a step of an action or of a device's start commands. */

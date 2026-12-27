@@ -1,0 +1,110 @@
+import { useEffect, useState } from 'react'
+import { ArrowLeft, Download, ExternalLink, Plus, Trash2 } from 'lucide-react'
+import type { BlockType } from '@engine'
+import type { PackageFile } from '@backend'
+import { ActionRow, Badge, Button, buttonClass, Card, deviceIcon, FormGrid, FormRow, PanelHeader, ProgressBar, RefPill, ScreenNote } from '@ui/components'
+import { NEEDS_BOARD } from '../connection/needsBoard'
+import { ElementPicture } from './ElementPicture'
+import { connectionOf, supplyOf } from './elements'
+import type { LibraryElement } from './elements'
+import { GuideView } from './GuideView'
+import { library, useLibraryState } from './libraryStore'
+import { StateBadge } from './StateBadge'
+import type { LibraryScreenProps } from './LibraryScreen'
+import { stateOf } from './useLibrary'
+import type { ElementState } from './useLibrary'
+
+/* The page of an element: how it looks, what to do with it, what it is, and its package's guide. */
+
+export const kilobytes = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KB`
+
+/** The package's file, with its pictures and the size of what goes on a board. */
+const usePackageFile = (name: string | undefined, version: string | undefined): PackageFile | undefined => {
+  const [file, setFile] = useState<PackageFile>()
+  useEffect(() => {
+    let active = true
+    setFile(undefined)
+    if (name) library.file(name).then((read) => { if (active) setFile(read) }, () => undefined)
+    return () => { active = false }
+  }, [name, version])
+  return file
+}
+
+const INSTALL: Readonly<Record<ElementState, string>> = { 'built-in': 'Built in', unknown: 'Install', absent: 'Install', installed: 'Installed', update: 'Update', refused: 'Install again' }
+
+export const removeTitle = (connected: boolean, inUse: boolean): string => (!connected ? NEEDS_BOARD : inUse ? 'Devices on the board are made of it' : 'Remove from the board')
+
+const blocksOf = (element: LibraryElement, blocks: readonly BlockType[]): readonly BlockType[] =>
+  blocks.filter(({ device }) => device?.deviceType === element.id || (device?.contract !== undefined && element.type.contracts.includes(device.contract)))
+
+export function ElementPage({ element, state, board, connected, blocks, onAdd, onOpenDevice }: LibraryScreenProps & { element: LibraryElement }) {
+  const { type, pack } = element
+  const { own } = useLibraryState()
+  const file = usePackageFile(pack?.name, pack?.version)
+  const at = stateOf(element, board.on)
+  const devices = state.devicesOf(element.id)
+  const busy = board.work !== undefined
+  const working = pack !== undefined && board.work?.name === pack.name ? board.work : undefined
+  const { channels } = type
+  const most = Math.max(0, ...(channels?.byConfig?.variants.map((v) => v.count) ?? []))
+  const measures = most > 1 ? [`1 to ${most} channels${channels?.units?.length === 1 ? ` (${channels.units[0]})` : ''}`] : channels?.labels?.map((label, i) => {
+    const unit = channels.units?.[i] ?? (channels.units?.length === 1 ? channels.units[0] : undefined)
+    return unit ? `${label} (${unit})` : label
+  })
+  const supply = supplyOf(element)
+  const uses = blocksOf(element, blocks)
+  const size = file ? Object.values(file.drivers).map((d) => d.bytes.length)[0] : undefined
+  const mine = pack !== undefined && own.has(pack.name)
+
+  return (
+    <>
+      <PanelHeader className="library-title" icon={<Button size="icon" aria-label="Back to the library" title="Back to the library" onClick={() => state.open({ kind: 'shelf' })}><ArrowLeft aria-hidden="true" /></Button>} title={element.name}>
+        {!pack && <Badge title="Its driver is in the firmware: nothing to install">built in</Badge>}
+        {mine && <Badge tone="other" title="You added it from a file">my file</Badge>}
+        <StateBadge state={at} />
+      </PanelHeader>
+      <div className="library-page">
+        <div className="library-aside">
+          <Card>
+            <ElementPicture type={type} />
+            <p className="library-summary">{element.summary}</p>
+            <ActionRow>
+              <Button variant="primary" onClick={() => onAdd(type)}><Plus aria-hidden="true" />Add to the project</Button>
+              {pack && (
+                <>
+                  <Button disabled={!connected || busy || at === 'installed' || at === 'unknown'} title={!connected ? NEEDS_BOARD : 'Write does it by itself for the devices of the project'} onClick={() => void board.install([pack.name])}>
+                    <Download aria-hidden="true" />{INSTALL[at]}
+                  </Button>
+                  <Button size="icon" aria-label="Remove from the board" title={removeTitle(connected, board.inUse.has(pack.name))} disabled={!connected || busy || !board.on?.has(pack.name) || board.inUse.has(pack.name)} onClick={() => void board.remove(pack.name)}>
+                    <Trash2 aria-hidden="true" />
+                  </Button>
+                </>
+              )}
+            </ActionRow>
+            {pack && <div className={`library-work ${working ? '' : 'is-idle'}`.trim()}><ProgressBar label={working ? (working.share === undefined ? 'Working…' : 'Sending…') : ''} fraction={working ? working.share : 0} /></div>}
+            {devices.length > 0 && <div className="library-devices">{devices.map((d) => <RefPill key={d.id} name={d.name} icon={deviceIcon(type.tags)} onJump={() => onOpenDevice(d)} />)}</div>}
+          </Card>
+          <Card title="Facts" className="library-facts">
+            <FormGrid>
+              <FormRow label="Connection"><span className="ui-kv-value">{connectionOf(element)}</span></FormRow>
+              {supply && <FormRow label="Supply"><span className="ui-kv-value">{supply}</span></FormRow>}
+              {measures && <FormRow className="is-wide" label="Measures"><span className="ui-kv-value">{measures.join(', ')}</span></FormRow>}
+              {uses.length > 0 && <FormRow className="is-wide" label="Blocks"><span className="ui-kv-value">{uses.map((b) => b.alias).join(', ')}</span></FormRow>}
+              {pack && <FormRow label="Package"><span className="ui-kv-value">{pack.name}</span></FormRow>}
+              {pack && <FormRow label="Version"><span className="ui-kv-value">{pack.version}{size !== undefined ? ` · ${kilobytes(size)}` : ''}</span></FormRow>}
+              {pack?.license && <FormRow className="is-wide" label="Licence"><span className="ui-kv-value">{pack.license}</span></FormRow>}
+            </FormGrid>
+            <ActionRow>
+              {type.datasheet && <a className={buttonClass({ size: 'sm' })} href={type.datasheet} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" />Datasheet</a>}
+              {pack?.url && <a className={buttonClass({ size: 'sm' })} href={pack.url} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" />Author's page</a>}
+              {mine && <Button size="sm" variant="danger" title="The file goes out of this app; the board keeps what it has" onClick={() => { state.open({ kind: 'shelf' }); void library.remove(pack.name) }}><Trash2 aria-hidden="true" />Remove my file</Button>}
+            </ActionRow>
+          </Card>
+        </div>
+        <Card className="library-text">
+          {element.guide !== undefined ? <GuideView html={element.guide} pictures={file?.pictures} /> : <ScreenNote>{type.description ?? element.summary}</ScreenNote>}
+        </Card>
+      </div>
+    </>
+  )
+}
