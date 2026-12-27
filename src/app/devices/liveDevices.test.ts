@@ -5,7 +5,7 @@ import { FakeBoard } from '../../test/fakeBoard'
 import { boardView, emptyPart, emptyProject, withPart } from '../project/projectFile'
 import type { ProjectDevice, Step } from '../project/projectFile'
 import { DEVICE_EVENTS } from './devices'
-import { missingAliases, onSuspended, readDevices } from './liveDevices'
+import { missingAliases, onStarted, onSuspended, readDevices } from './liveDevices'
 import type { SuspendedChange } from './liveDevices'
 
 /**
@@ -83,6 +83,22 @@ describe('a device suspended or resumed', () => {
     off()
     a.publish(DEVICE_EVENTS.suspended, 7)
     expect(heard).toEqual([])
+  })
+})
+
+describe('a board that has started', () => {
+  it('is heard when it is this one', () => {
+    const { a, b, services } = boards()
+    let times = 0
+    const off = onStarted(services, () => { times++ })
+    a.publish('STARTED', a.catalog.allDevices!)
+    b.publish('STARTED', b.catalog.allDevices!, 9)
+    b.publish(DEVICE_EVENTS.resumed, 1)
+    expect(times).toBe(0)
+    b.publish('STARTED', b.catalog.allDevices!)
+    off()
+    b.publish('STARTED', b.catalog.allDevices!)
+    expect(times).toBe(1)
   })
 })
 

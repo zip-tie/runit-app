@@ -30,8 +30,8 @@ export interface LibraryStore {
 }
 
 const cameWith = async (path: string): Promise<Uint8Array> => {
-  const answer = await fetch(`./library/${path}`, { cache: 'no-store' })
-  if (!answer.ok) throw new Error(`${path} is not in this app (${answer.status}).`)
+  const answer = await fetch(`./library/${path}`, { cache: 'no-store' }).catch(() => undefined)
+  if (!answer?.ok) throw new Error(`The app could not read its file library/${path}${answer ? ` (${answer.status})` : ''}. Start the app again.`)
   return new Uint8Array(await answer.arrayBuffer())
 }
 

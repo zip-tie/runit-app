@@ -18,7 +18,7 @@ import { problemsLine, removeProjectBoot, writeProblems, writeToBoard, writtenTe
 import type { ProjectTag, SyncProgress } from './boardSync'
 import { baseConfig, boardDeviceId, decodeOps, DEVICE_COMMANDS, deviceList, deviceProblems, hydrateRemoteDevices, isBuiltinType, namedDevices, nextActionId, nextDeviceId, pinNamer, remoteDeviceOf, renumberDevice } from './devices'
 import type { DeviceInfo, DeviceOps, RemoteBoardContext } from './devices'
-import { missingAliases, onSuspended, readDevices } from './liveDevices'
+import { missingAliases, onStarted, onSuspended, readDevices } from './liveDevices'
 import type { InstalledDevice, LiveDevice } from './liveDevices'
 
 /**
@@ -190,6 +190,8 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
     if (connected) void probe()
     else { setHere(undefined); setLive(new Map()) }
   }, [connected, probe])
+
+  useEffect(() => onStarted(services, () => void probe()), [services, probe])
 
   // The aliases the part uses are put on the board while it runs (a RAM alias with no hardware side effects), so one
   // used first after the last Write works at once.
@@ -476,9 +478,9 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
           // A new firmware, or a board whose packages went: without them its own devices are not there.
           const lacking = await packageWork(link, { names: packagesOf(before.project.devices.map((d) => d.type)), chip: before.chip, keep: 'all' })
           if (!lacking || profileProvisioned.current) return
-          profileProvisioned.current = true
           setNote({ tone: 'info', text: "The board lacks packages its profile needs: they are installed, then it restarts." })
           await lacking.run()
+          profileProvisioned.current = true
           await services.call('SYS', 'RESTART')
           return
         }
@@ -494,9 +496,10 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
         const otherChip = await chipProblem(link, catalog, now.board, now.project)
         if (otherChip) return setNote({ tone: 'error', text: otherChip })
         if (profileProvisioned.current) return setNote({ tone: 'error', text: 'The board does not hold the profile written to it.' })
-        profileProvisioned.current = true
         setNote({ tone: 'info', text: 'The board keeps no profile: writing this one, it restarts to create its devices.' })
         await (await packageWork(link, { names: packagesOf(now.project.devices.map((d) => d.type)), chip: now.chip, keep: 'all' }))?.run()
+        // Only now: a board that took nothing (its firmware is too old for packages) is given it again after its update.
+        profileProvisioned.current = true
         await writeBoardProfile(link, catalog, now.board, now.project, now.boot)
         await services.call('SYS', 'RESTART')
         setSynced(now.snapshot)

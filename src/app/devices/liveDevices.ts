@@ -95,6 +95,17 @@ export const onSuspended = (services: Services, ids: readonly number[], listener
   return () => offs.forEach((off) => off())
 }
 
+/**
+ * This board has started: the devices of its profile and its project are there. A link can be up before them (over USB it always is), so
+ * what was read of the devices until then is read again. Returns what ends it.
+ */
+export const onStarted = ({ link, catalog }: Services, listener: () => void): (() => void) => {
+  const started = catalog.service('SYS').events.find((e) => e.id === 'STARTED')?.code
+  return link.on('events', (data, frame) => {
+    if ((!link.session || frame.src === link.session.boardId) && started !== undefined && decodeEvent(catalog, data)?.code === started) listener()
+  })
+}
+
 /** The aliases what runs on the board names (`usedDevices`) that it does not have: only those are put on it. */
 export const missingAliases = (view: BoardView, here: ReadonlyMap<number, unknown>): (ProjectDevice & { readonly board: number })[] => {
   const used = usedDevices(view)
