@@ -5,3 +5,10 @@
 .shell .palette-search-clear { position: absolute; right: 4px; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: none; background: transparent; color: var(--muted); cursor: pointer; border-radius: 4px; }
 .shell .palette-search-clear:hover { color: var(--active); background: var(--hover); }
 .palette-search-clear svg { width: 12px; height: 12px; }
+.palette-search-hint { position: absolute; right: 10px; padding: 2px 6px; border: 1px solid var(--divider); border-radius: 5px; color: var(--muted); font-size: var(--text-xs); pointer-events: none; }
+.palette-search.is-lg { margin: 0; }
+.palette-search.is-lg .palette-search-icon { left: 14px; width: 18px; height: 18px; }
+.palette-search.is-lg .form-field-control { height: 44px; padding: 0 76px 0 42px; border-radius: 10px; font-size: var(--text-lg); }
+.palette-search.is-lg .palette-search-hint { right: 14px; }
+.shell .palette-search.is-lg .palette-search-clear { right: 10px; width: 28px; height: 28px; }
+.palette-search.is-lg .palette-search-clear svg { width: 16px; height: 16px; }

@@ -1,7 +1,7 @@
 import type { CatalogEntry, FieldValues, PinRef, ServiceCatalog } from '@backend'
 import { emptyProfile } from '../project/projectFile'
 import type { BoardProfile, ProfileReservedPin, ProjectDevice, Step } from '../project/projectFile'
-import { boardType, createConfig } from './devices'
+import { boardType, createConfig, descriptorOf } from './devices'
 import { bundledBoard } from './boardDescriptor'
 import type { BoardDescriptor, BoardDevice, BoardKind } from './boardDescriptor'
 
@@ -67,9 +67,6 @@ const pinSetupOf = (profile: BoardProfile): BoardDescriptor['pinSetup'] =>
   }))
 
 const isPin = (value: unknown): value is PinRef => typeof value === 'object' && value !== null && 'device' in value && 'pin' in value
-
-/** The descriptor file name of a type (`device_tca6424a`): what a board device names. */
-const descriptorOf = (type: CatalogEntry): string => /([^/]+)\.json$/.exec(type.source)?.[1] ?? type.id
 
 /** A profile device as the board's descriptor has it: the pins and the I2C place out of the config. */
 const boardDevice = (device: ProjectDevice, type: CatalogEntry, base: BoardDevice | undefined): BoardDevice => {

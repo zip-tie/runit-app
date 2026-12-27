@@ -6,6 +6,7 @@
  *   protocol      the frame (the header of every frame, requests, answers, pushes, the session's control frames), the request of
  *                 any catalog command and its answer, the error record, the events, the watches' entries, the GATT table and ways
  *   errors        an error record read for a user: messages from errors.json, the instances it is about, the app's names
+ *   library       a package file (.runitpkg) read, and joined with the descriptors
  *   transport     the platform interface and the platforms: Web Bluetooth, MQTT, the simulated board's console; their framing
  *   sim           the simulated board's hardware: what a user sets on its inputs and sees on its outputs
  *   session       the commands, the link that keeps itself connected, the catalog's commands, the board's sessions, the watches,
@@ -71,7 +72,13 @@ export { WATCH_HEAD, Watches } from './session/watches'
 export type { FollowSpec, WatchHandler, WatchSpec } from './session/watches'
 export { ACTIONS_COMMANDS, crc32, frameImage, listRecords, parseImage, readRecord, recordInfo, recordMaxBytes, removeRecord, runRecord, storeRecord } from './session/records'
 export type { RecordInfo } from './session/records'
+export { restartBoard } from './session/restart'
 export { readFirmware, updateFirmware, updateInfo } from './session/update'
 export type { FirmwareFile, UpdateInfo, UpdateOptions, UpdateProgress, UpdateStep } from './session/update'
+export { installImage, installPlan, listPackages, removePackage } from './session/packages'
+export type { InstallOptions, InstallStep, InstallTarget, PackageRole, PackageSlot } from './session/packages'
+export { conflictOf, withPackages } from './library/merge'
+export { compareVersions, readPackage } from './library/packageFile'
+export type { PackageFile, PackageImage } from './library/packageFile'
 export { ErrorLog } from './session/errorlog'
 export type { ErrorEntry, ErrorFilter, ErrorLogOptions, SeenRecords } from './session/errorlog'

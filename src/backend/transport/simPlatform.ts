@@ -32,6 +32,8 @@ export class SimPlatform implements BlePlatform {
     private readonly defs: LinkDefinitions,
   ) {}
 
+  readonly simulated = true
+
   get available(): boolean {
     return this.bridge !== undefined
   }

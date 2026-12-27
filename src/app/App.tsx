@@ -1,6 +1,6 @@
 import { ArrowLeftRight, CircleHelp, PanelLeft, PanelRight, Redo2, SlidersHorizontal, Trash2, Undo2, Workflow, RefreshCw } from 'lucide-react'
-import { bundledServiceCatalog, mqttMac, RunitLink } from '@backend'
-import type { LinkState } from '@backend'
+import { bundledServiceCatalog, getRuntimeBundle, mqttMac, RunitLink } from '@backend'
+import type { CatalogEntry, LinkState } from '@backend'
 import { ErrorToastProvider, HelpOverlay, ScreenNote, SegmentedSwitch, useErrorToast } from '@ui/components'
 import { usePersistedChoice, usePersistedFlag } from '@ui/hooks/useStorage'
 import { DetailsPanel, ExplorerPanel, MainScreen, PanelToggle, ResizeHandle, WorkspaceShell } from '@ui/layout/WorkspaceLayout'
@@ -10,6 +10,12 @@ import type { LinkedRow } from './connection/ConnectionPanel'
 import { useLink } from './connection/useLink'
 import { FirmwareScreen } from './firmware/FirmwareScreen'
 import { useFirmware } from './firmware/useFirmware'
+import { LibraryExplorer } from './library/LibraryExplorer'
+import { LibraryScreen } from './library/LibraryScreen'
+import { useLibraryState } from './library/libraryStore'
+import { withPackagesUsed } from './library/projectPackages'
+import { useBoardPackages } from './library/useBoardPackages'
+import { useLibrary } from './library/useLibrary'
 import type { MqttSettings } from './connection/useLink'
 import { useVm } from './useVm'
 import { DebugPanel } from './run/DebugPanel'
@@ -161,6 +167,8 @@ const NO_VALUES: ReturnType<BoardTwins['shown']> = new Map()
 
 function AppContent() {
   const { showError } = useErrorToast()
+  // A package that comes or goes brings another catalog: every view is made with the new one.
+  useLibraryState()
   const [auto, setAuto] = usePersistedFlag('runit.autoReconnect', true)
   // One project holds every board: a board's view edits its part of it (useProject.ts `useBoardView`).
   const project = useProject(showError)
@@ -302,7 +310,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // The left panel's view (`leftView`, its tabs) and the centre's (`view`): what a link opens in another view (a Project page: an
   // interface, the display, a settings tab; a device, a pin, a block, a variable) shows in the centre alone (`centre`), the left panel
   // stays as it was; any click in it, or a view chosen, brings the centre back to the left panel's view.
-  const [leftView, setLeftView] = usePersistedChoice<ViewName>('runit.shell.view', ['Project', 'Devices', 'Code', 'Screens', 'Remote', 'Console'], 'Project')
+  const [leftView, setLeftView] = usePersistedChoice<ViewName>('runit.shell.view', ['Project', 'Devices', 'Library', 'Code', 'Screens', 'Remote', 'Console'], 'Project')
   const [centre, setCentre] = useState<ViewName | undefined>()
   const view: ViewName = centre ?? leftView
   const setView = useCallback((next: ViewName) => { setCentre(undefined); setLeftView(next) }, [setLeftView])
@@ -355,7 +363,10 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   /** What Run put on the board (`vm.sent`, below): the errors are read before the VM's state is made. */
   const [loadedProgram, setLoadedProgram] = useState<Project | undefined>()
   const devices = useDevices({ link, linkState: state, project, view: project.project, profile: boardProfile, remoteContext, routes, ...(direct ? { onWriting: remotes.setWriting } : {}), onError: showError, tag: projectTag, connection, loadedProgram })
-  const firmware = useFirmware(link, state, devices.board.platform ?? 'esp32s3')
+  const chip = devices.board.platform ?? 'esp32s3'
+  const firmware = useFirmware(link, state, chip)
+  const elements = useLibrary(devices.catalog, devices.devices, devices.board.platform)
+  const elementSearch = useRef<HTMLInputElement>(null)
   const pinWord = useCallback((device: number, pin: number) => pinAbout(devices.devices, device, pin), [devices.devices])
   // The simulated board's hardware beside the device or the pin it belongs to.
   const simulated = (device: number, pin?: number) => (direct && main.hardware
@@ -421,6 +432,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // (boards.ts `withBoardAliases`).
   const boardsKnown = JSON.stringify([id, links.map((l) => [l.from, l.to]), boardsOf.map((b) => [b.id, b.name, boardDevicesOf(b, remoteContext.find((r) => r.boardId === b.id)?.devices)])])
   const { editReported } = project
+  const deviceTypes = project.project.devices.map((d) => d.type).join()
+  useEffect(() => editReported((part) => withPackagesUsed(part, getRuntimeBundle().packages)), [deviceTypes, devices.catalog, editReported])
   const place = useRef({ view: project.project, context: remoteContext })
   place.current = { view: project.project, context: remoteContext }
   useEffect(() => {
@@ -443,6 +456,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // The board profile mode's Devices: the same Devices state over the board's profile alone.
   const profilePart: PartState = { project: boardProfile.project, edit: boardProfile.editPart }
   const boardEditor = useDevices({ link, linkState: state, project: profilePart, profile: boardProfile, scope: 'board', onError: showError })
+  // The library's packages on this board: asked again after everything that was sent to it.
+  const boardPackages = useBoardPackages({ link, state, chip, explain: devices.explain, onError: showError, causeOf: devices.causeOf, inUse: devices.packagesInUse, installInUse: boardEditor.installInUse, changed: devices.busy === undefined })
   // A provider is called by the user's name, a framed UART's by its device's.
   const providerNames = useMemo(() => ({ ...project.project.providerNames, ...uartProviderNames(devices.devices) }), [devices.devices, project.project.providerNames])
   const routing = useRouting(link, state === 'connected', providerNames, showError)
@@ -494,6 +509,15 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     if (!active) return
     const onKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return
+      if (event.key.toLowerCase() === 'k' && !event.shiftKey) {
+        event.preventDefault()
+        if (view !== 'Library') { setProfileMode(false); showView('Library') }
+        elements.show('all')
+        // The field focuses itself when it comes up; one that is there already is focused here.
+        elementSearch.current?.focus()
+        elementSearch.current?.select()
+        return
+      }
       if (isTyping(event)) return
       const key = event.key.toLowerCase()
       if (key === 'z' && !event.shiftKey) { event.preventDefault(); runUndo() }
@@ -510,6 +534,18 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     ...(openedRow && view === 'Project' && projectTab === openedRow.tab ? { openedId: openedRow.id } : {}),
     onOpenInterface: (kind: ControllerKind, id: number) => openRow(id, interfaceTab(kind)),
     onOpenDisplay: (id: number) => openRow(id, DISPLAY_TAB),
+  }
+  /** The library's page of a device type, or its shelf. */
+  const openLibrary = (type?: string) => {
+    elements.open(type === undefined ? { kind: 'shelf' } : { kind: 'element', id: type })
+    showCentre('Library')
+  }
+  /** An element of the library into the project; the display is the project's screen, set on its own page. */
+  const addElement = (type: CatalogEntry) => {
+    setProfileMode(false)
+    if (type.contracts.includes('DISPLAY')) return openTab(DISPLAY_TAB)
+    devices.addDevice(type)
+    showCentre('Devices')
   }
   const showView = (next: ViewName) => {
     if (next === 'Project' && view !== 'Project') setProjectTab(PROJECT_TAB)
@@ -732,6 +768,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                 )
                 : leftView === 'Remote'
                 ? <RemotePalette state={remotePanel} />
+                : leftView === 'Library'
+                ? <LibraryExplorer state={elements} board={boardPackages} connected={state === 'connected'} onError={showError} />
                 : leftView === 'Devices' && profileMode
                 ? <DevicesExplorer key="board-profile" state={boardEditor} {...deviceRows} />
                 : leftView === 'Devices'
@@ -814,12 +852,15 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
         >
           {view === 'Console'
             ? <ConsoleScreen state={board} jumps={jumps} show={consoleShow} subject={consoleSubject} onSubject={setConsoleSubject} />
+            : view === 'Library'
+            ? <LibraryScreen state={elements} board={boardPackages} connected={state === 'connected'} blocks={code.engine.catalog.blocks} search={elementSearch}
+                onAdd={addElement} onOpenDevice={(device) => openDevice({ kind: 'device', id: device.id })} onError={showError} />
             : view === 'Devices' && profileMode
-            ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={boardEditor} /></div>
+            ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={boardEditor} onOpenLibrary={openLibrary} /></div>
             : onDevicesCanvas
             ? <WiringCanvas state={wiring} devices={devices} {...(simBoard ? { hardware: simBoard } : {})} {...(removeSelected ? { onRemove: removeSelected } : {})} onOpenDetails={openDetails} />
             : view === 'Devices'
-            ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenBoards={() => { openTab(BOARDS_TAB) }} /></div>
+            ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={devices} onOpenLibrary={openLibrary} onOpenRemoteDevice={openRemoteDevice} onOpenBoards={() => { openTab(BOARDS_TAB) }} /></div>
             : view === 'Code' && codeMode === 'details'
             ? (codePalette === 'blocks' ? <BlocksList blocks={blocks} /> : <VariablesEditor code={pickVariable} />)
             : view === 'Remote'

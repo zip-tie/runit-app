@@ -1,4 +1,4 @@
-import type { ServiceCatalog } from '@backend'
+import type { CatalogEntry, ServiceCatalog } from '@backend'
 import type { BoardDescriptor } from '../devices/boardDescriptor'
 import { baseConfig, nextDeviceId } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
@@ -7,9 +7,6 @@ import type { BoardPart } from '../project/projectFile'
 /*
  * The Display tab, pure: turning the screen on.
  */
-
-/** The display type the screen is made of. */
-const DISPLAY_TYPE = 'spi_lcd'
 
 /** The backlight in percent of its full duty, as the slider shows it, and back: 100 % is the full duty. */
 export const percentOfDuty = (duty: number, full: number): number => Math.round((duty / full) * 100)
@@ -28,10 +25,10 @@ export const spiBus = (devices: readonly DeviceInfo[]): DeviceInfo | undefined =
  * project's). Unchanged when there is no bus (turned on in Interfaces, never here) or the catalog has no such display.
  */
 export const withScreen = (part: BoardPart, devices: readonly DeviceInfo[], board: BoardDescriptor, catalog: ServiceCatalog, scope?: Parameters<typeof baseConfig>[2]): BoardPart => {
-  const type = catalog.devices.get(DISPLAY_TYPE)
+  const busField = (t: CatalogEntry) => t.config?.fields.find((f) => f.requiresContract === 'SPI')
+  const type = [...catalog.devices.values()].find((t) => t.contracts.includes('DISPLAY') && busField(t))
   const bus = spiBus(devices)
   if (!type || !bus) return part
-  const field = type.config?.fields.find((f) => f.type === 'device')
-  const config = { ...baseConfig(type, board, scope), ...(field ? { [field.id]: bus.id } : {}) }
+  const config = { ...baseConfig(type, board, scope), [busField(type)!.id]: bus.id }
   return { ...part, devices: [...part.devices, { id: nextDeviceId(part, board), type: type.id, name: type.label, config, defaults: [] }] }
 }

@@ -61,6 +61,7 @@
 .part-core.part-brown { stroke: var(--part-brown); }
 .part-core.part-orange { stroke: var(--part-orange); }
 .part-core.part-white { stroke: var(--part-white); }
+.part-core.part-yellow { stroke: var(--part-yellow); }
 /* Geometric: the letters are scaled with the drawing. Else the browser fits them to the screen, and keeps the fit of the view before. */
 .wiring-drawing text[class^='part-'] { font-family: var(--font-sans); font-size: var(--text-xs); font-weight: 600; text-rendering: geometricPrecision; }
 .part-print { fill: var(--part-print); }

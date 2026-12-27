@@ -10,8 +10,10 @@ import { withoutDevice } from '../wiring/projectWiring'
 import { profileDiff } from './profileDiff'
 import { boardRefs } from '../run/boardProgram'
 import { boardLinkKind } from '../linkedBoards/linkedBoards'
-import { boardHoldsJson, chipProblem, otherBoardProfile, readBoardProfile, writeBoardProfile } from './boardProfile'
+import { boardHoldsJson, chipProblem, eraseBoardProfile, otherBoardProfile, readBoardProfile, writeBoardProfile } from './boardProfile'
 import { bootSteps, withBoard } from './boardEditor'
+import { packagesOf, packageWork } from '../library/boardPackages'
+import { replacePackages } from '../library/replacePackages'
 import { problemsLine, removeProjectBoot, writeProblems, writeToBoard, writtenText } from './boardSync'
 import type { ProjectTag, SyncProgress } from './boardSync'
 import { baseConfig, boardDeviceId, decodeOps, DEVICE_COMMANDS, deviceList, deviceProblems, hydrateRemoteDevices, isBuiltinType, namedDevices, nextActionId, nextDeviceId, pinNamer, remoteDeviceOf, renumberDevice } from './devices'
@@ -78,6 +80,7 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
   const foreign = connection?.foreign === true
   const catalog = bundledServiceCatalog()
   const board = scope === 'board' ? profile.bare : profile.board
+  const chip = profile.board.platform ?? 'esp32s3'
   const boot = useMemo(() => bootSteps(profile.project), [profile.project])
   const engine = useMemo(() => createEngine(), [])
   // Made anew with the routes, so whatever asks a device asks where it is now.
@@ -164,6 +167,10 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
     return errorText(failure)
   }, [interpreter])
 
+  /** The name of the board's error that a failure comes from (`ERR_DEV_NOT_FOUND`); undefined when the board refused nothing. */
+  const causeOf = useCallback((failure: unknown): string | undefined =>
+    (failure instanceof CommandError && failure.record ? interpreter.interpret(failure.record).cause?.name : undefined), [interpreter])
+
   // The IDs as one string: a rename does not ask the board again.
   const ids = devices.map((d) => d.id).join(',')
   const idList = useMemo(() => (ids ? ids.split(',').map(Number) : []), [ids])
@@ -232,6 +239,9 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
     })
     setNote({ tone: 'info', text: `${names.get(changed[0] ?? source) ?? `Device ${source}`} ${what}.` })
   }), [services, idList, probe, names])
+
+  /** The packages the devices on the board are made of: none of them can go while they are there. */
+  const packagesInUse = useMemo(() => new Set(packagesOf([...(here?.values() ?? [])].flatMap(({ typeId }) => catalog.byTypeId.get(typeId)?.id ?? []))), [here, catalog])
 
   const selectedDevice = selection?.kind === 'device' ? devices.find((d) => d.id === selection.id) : undefined
   /** OPS of the selected device: which commands it answers, and their sides. */
@@ -309,8 +319,7 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
       try {
         await services.deviceHere(id, lifecycle.id, DEVICE_COMMANDS.remove)
       } catch (failure) {
-        const cause = failure instanceof CommandError && failure.record ? interpreter.interpret(failure.record).cause?.name : undefined
-        if (cause !== 'ERR_DEV_NOT_FOUND') {
+        if (causeOf(failure) !== 'ERR_DEV_NOT_FOUND') {
           onError?.(explain(failure))
           void probe()
           return
@@ -319,7 +328,7 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
       dropLocalDevice(id)
       void probe()
     })()
-  }, [scope, connected, board.devices, here, services, lifecycle.id, interpreter, explain, onError, dropLocalDevice, probe])
+  }, [scope, connected, board.devices, here, services, lifecycle.id, causeOf, explain, onError, dropLocalDevice, probe])
 
   /** The device is there, on its board. */
   const isPresent = (id: number): boolean => connected && live.get(id)?.state === 'present'
@@ -339,6 +348,7 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
   /** Puts a project device on the board now with its settings: removed first when it is there. One on another board is its alias. */
   const install = async (d: Pick<ProjectDevice, 'id' | 'type' | 'config' | 'board' | 'remoteId'>) => {
     if (isInstalled(d.id)) await uninstall(d.id)
+    if (d.board === undefined) await (await packageWork(link, { names: packagesOf([d.type]), chip, keep: 'all' }))?.run()
     return d.board === undefined || !view
       ? services.create(d.id, d.type, d.config)
       : services.createRemote(d.id, d.type, d.board, boardDeviceId(d), boardLinkKind(view, d.board))
@@ -406,6 +416,8 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
       if (problems.length > 0) throw new Error(problemsLine(problems))
       // The project stored for another profile would fail at every boot: it no longer starts.
       const replaced = await otherBoardProfile(link, catalog, profile.project, profile.base)
+      // The board's own devices are made at its start only, so the types they need are there before it.
+      await (await packageWork(link, { names: packagesOf(profile.project.devices.map((d) => d.type)), chip, keep: packagesInUse }))?.run((share) => setBusy({ step: 'Packages', done: Math.round(100 * share), total: 100 }))
       const dropped = replaced !== undefined && (await removeProjectBoot(link, catalog))
       await writeBoardProfile(link, catalog, profile.board, profile.project, boot)
       await services.call('SYS', 'RESTART')
@@ -419,14 +431,17 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
     setWrites((n) => n + 1)
     let text: string
     try {
-      text = await writeToBoard(link, catalog, board, view!, tag!, setBusy)
+      const own = view!.devices.filter((d) => d.board === undefined).map((d) => d.type)
+      // A package the board's own devices use stays as it is: they are not made anew by this Write.
+      const kept = new Set(packagesOf(profile.project.devices.map((d) => d.type)))
+      text = await writeToBoard(link, catalog, board, view!, tag!, setBusy, () => packageWork(link, { names: packagesOf(own), chip, keep: kept }))
     } finally {
       onWriting?.(false)
     }
     setSynced(snapshot)
     connection?.onWritten()
     return text
-  }), [run, scope, link, catalog, board, problems, view, snapshot, boot, profile, services, onWriting, tag, connection])
+  }), [run, scope, link, catalog, board, problems, view, snapshot, boot, profile, services, onWriting, tag, connection, chip, packagesInUse])
 
   /** The board profile mode's Read: the profile the board holds becomes the project's. */
   const read = useCallback(() => run(async () => {
@@ -445,15 +460,28 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
   // else a new one of the user's). A board that keeps none gets the project's and restarts (only a boot creates its devices), once
   // per run of the app. The board profile mode's instance does it: its project is the profile.
   const [held, setHeld] = useState<BoardProfile | undefined>()
-  const profileLatest = useRef({ project: profile.project, snapshot, board: profile.board, boot, explain })
-  profileLatest.current = { project: profile.project, snapshot, board: profile.board, boot, explain }
+  const profileLatest = useRef({ project: profile.project, snapshot, board: profile.board, chip, boot, explain })
+  profileLatest.current = { project: profile.project, snapshot, board: profile.board, chip, boot, explain }
   const profileProvisioned = useRef(false)
+  // While packages are replaced the board starts without its profile: it is put back by that work, not as on a board that keeps none.
+  const replacing = useRef(false)
   useEffect(() => {
-    if (!connected || scope !== 'board') return
+    if (!connected || scope !== 'board' || replacing.current) return
     void (async () => {
       try {
         const before = profileLatest.current
-        if (await boardHoldsJson(link, catalog, before.project)) { setHeld(undefined); return setSynced(before.snapshot) }
+        if (await boardHoldsJson(link, catalog, before.project)) {
+          setHeld(undefined)
+          setSynced(before.snapshot)
+          // A new firmware, or a board whose packages went: without them its own devices are not there.
+          const lacking = await packageWork(link, { names: packagesOf(before.project.devices.map((d) => d.type)), chip: before.chip, keep: 'all' })
+          if (!lacking || profileProvisioned.current) return
+          profileProvisioned.current = true
+          setNote({ tone: 'info', text: "The board lacks packages its profile needs: they are installed, then it restarts." })
+          await lacking.run()
+          await services.call('SYS', 'RESTART')
+          return
+        }
         const stored = await readBoardProfile(link, catalog)
         const now = profileLatest.current
         if (stored) {
@@ -468,6 +496,7 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
         if (profileProvisioned.current) return setNote({ tone: 'error', text: 'The board does not hold the profile written to it.' })
         profileProvisioned.current = true
         setNote({ tone: 'info', text: 'The board keeps no profile: writing this one, it restarts to create its devices.' })
+        await (await packageWork(link, { names: packagesOf(now.project.devices.map((d) => d.type)), chip: now.chip, keep: 'all' }))?.run()
         await writeBoardProfile(link, catalog, now.board, now.project, now.boot)
         await services.call('SYS', 'RESTART')
         setSynced(now.snapshot)
@@ -479,6 +508,26 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected])
   useEffect(() => { if (!connected) setHeld(undefined) }, [connected])
+  /** Installs packages that devices of the board are made of (the board profile's instance): the board restarts for it. */
+  const installInUse = useCallback(async (packages: readonly string[], onProgress?: (share: number) => void) => {
+    const { board: own, project: part, chip: on, boot: starts } = profileLatest.current
+    const itsOwn = packagesOf(part.devices.map((d) => d.type)).some((name) => packages.includes(name))
+    if (itsOwn && !(await boardHoldsJson(link, catalog, part))) throw new Error("The board's own devices use the package, and the board holds another profile than the project: write the profile on the Project page first.")
+    replacing.current = true
+    try {
+      await replacePackages(link, catalog, {
+        work: () => packageWork(link, { names: packages, chip: on }),
+        ...(itsOwn ? { profile: { erase: () => eraseBoardProfile(link, catalog), write: () => writeBoardProfile(link, catalog, own, part, starts) } } : {}),
+        ...(onProgress ? { onProgress } : {}),
+      })
+    } catch (failure) {
+      // Whatever is left to put back, the next connection does.
+      profileProvisioned.current = false
+      throw failure
+    } finally {
+      replacing.current = false
+    }
+  }, [link, catalog])
   /** The board's profile and what differs from the project's, while they differ. */
   const mismatch = useMemo(() => {
     if (!held) return undefined
@@ -503,7 +552,7 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
 
   return {
     scope, project: project.project, view, locked: scope === 'board' && Boolean(profile.current.locked), catalog, board, services, lifecycle, connected, devices, selection, select, selectPin, clearPin, pinSelection, selectedDevice,
-    live, ops, probe, isPresent, isInstalled, missingFor, install, uninstall, nameOf, pinName, explain, interpreter, setPinAlias, pinKinds, setPinKind, resetPinKinds,
+    live, ops, probe, isPresent, isInstalled, missingFor, install, uninstall, nameOf, pinName, explain, causeOf, packagesInUse, installInUse, interpreter, setPinAlias, pinKinds, setPinKind, resetPinKinds,
     updateDevice, addDevice, removeDevice, setDefaults, addAction, updateAction, removeAction,
     write: () => void write(), read: () => void read(), pending, problems, writtenProgram, writes, busy, note: shownNote, mismatch, takeBoardProfile,
   }

@@ -3,7 +3,8 @@ import { bundledEnumValue } from '../definitions'
 import { serviceCall } from '../protocol/calls'
 import type { CommandOptions } from './commands'
 import type { RunitLink } from './link'
-import { sendParts, whenLink } from './parts'
+import { sendParts } from './parts'
+import { restartBoard } from './restart'
 import { Services } from './services'
 
 /*
@@ -91,7 +92,6 @@ export interface UpdateOptions {
   readonly signal?: AbortSignal
 }
 
-const RESTART_MS = 90_000 // the start, and finding the board again over BLE
 const CHECK_MS = 30_000
 
 /** Puts the firmware on the board and starts it. Resolves once the board runs it and keeps it. */
@@ -129,10 +129,7 @@ export const updateFirmware = async (link: RunitLink, firmware: Uint8Array, { on
   await call(link, C.end, undefined, { timeoutMs: CHECK_MS })
 
   tell('restarting', total, total)
-  const boot = link.session?.bootId
-  await new Services(link).call('SYS', 'RESTART')
-  await whenLink(link, () => link.session !== undefined && link.session.bootId !== boot, RESTART_MS,
-    'The board did not come back with its new firmware. Switch it off and on: it then starts the one it had.')
+  await restartBoard(link, 'The board did not come back with its new firmware. Switch it off and on: it then starts the one it had.')
   tell('confirming', total, total)
   const now = await updateInfo(link)
   if (now.build !== file.build) throw new Error('The new firmware did not start: the board runs the one it had.')

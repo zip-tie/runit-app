@@ -59,7 +59,8 @@ export class RunitLink {
   readonly commands: CommandClient
   readonly clientId: number
   /** The catalog its commands are sent with (`LinkOptions.catalog`): `Services` on this link takes it. */
-  readonly catalog: ServiceCatalog
+  get catalog(): ServiceCatalog { return this.ownCatalog ?? bundledServiceCatalog() }
+  private readonly ownCatalog: ServiceCatalog | undefined
   /**
    * Where a device of this board is, by its id here (the app sets it): an alias is asked for on the board its device is
    * on, so the app never goes over two hops. Undefined for one on a board the app does not reach. Absent: every device
@@ -92,12 +93,15 @@ export class RunitLink {
   private lastSentAt = 0
   private pinger: ReturnType<typeof setInterval> | undefined
 
+  /** The board at its other end is the simulated one. */
+  get simulated(): boolean { return this.platform.simulated === true }
+
   constructor(
     private readonly platform: BlePlatform,
     options: LinkOptions = {},
   ) {
     this.defs = options.defs ?? bundledLinkDefinitions()
-    this.catalog = options.catalog ?? bundledServiceCatalog()
+    this.ownCatalog = options.catalog
     this.clientId = options.clientId ?? this.defs.src.clientFirst
     const { src } = this.defs
     if (!Number.isInteger(this.clientId) || this.clientId < src.clientFirst || this.clientId > src.clientLast) throw new RangeError(`A client's id is ${src.clientFirst}..${src.clientLast}, not ${this.clientId}.`)

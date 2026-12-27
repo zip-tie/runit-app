@@ -190,6 +190,8 @@ export interface CatalogEntry {
   readonly pins?: DevicePins
   /** A device type's channels, when they are not its pins. */
   readonly channels?: DeviceChannels
+  /** Where its maker's datasheet is (https). */
+  readonly datasheet?: string
   /** A device type's supply terminals; none given: its descriptor says nothing of its supply. */
   readonly powerPins?: readonly PowerPin[]
   /** The most current a device type draws, mA (`electrical.max_current_mA`); absent: not known. */

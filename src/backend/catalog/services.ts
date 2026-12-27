@@ -278,6 +278,7 @@ export class ServiceCatalog {
         : {}),
       ...(kind === 'device' && channelCount !== undefined ? { channels: { count: channelCount, ...(channelLabels.length > 0 ? { labels: channelLabels } : {}), ...(channelUnits.length > 0 ? { units: channelUnits } : {}), ...(channelsByConfig ? { byConfig: channelsByConfig } : {}) } } : {}),
       ...(kind === 'device' && Object.keys(parseRanges(json.ranges)).length > 0 ? { ranges: parseRanges(json.ranges) } : {}),
+      ...(str(json.datasheet)?.startsWith('https://') ? { datasheet: str(json.datasheet) } : {}),
       ...(kind === 'device' && arr(json.power_pins).length > 0 ? { powerPins: arr(json.power_pins).flatMap(powerPinOf) } : {}),
       ...(kind === 'device' && num(obj(json.electrical)?.max_current_mA) !== undefined ? { maxCurrentMa: num(obj(json.electrical)?.max_current_mA) } : {}),
       ...(kind === 'device' && arr(json.presets).length > 0

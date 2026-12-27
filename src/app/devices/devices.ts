@@ -118,9 +118,12 @@ export const hydrateRemoteDevices = (
  */
 export const boardDeviceId = (device: { readonly id: number; readonly remoteId?: number }): number => device.remoteId ?? device.id
 
+/** The descriptor file name of a type (`device_tca6424a`), what a board device names: a package's file has no folder before it. */
+export const descriptorOf = (type: CatalogEntry): string => /([^/]+)\.json$/.exec(type.source)?.[1] ?? type.id
+
 /** The device type of a board device: the descriptor board.json names. */
-export const boardType =(catalog: ServiceCatalog, descriptor: string): CatalogEntry | undefined =>
-  [...catalog.devices.values()].find((entry) => entry.source.endsWith(`/${descriptor}.json`))
+export const boardType = (catalog: ServiceCatalog, descriptor: string): CatalogEntry | undefined =>
+  [...catalog.devices.values()].find((type) => descriptorOf(type) === descriptor)
 
 /** What a use is called: the config field's label, and the place in a list of pins (`in_pin[0]` -> `In pin 1`). */
 const useLabel = (type: CatalogEntry | undefined, use: string): string => {
@@ -895,7 +898,11 @@ export const projectProblems = (part: BoardPart, catalog: ServiceCatalog, board:
     const problems: string[] = []
     const twin = devices.findIndex((o) => o.id === d.id)
     if (twin !== i) problems.push(`${d.name} has the ID of ${devices[twin]!.name} (${d.id}).`)
-    if (!d.type) problems.push(`${d.name}: no descriptor describes its type.`)
+    if (!d.type) {
+      const type = part.devices.find((own) => own.id === d.id)?.type
+      const pack = part.packages?.find((p) => type !== undefined && p.devices.includes(type))
+      problems.push(pack ? `${d.name} needs the package ${pack.name} ${pack.version}, which this app does not have: add its file in the Library.` : `${d.name}: no descriptor describes its type.`)
+    }
     // A controller turned on without its pins (a UART's TX and RX) is refused by the board at its CREATE.
     if (d.type?.controller && d.board === undefined && d.uses.length === 0) problems.push(`${d.name}: no pins set: set them on its Interfaces tab, or turn it off.`)
     // The board's own devices are its firmware's: their config here need not say all of it.

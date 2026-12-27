@@ -4,6 +4,7 @@
   "views": [
     { "name": "Project", "icon": "folder-open", "title": "Project" },
     { "name": "Devices", "icon": "cpu", "title": "Devices" },
+    { "name": "Library", "icon": "library", "title": "Library" },
     { "name": "Code", "icon": "code-2", "title": "Code" },
     { "name": "Screens", "icon": "monitor-smartphone", "title": "Screens" },
     { "name": "Remote", "icon": "gamepad-2", "title": "Remote" },

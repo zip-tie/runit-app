@@ -20,13 +20,15 @@ import type { Section } from './devices'
 import { boardProblems } from '../boards/boards'
 import { boardLinkKind, targetFrom } from '../linkedBoards/linkedBoards'
 import type { BoardDescriptor } from './boardDescriptor'
+import type { PackageWork } from '../library/boardPackages'
 
 /*
  * The project's settings, devices, VM program (autorun at boot) and actions on the board (sys_actions.md):
  *
  *   write   the VM is reset first (stopping any running program before devices change), the power manager stopped and
  *           the render adapter reset (the screens of the last Write gone: a project with no screens leaves none), then
- *           the devices the project made before go (the registry's REMOVE sweep leaves the board's own), then the
+ *           the devices the project made before go (the registry's REMOVE sweep leaves the board's own), the packages the
+ *           devices need and the board lacks are installed (library/boardPackages.ts), then the
  *           project's power manager when it has one (`powerManagerSection`: its start, `SYS_ACTIONS_ID_POWER_LAYOUT`),
  *           the settings the project keeps as their records (settings/settingsRecords.ts), every device record (the
  *           board's devices with start commands, then the project's devices in creation order), the screens' record
@@ -120,12 +122,12 @@ const linksOfBoard = (view: BoardView) => view.links.filter((l) => l.from === vi
 
 /**
  * What a Write puts on the board of `view`, as text: while it is the text of the last Write, there is nothing to write.
- * The canvas, the Live power display and the remote's panel are the app's own and the aliases nothing uses stay off the board. Of the other
+ * The canvas, the Live power display, the remote's panel and the list of packages are the app's own and the aliases nothing uses stay off the board. Of the other
  * boards it has the links this one makes, the kind of link each alias goes over and the values of this program their
  * screens show.
  */
 export const writtenText = (view: BoardView): string => {
-  const { canvas: _canvas, wiring: _wiring, powerDisplay: _display, remote: _remote, id: _id, name: _name, ble: _ble, boards: _boards, links: _links, ...part } = view
+  const { canvas: _canvas, wiring: _wiring, powerDisplay: _display, remote: _remote, packages: _packages, id: _id, name: _name, ble: _ble, boards: _boards, links: _links, ...part } = view
   const used = usedDevices(view)
   const kept = view.devices.filter((d) => d.board === undefined || used.has(d.id))
   return JSON.stringify({
@@ -261,11 +263,30 @@ export const writeProblems = (view: BoardView, catalog: ServiceCatalog, board: B
 export const problemsLine = (problems: readonly string[]): string =>
   problems.length <= 1 ? (problems[0] ?? '') : `${problems[0]} ${problems.length - 1} more to fix: the Project page lists them.`
 
+/** Ends what the project on the board runs, its program first, and removes its devices; the board's own stay. What is stored stays too. */
+export const sweepBoard = async (link: RunitLink, catalog: ServiceCatalog): Promise<void> => {
+  // Stop any running VM before sweeping devices so it cannot call devices being removed.
+  if (link.defs.keys.vm !== undefined) {
+    const reset = createEngine().reset()
+    await link.request({ key: link.defs.keys.vm, body: Uint8Array.of(link.defs.dir.write, reset.op, ...reset.payload) }, { label: 'VM RESET' }).catch(() => undefined)
+  }
+
+  // The power manager of the last Write stops: a project with one starts it again.
+  await link.request(serviceCall(catalog, 'POWER_MANAGER', 'STOP', undefined, 'write').request, { label: 'POWER_MANAGER STOP' }).catch(() => undefined)
+
+  // Its screens go before their display: RENDER RESET removes every object.
+  await link.request(serviceCall(catalog, RENDER, 'RESET', undefined, 'write').request, { label: 'RENDER RESET' }).catch(() => undefined)
+
+  // Its devices: the CREATEs of the next Write would find them there. The board's own stay (SYS_DEVICE_CREATE_SYSTEM).
+  await link.request(deviceCall(catalog, catalog.allDevices!, lifecycleOf(catalog).id, DEVICE_COMMANDS.remove, undefined, 'write').request, { timeoutMs: 10_000, label: 'devices REMOVE (sweep)' })
+}
+
 /**
  * Writes what the project puts on the board of `view`: the devices, the settings, the VM program (autorun at boot), the
- * actions and the links it makes. Resolves with a line for the user.
+ * actions and the links it makes. `packages`: what the board needs so that it knows the types of the devices. Resolves with a line for
+ * the user.
  */
-export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, board: BoardDescriptor, view: BoardView, tag: ProjectTag, onProgress?: (p: SyncProgress) => void): Promise<string> => {
+export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, board: BoardDescriptor, view: BoardView, tag: ProjectTag, onProgress?: (p: SyncProgress) => void, packages?: () => Promise<PackageWork | undefined>): Promise<string> => {
   const defs = link.defs
   const problems = writeProblems(view, catalog, board)
   if (problems.length > 0) throw new Error(problemsLine(problems))
@@ -282,22 +303,14 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
   const { value: safe } = await new Services(link, catalog).call('SYS', 'SAFE', undefined, { label: 'SYS SAFE' })
   if (safeReasonOf(safe)) throw new Error('The board is in its safe state: nothing can be written until you resume it (Resume on the safe-state notice).')
 
-  // Stop any running VM before sweeping devices so it cannot call devices being removed/recreated.
-  if (defs.keys.vm !== undefined) {
-    const reset = createEngine().reset()
-    await link.request({ key: defs.keys.vm, body: Uint8Array.of(defs.dir.write, reset.op, ...reset.payload) }, { label: 'VM RESET' }).catch(() => undefined)
-  }
+  // The packages are looked up before anything on the board goes: a missing file or no place left ends the Write here.
+  const install = await packages?.()
 
-  // The power manager of the last Write stops: this project starts it again (its record runs below) or has none.
-  await link.request(serviceCall(catalog, 'POWER_MANAGER', 'STOP', undefined, 'write').request, { label: 'POWER_MANAGER STOP' }).catch(() => undefined)
-
-  // The screens of the last Write go before their display: RENDER RESET removes every object (the project's screens record,
-  // when it has screens, starts them again below; a project with none leaves the display empty).
-  await link.request(serviceCall(catalog, RENDER, 'RESET', undefined, 'write').request, { label: 'RENDER RESET' }).catch(() => undefined)
-
-  // The devices of the last Write go first: its CREATEs would find them there. The board's own stay (SYS_DEVICE_CREATE_SYSTEM).
   onProgress?.({ step: 'Devices', done: 0, total: sections.length })
-  await link.request(deviceCall(catalog, catalog.allDevices!, lifecycleOf(catalog).id, DEVICE_COMMANDS.remove, undefined, 'write').request, { timeoutMs: 10_000, label: 'devices REMOVE (sweep)' })
+  await sweepBoard(link, catalog)
+
+  // With no device of theirs left the packages can be replaced; the records below make the new ones.
+  await install?.run((share) => onProgress?.({ step: 'Packages', done: Math.round(100 * share), total: 100 }))
 
   // The Bluetooth and MQTT providers of the last Write go before this project's records create its own.
   const kinds = [...(view.settings.gatt ? ['ble'] as const : []), ...(view.settings.mqttChannels ? ['mqtt'] as const : [])]

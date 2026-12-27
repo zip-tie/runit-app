@@ -13,7 +13,7 @@ export type Places = ReadonlyMap<string, Point>
 /* ---- drawing ---- */
 
 /** A part's drawing in mm: its own, with its repeated piece as many times as it has, row under row. */
-export const drawingOf = (part: CanvasPart): string => {
+export const drawingOf = (part: Pick<CanvasPart, 'def' | 'pieces' | 'row'>): string => {
   const { def, row } = part
   const { repeat } = def
   if (!repeat) return def.svg

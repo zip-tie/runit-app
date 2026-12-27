@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join, resolve } from 'node:path'
 import { syncFirmware } from './sync-firmware.mjs'
+import { syncLibrary } from './sync-library.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const esp = resolve(process.env.RUNIT_ESP ?? join(app, '..', 'runit-esp'))
@@ -23,4 +24,5 @@ const run = process.platform === 'win32'
 if (run.error) console.error(`sync: ${run.error.message}`)
 if ((run.status ?? 1) !== 0) process.exit(run.status ?? 1)
 syncFirmware(app, esp)
+syncLibrary(app, esp)
 process.exit(0)
