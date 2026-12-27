@@ -22,7 +22,7 @@ import { catalog, gives, link, pinOf, role, seen, servo, withDevices } from '../
 
 describe('the bundled parts', () => {
   it('are all readable', () => {
-    expect(partLibrary(bundledPartFiles).problems).toEqual([])
+    expect(partLibrary(bundledPartFiles()).problems).toEqual([])
   })
 
   it('name only pins their board has, inside its outline', () => {
@@ -49,7 +49,7 @@ describe('the bundled parts', () => {
   })
 
   it('refuses a file that runs or loads something, and one with no board or device', () => {
-    const { json } = bundledPartFiles.find((f) => f.source.includes('servo'))!
+    const { json } = bundledPartFiles().find((f) => f.source.includes('servo'))!
     expect(readPart(json).ok).toBe(true)
     expect(readPart({ ...(json as object), drawing: ['<image href="x"/>'] })).toEqual({ ok: false, error: 'its drawing has <image>' })
     expect(readPart({ ...(json as object), drawing: ['<rect onload="x"/>'] })).toMatchObject({ ok: false })
@@ -77,7 +77,7 @@ describe('the bundled parts', () => {
     const big = looksAs(def, def.models.find((m) => m.id === 'mg996r'))
     expect(big.size.w).toBeGreaterThan(def.size.w)
     expect(looksAs(def, def.models[0])).toBe(def)
-    const json = bundledPartFiles.find((f) => f.source.includes('servo'))!.json as { looks: { big: object } }
+    const json = bundledPartFiles().find((f) => f.source.includes('servo'))!.json as { looks: { big: object } }
     expect(readPart({ ...json, looks: { big: { ...json.looks.big, connectors: [] } } })).toEqual({ ok: false, error: 'its look big has other pins than the part' })
     const part = { ...withDevices(servo()), wiring: withModel(EMPTY_WIRING, { device: 20, model: 'mg996r' }) }
     expect(seen('pcb', part).parts[1]!.w).toBe(big.size.w)

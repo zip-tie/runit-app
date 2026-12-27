@@ -1,10 +1,12 @@
+import { getRuntimeBundle, onRuntimeBundleChange } from '@backend'
 import { markupProblemOf, SVG_ATTRIBUTES, SVG_TAGS } from '@ui/markup'
 import type { LoadModel, MotionPoint } from './loads'
 import { PCB_COLOURS, PIECES, pieceSvg, plateSvg } from './pieces'
 import type { PcbColour, PieceOptions } from './pieces'
 
 /*
- * The parts of the device canvas, each a JSON file (`parts/part_*.json`; `parts/README.md` says how to add one). A part is data,
+ * The parts of the device canvas, each a JSON file (`parts/README.md` says how to add one): a board's in `parts/`, a device type's next to
+ * its driver, in the firmware or in its package, from where the bundle brings it. A part is data,
  * never code: the board or the device type it draws, its size in mm, its drawing, where its pins are and the models it comes in.
  * Which pins there are, what each does and what limits it has are the descriptors' (wiring.ts); a part only gives them a place. A
  * file that is not one is refused with why.
@@ -231,13 +233,15 @@ export const partLibrary = (files: readonly { readonly source: string; readonly 
   return { boards, devices, problems }
 }
 
-const FILES = import.meta.glob<unknown>('./parts/part_*.json', { eager: true, import: 'default' })
+const BOARDS = import.meta.glob<unknown>('./parts/part_*.json', { eager: true, import: 'default' })
 
-/** The parts the app ships with. */
-export const bundledPartFiles = Object.entries(FILES).map(([source, json]) => ({ source, json }))
+/** Every part there is: the boards' of the app, the device types' of the bundle. */
+export const bundledPartFiles = (): readonly { readonly source: string; readonly json: unknown }[] =>
+  [...Object.entries(BOARDS).map(([source, json]) => ({ source, json })), ...getRuntimeBundle().parts]
 
 let bundled: PartLibrary | undefined
-export const bundledParts = (): PartLibrary => (bundled ??= partLibrary(bundledPartFiles))
+onRuntimeBundleChange(() => { bundled = undefined })
+export const bundledParts = (): PartLibrary => (bundled ??= partLibrary(bundledPartFiles()))
 
 /** How much wider than tall a long strip lies. */
 const LYING = 2

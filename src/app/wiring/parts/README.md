@@ -1,6 +1,7 @@
 # Parts of the device canvas
 
-A part is one JSON file here, `part_<name>.json`: the drawing of a board or of a device type, where its pins are, and the models it
+A part is one JSON file, `part_<name>.json`: a board's is here, a device type's next to its driver in `runit-esp` (`components/devices/**/`, `packages/<name>/`), and `npm run sync` brings it.
+It has the drawing of a board or of a device type, where its pins are, and the models it
 comes in. It is data, never code. The app finds the file by itself; the reader is [`partLibrary.ts`](../partLibrary.ts), which refuses a
 file that is not one and says why. A device type with no file is drawn as a plain board with its pins, so a part is never needed, only nicer.
 
@@ -8,13 +9,13 @@ What a pin does, which pins a setting takes and the limits are the firmware's de
 
 ## Add a device
 
-1. Copy the template to `part_<name>.json` and set `device` to the id of the device type (`generated/devices/device_*.json`, `id`).
+1. Copy the template to `part_<name>.json` next to the driver of the device type and set `device` to the id of the device type (`generated/devices/device_*.json`, `id`).
 2. Find a photo from above and the size in the datasheet: everything is in **mm**, from the top left corner of the drawing. All parts have
    one scale, so they are as big beside each other as they are on a desk. Two known distances on the photo (a 2.54 mm header is one) give its
    scale, and with it the place of everything else. Draw it anew: a photo or somebody's drawing is never copied into the app.
 3. Draw it from the pieces and the materials below, then put its pins where the wires leave, by preference on the left.
 4. Add its models, each with the page its figures are from.
-5. Run `npx vitest run src/app/wiring`: it reads every file here and checks its pins against the descriptors. Then look at it in the app
+5. Run `npm run sync` and `npx vitest run src/app/wiring`: it reads every part and checks its pins against the descriptors. Then look at it in the app
    (Devices, the canvas button), in both themes.
 
 ```json
