@@ -3,7 +3,7 @@ import { concretePins, newBlock, variantOf } from '@engine'
 import type { BlockInstance, BlockType, Catalog, Diagnostic, Engine, FieldValue, ObjectPath } from '@engine'
 import { onboardActionIds, onboardActions } from '@backend'
 import type { DeviceLack, ServiceCatalog } from '@backend'
-import { changesPin, commandLack, deviceChannels, devicePins, deviceRaises, forConfig, mayOffer, pinChoiceLabel, pinHint, pinIoEvents, pinList, pinReady, pinStateOf, pinUsers } from '../devices/devices'
+import { changesPin, channelLabel, commandLack, deviceChannels, devicePins, deviceRaises, forConfig, mayOffer, pinChoiceLabel, pinHint, pinIoEvents, pinList, pinReady, pinStateOf, pinUsers } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 import type { LiveDevice } from '../devices/liveDevices'
 import type { DevicesState } from '../devices/useDevices'
@@ -249,8 +249,6 @@ export const eventPlaces = (state: Pick<DevicesState, 'catalog' | 'devices'>, de
   return Array.from({ length: deviceChannels(device)?.count ?? 0 }, (_, i) => ({ value: i, label: channelLabel(device, i) }))
 }
 
-const channelLabel = (device: DeviceInfo, channel: number): string => deviceChannels(device)?.labels?.[channel] ?? `Channel ${channel + 1}`
-
 /**
  * The values of a block with `field` set. A setting that hangs on it and does not fit any more goes back to its default (Any): the
  * event another device does not publish, the pin or channel another event does not come from.
@@ -325,6 +323,7 @@ export function useBlocks(
         const info = byId.get(device)
         return info?.type?.channels && !info.type.pins ? channelLabel(info, pin) : devices.pinName(device, pin)
       },
+      channelName: (device, channel) => channelLabel(byId.get(device), channel),
       eventName: (device, code) => {
         const contracts = device === undefined ? [...devices.catalog.contracts.keys()] : byId.get(device)?.type?.contracts ?? []
         for (const c of contracts) {

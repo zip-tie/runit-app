@@ -1,4 +1,4 @@
-import { Activity, AudioWaveform, Battery, CircuitBoard, Cog, Fan, FlaskConical, Gauge, Lightbulb, Microchip, Monitor, RotateCw, SquareTerminal, ToggleLeft, Usb, Waves, Zap } from 'lucide-react'
+import { Activity, AudioWaveform, Battery, CircuitBoard, Cog, Droplets, Fan, FlaskConical, Gauge, Lightbulb, Microchip, Monitor, RotateCw, Ruler, SquareTerminal, Sun, Thermometer, ToggleLeft, Usb, Waves, Zap } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { I2cIcon, SpiIcon } from './busIcons'
 import './DeviceTile.css'
@@ -11,6 +11,10 @@ import './DeviceTile.css'
 /** The first entry whose tags a type all has picks its icon: the most telling first (a chip's own GPIO has `pwm` too, a chip on I2C `i2c`). */
 const BY_TAGS: readonly (readonly [readonly string[], LucideIcon])[] = [
   [['test'], FlaskConical],     // a virtual test device
+  [['sensor', 'distance'], Ruler],
+  [['sensor', 'temperature'], Thermometer], // before humidity: a climate sensor has both
+  [['sensor', 'humidity'], Droplets],
+  [['sensor', 'light'], Sun],
   [['display'], Monitor],       // a screen
   [['light'], Lightbulb],       // an LED strip
   [['usb-c'], Usb],             // a USB-PD sink
@@ -30,6 +34,7 @@ const BY_TAGS: readonly (readonly [readonly string[], LucideIcon])[] = [
   [['motor'], Cog],
   [['adc'], AudioWaveform],     // an ADC
   [['dac'], Waves],             // a DAC
+  [['sensor'], Gauge],          // any other sensor
   [['gpio'], ToggleLeft],       // an expander
 ]
 

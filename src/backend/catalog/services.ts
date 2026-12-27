@@ -247,6 +247,7 @@ export class ServiceCatalog {
     const channelsJson = obj(obj(json.provides)?.channels)
     const channelCount = num(channelsJson?.count)
     const channelLabels = arr(channelsJson?.labels).filter((l): l is string => typeof l === 'string')
+    const channelUnits = arr(channelsJson?.units).filter((u): u is string => typeof u === 'string')
     const channelsByConfig = parseByConfig(obj(channelsJson?.by_config))
     const configJson = obj(json.config)
     const serviceRecord = this.recordOf(json.record, problem)
@@ -275,7 +276,7 @@ export class ServiceCatalog {
       ...(kind === 'device' && pinCount !== undefined
         ? { pins: { count: pinCount, ...(arr(pinsJson?.absent).length > 0 ? { absent: arr(pinsJson?.absent).filter((n): n is number => typeof n === 'number') } : {}), ...(pinLabels.length > 0 ? { labels: pinLabels } : {}), modes: arr(pinsJson?.modes).filter((m): m is string => typeof m === 'string'), ...(pinModes.length > 0 ? { pinModes } : {}), ...(typeof pinsJson?.default_mode === 'string' ? { defaultMode: pinsJson.default_mode } : {}), ...(pinsJson?.fixed_modes === true ? { fixedModes: true } : {}), ...(byConfig ? { byConfig } : {}) } }
         : {}),
-      ...(kind === 'device' && channelCount !== undefined ? { channels: { count: channelCount, ...(channelLabels.length > 0 ? { labels: channelLabels } : {}), ...(channelsByConfig ? { byConfig: channelsByConfig } : {}) } } : {}),
+      ...(kind === 'device' && channelCount !== undefined ? { channels: { count: channelCount, ...(channelLabels.length > 0 ? { labels: channelLabels } : {}), ...(channelUnits.length > 0 ? { units: channelUnits } : {}), ...(channelsByConfig ? { byConfig: channelsByConfig } : {}) } } : {}),
       ...(kind === 'device' && Object.keys(parseRanges(json.ranges)).length > 0 ? { ranges: parseRanges(json.ranges) } : {}),
       ...(kind === 'device' && arr(json.power_pins).length > 0 ? { powerPins: arr(json.power_pins).flatMap(powerPinOf) } : {}),
       ...(kind === 'device' && num(obj(json.electrical)?.max_current_mA) !== undefined ? { maxCurrentMa: num(obj(json.electrical)?.max_current_mA) } : {}),

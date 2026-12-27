@@ -5,7 +5,7 @@ import { BitmaskField, BytesField, ColorListField } from '@ui/framework'
 import { bundledServiceCatalog, PIN_REF_SIZE } from '@backend'
 import type { FieldInput, FieldValues, Layout, PinRef, WireField } from '@backend'
 import { colorFields, joinColor, splitColor } from './colorParts'
-import { boardDeviceId, deviceChannels, devicePins, forConfig, isBuiltinType, mayOffer, pinList, noPinReady, offersMember, pinCan, pinChoiceLabel, pinHint, pinNamer, pinNumber, pinNotes, pinReady, pinUsers } from './devices'
+import { boardDeviceId, channelChoices, devicePins, forConfig, isBuiltinType, mayOffer, pinList, noPinReady, offersMember, pinCan, pinChoiceLabel, pinHint, pinNamer, pinNumber, pinNotes, pinReady, pinUsers } from './devices'
 import type { DeviceInfo } from './devices'
 import { choiceInput, fieldValue, isFieldEnabled, isMissing } from './fields'
 import type { FieldChoice } from './fields'
@@ -122,9 +122,8 @@ function FieldControl({ field, value, onChange, context, missing, disabled, layo
   }
   // A channel of the device the form is about (`type: channel`): its measurement channels by name.
   if (field.type === 'channel' && context.own) {
-    const channels = deviceChannels(context.own)
-    if (channels) {
-      const choices = Array.from({ length: channels.count }, (_, i): Choice<number> => ({ value: i, label: channels.labels?.[i] ?? `Channel ${i + 1}` }))
+    const choices = channelChoices(context.own)
+    if (choices.length > 0) {
       return <ChoiceField<number> aria-label={label} disabled={disabled} error={missing} value={typeof value === 'number' ? value : undefined} choices={choices} placeholder="Choose a channel"
         unavailableLabel={(i) => `Channel ${i + 1}`} onChange={(i) => i !== undefined && onChange(i)} />
     }

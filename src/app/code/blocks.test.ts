@@ -30,6 +30,12 @@ describe('blocks helpers', () => {
     expect(inputs(false, true)).toEqual(['Red', 'Green', 'Blue', 'White'])
   })
 
+  it('says a channel of a device by its name', () => {
+    const block = newBlock('b1', 'sensor', { variant: 'value', device: 9, values: { channel: 1 } })
+    const ctx = { catalog: engine.catalog, project: { variables: [], blocks: [block] }, deviceName: () => 'Climate', channelName: (_: number, channel: number) => ['Temperature', 'Humidity'][channel] } as unknown as BlockContext
+    expect(headlineText(headline(ctx, block))).toContain('Humidity of Climate')
+  })
+
   it('calls the count of LEDs All until one is set', () => {
     const shown = (values: Record<string, number>) => {
       const block = newBlock('b1', 'led_colors', { device: 9, values })

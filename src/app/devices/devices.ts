@@ -573,6 +573,22 @@ export const deviceChannels = (device: { readonly type?: CatalogEntry | undefine
   return variant ? { count: variant.count, ...(variant.labels ? { labels: variant.labels } : {}) } : channels
 }
 
+/** The name of a channel of a device: its descriptor's, else `Channel n`. */
+export const channelLabel = (device: Parameters<typeof deviceChannels>[0], channel: number): string => deviceChannels(device)?.labels?.[channel] ?? `Channel ${channel + 1}`
+
+/** What a channel of a device is measured in, when its descriptor says it (a sensor's: `provides.channels.units`). */
+export const channelUnit = (device: Parameters<typeof deviceChannels>[0], channel: number): string | undefined => {
+  const units = device?.type?.channels?.units
+  return units?.[channel] ?? (units?.length === 1 ? units[0] : undefined)
+}
+
+/** The channels of a device to choose from, each with what it is measured in. */
+export const channelChoices = (device: Parameters<typeof deviceChannels>[0]): readonly { readonly value: number; readonly label: string }[] =>
+  Array.from({ length: deviceChannels(device)?.count ?? 0 }, (_, channel) => {
+    const unit = channelUnit(device, channel)
+    return { value: channel, label: `${channelLabel(device, channel)}${unit ? ` (${unit})` : ''}` }
+  })
+
 /** The descriptor's own name of a pin (`P26`, `CH8`, `Bridge A`): a hint beside the number, never in its place. */
 export const pinHint = (device: { readonly type?: CatalogEntry | undefined; readonly config?: FieldValues } | undefined, pin: number): string | undefined => devicePins(device)?.labels?.[pin]
 
@@ -1033,8 +1049,8 @@ export const showPinMask = (mask: number | bigint, pinName: PinNamer, device?: n
   return count === 0 ? 'none' : `${parts.join(', ')} (${count})`
 }
 
-/** An answer of a side as a user reads it: a struct field by field, a value with its unit or choice, a list joined; a list of u16 in hex. */
-export const showAnswer = (command: CommandDef, side: Side, value: unknown, nameOf: (device: number) => string | undefined, pinName: PinNamer, own?: number): string => {
+/** An answer of a side as a user reads it: a struct field by field, a value with its unit or choice, a list joined; a list of u16 in hex. `channelUnit`: of the channel asked for, where the answer has none of its own. */
+export const showAnswer = (command: CommandDef, side: Side, value: unknown, nameOf: (device: number) => string | undefined, pinName: PinNamer, own?: number, channelUnit?: string): string => {
   const returns = command[side]?.returns
   if (!returns || value === undefined) return 'Done.'
   if (returns.kind === 'struct') {
@@ -1042,7 +1058,8 @@ export const showAnswer = (command: CommandDef, side: Side, value: unknown, name
     return Array.isArray(value) ? value.map(one).join('\n') : one(value)
   }
   if (returns.display === 'pin_mask' && (typeof value === 'number' || typeof value === 'bigint')) return `${returns.label ? `${returns.label}: ` : ''}${showPinMask(value, pinName, own)}`
-  const field = { id: '', label: returns.label ?? '', type: returns.boolean ? 'boolean' : 'number', rawType: returns.rawType, offset: 0, optional: false, pinRef: false, ...(returns.unit ? { unit: returns.unit } : {}), ...(returns.choices ? { choices: returns.choices } : {}) } satisfies WireField
+  const unit = returns.unit ?? channelUnit
+  const field = { id: '', label: returns.label ?? '', type: returns.boolean ? 'boolean' : 'number', rawType: returns.rawType, offset: 0, optional: false, pinRef: false, ...(unit ? { unit } : {}), ...(returns.choices ? { choices: returns.choices } : {}) } satisfies WireField
   const hex = returns.array && returns.rawType === 'u16' && !returns.unit
   const show = (v: unknown) => (hex && typeof v === 'number' ? hexNumber(v, 4) : showValue(field, v, nameOf, pinName, own))
   return `${returns.label ? `${returns.label}: ` : ''}${Array.isArray(value) ? value.map(show).join(', ') : show(value)}`

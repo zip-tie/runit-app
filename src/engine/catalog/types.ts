@@ -69,6 +69,8 @@ export interface Field {
   readonly configWhen?: ConfigWhen
   /** For an event or pin field: the id of the device field of this block that says whose events / pins. */
   readonly deviceField?: string
+  /** The number is a channel of the block's device, which names its channels. */
+  readonly channel?: boolean
   readonly required: boolean
   /** Hardcoded by the variant: not shown and, with `input` none, not changeable. */
   readonly fixed?: FieldScalar

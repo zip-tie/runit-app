@@ -173,6 +173,7 @@ const field = (raw: Json, enums: EnumTables, override?: Json, fromCommand = fals
     colorPart: colorPart(raw.color_part),
     configWhen: configWhen(raw.config_when),
     deviceField: str(raw.device_field),
+    channel: raw.type === 'channel' ? true : undefined,
     required: bool(override?.required) ?? bool(raw.required) ?? false,
     fixed,
     input: mode,

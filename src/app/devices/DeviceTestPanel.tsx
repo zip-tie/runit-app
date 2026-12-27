@@ -12,7 +12,7 @@ import { I2cScanResult } from './I2cScanResult'
 import { I2C_SCAN, scanAddresses, scanBitmap } from './i2cScan'
 import { PinLiveCard } from './PinLive'
 import { bundledEnums, withRanges } from '@backend'
-import { answers, changesPin, commandGroups, defaultsDeviceId, DEVICE_COMMANDS, devicePins, hasGpioModes, isDisabledIntrMode, isLiveRead, isWindowIntrMode, kindOfModeValue, numericFieldSpec, offersIntrMode, PIN_MODE_MEMBER, PIN_START_COMMANDS, pinNumber, pinLiveSteps, pinReady, pinStartOf, pinStateOf, showAnswer, sideLabel, usedBy, withPinStart } from './devices'
+import { answers, changesPin, channelUnit, commandGroups, defaultsDeviceId, DEVICE_COMMANDS, devicePins, hasGpioModes, isDisabledIntrMode, isLiveRead, isWindowIntrMode, kindOfModeValue, numericFieldSpec, offersIntrMode, PIN_MODE_MEMBER, PIN_START_COMMANDS, pinNumber, pinLiveSteps, pinReady, pinStartOf, pinStateOf, showAnswer, sideLabel, usedBy, withPinStart } from './devices'
 import type { DeviceInfo, PinInterrupt, PinStart } from './devices'
 import type { DevicesState } from './useDevices'
 import { useBusy } from '../useBusy'
@@ -51,6 +51,8 @@ function CommandTester({ device, entry, command, side, state, fixedPin, addTo }:
   const hasSetMode = !device.type?.pins?.fixedModes && (!modeDef || answers(state.catalog, state.ops, io!, modeDef, 'write'))
   const pinField = layout?.fields.find((f) => f.type === 'pin' && f.pinState)
   const chosen = pinField ? args[pinField.id] : undefined
+  const channelField = layout?.fields.find((f) => f.type === 'channel')
+  const channel = channelField && resolvedArgs[channelField.id]
   const stateNow = (pin: number) => pinStateOf(device, state.board, pin, hasSetMode, state.pinKinds)
   const stateAtStart = (pin: number) => pinStateOf(device, state.board, pin, hasSetMode)
   const readyNow = !pinField || typeof chosen !== 'number' || pinReady(stateNow(chosen), pinField.pinState)
@@ -67,7 +69,7 @@ function CommandTester({ device, entry, command, side, state, fixedPin, addTo }:
         else if (command.id === 'RESET') state.setPinKind(device.id, resolvedArgs.pin, null)
       }
       if (bitmap) setScan(scanAddresses(bitmap))
-      else setAnswer(showAnswer(command, side, value, state.nameOf, state.pinName, device.id))
+      else setAnswer(showAnswer(command, side, value, state.nameOf, state.pinName, device.id, typeof channel === 'number' ? channelUnit(device, channel) : undefined))
       if (entry === state.lifecycle) void state.probe()
     })
   }

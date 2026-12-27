@@ -94,6 +94,8 @@ export interface DevicePins {
 export interface DeviceChannels {
   readonly count: number
   readonly labels?: readonly string[]
+  /** What each is measured in; a single one is for all of them. */
+  readonly units?: readonly string[]
   /** How many channels and their names follow a config field, as for pins (`by_config`). */
   readonly byConfig?: { readonly field: string; readonly variants: readonly PinsVariant[] }
 }
