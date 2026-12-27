@@ -7,8 +7,10 @@ import { NEEDS_BOARD } from '../connection/needsBoard'
 import { ElementPicture } from './ElementPicture'
 import { connectionOf, supplyOf } from './elements'
 import type { LibraryElement } from './elements'
+import { showsPart } from './guideDocument'
 import { GuideView } from './GuideView'
 import { library, useLibraryState } from './libraryStore'
+import { partWithPins } from './partDrawing'
 import { StateBadge } from './StateBadge'
 import type { LibraryScreenProps } from './LibraryScreen'
 import { stateOf } from './useLibrary'
@@ -55,6 +57,9 @@ export function ElementPage({ element, state, board, connected, blocks, onAdd, o
   const uses = blocksOf(element, blocks)
   const size = file ? Object.values(file.drivers).map((d) => d.bytes.length)[0] : undefined
   const mine = pack !== undefined && own.has(pack.name)
+  const drawing = partWithPins(type.id)
+  // One drawing of the part a page: the guide's, with its pins named, where it has one.
+  const inGuide = drawing !== undefined && element.guide !== undefined && showsPart(element.guide)
 
   return (
     <>
@@ -66,7 +71,7 @@ export function ElementPage({ element, state, board, connected, blocks, onAdd, o
       <div className="library-page">
         <div className="library-aside">
           <Card>
-            <ElementPicture type={type} />
+            {!inGuide && <ElementPicture type={type} />}
             <p className="library-summary">{element.summary}</p>
             <ActionRow>
               <Button variant="primary" onClick={() => onAdd(type)}><Plus aria-hidden="true" />Add to the project</Button>
@@ -102,7 +107,7 @@ export function ElementPage({ element, state, board, connected, blocks, onAdd, o
           </Card>
         </div>
         <Card className="library-text">
-          {element.guide !== undefined ? <GuideView html={element.guide} pictures={file?.pictures} /> : <ScreenNote>{type.description ?? element.summary}</ScreenNote>}
+          {element.guide !== undefined ? <GuideView key={element.id} title={`Guide of ${element.name}`} html={element.guide} pictures={file?.pictures} drawing={drawing} /> : <ScreenNote>{type.description ?? element.summary}</ScreenNote>}
         </Card>
       </div>
     </>

@@ -57,7 +57,7 @@ const ON_BODY: Partial<Record<CanvasPin['shape'], number>> = { screw: 3.8, termi
 const NAME_ROOM = 4
 
 /** The connectors of a part with their pins, in order. */
-export const connectorsOf = (part: CanvasPart): readonly { readonly id: string; readonly label?: string; readonly pins: readonly CanvasPin[] }[] => {
+export const connectorsOf = (part: Pick<CanvasPart, 'def' | 'pins'>): readonly { readonly id: string; readonly label?: string; readonly pins: readonly CanvasPin[] }[] => {
   const groups = new Map<string, CanvasPin[]>()
   for (const pin of part.pins) groups.set(pin.connector, [...(groups.get(pin.connector) ?? []), pin])
   return [...groups].map(([id, pins]) => {
@@ -74,7 +74,7 @@ const printed = (pin: CanvasPin): string => pin.print ?? pin.label.replace(/ pin
  * part leaves no room for them: it has its connector's name after its last pin, and so has a connector of one pin. Of two rows side by
  * side (a double header) each has its names on its own outer side. A terminal has them on its own body.
  */
-export const namesOf = (part: CanvasPart): PinName[] => connectorsOf(part).flatMap(({ id, label, pins }): PinName[] => {
+export const namesOf = (part: Pick<CanvasPart, 'key' | 'def' | 'pins'>): PinName[] => connectorsOf(part).flatMap(({ id, label, pins }): PinName[] => {
   const [first, last] = [pins[0]!, pins[pins.length - 1]!]
   const { side, shape } = first
   const depth = ON_BODY[shape]
