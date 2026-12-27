@@ -333,6 +333,10 @@ const createWindow = () => {
     if (url !== window.webContents.getURL()) event.preventDefault()
   })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  // A frame is a guide of the library, a page the app wrote itself (guideDocument.ts): its scripts take it nowhere else.
+  window.webContents.on('will-frame-navigate', (event) => {
+    if (!event.isMainFrame && event.url !== 'about:srcdoc') event.preventDefault()
+  })
 
   // `npm run app` serves the page with Vite; the packaged app loads the built page.
   if (process.env.RUNIT_DEV_URL) void window.loadURL(process.env.RUNIT_DEV_URL)
