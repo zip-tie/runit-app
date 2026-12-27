@@ -544,6 +544,9 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const settingsCards = tabSettings.map((s) => <SettingsSection key={s.service.id} {...(projectTab === POWER_TAB ? {} : { title: projectTab === BLUETOOTH_TAB ? 'Your own Bluetooth channels' : s.title })} section={s} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} routing={routing} />)
   // The Devices view's test panel: the selected device's operations, in the details panel while the connection is not open there.
   const testDevice = view === 'Devices' ? ed.selectedDevice : undefined
+  /** Whether the selected device may go: not the board's own, nor one known elsewhere, nor one of a locked profile. */
+  const removable = ed.selectedDevice && !ed.selectedDevice.system && !isBuiltinType(ed.selectedDevice.type) && !knownElsewhere && !ed.locked ? ed.selectedDevice : undefined
+  const removeSelected = removable && (() => ed.removeDevice(removable.id))
   const selectedPart = ed.selectedDevice && wiring.parts.find((p) => p.device?.id === ed.selectedDevice!.id)
   const testId = testDevice?.id
   // The Code view's details panel: the selected block, else the selected variable.
@@ -771,14 +774,14 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                 <>
                   {view === 'Devices' && (
                     <ToolbarButton className="toolbar-danger" label="Remove the device from the project" help="Removes the selected device from the project. It leaves the board at the next write." title={ed.locked ? 'The profile is locked: unlock it to remove a device' : knownElsewhere ? 'This device is on another board: remove it there or forget that board' : profileMode ? 'Remove the selected device from the board profile (it leaves the board at the next write)' : 'Remove the selected device from the project (it leaves the board at the next write)'}
-                      disabled={!ed.selectedDevice || ed.selectedDevice.system || isBuiltinType(ed.selectedDevice.type) || knownElsewhere || ed.locked} onClick={() => ed.selectedDevice && ed.removeDevice(ed.selectedDevice.id)}>
+                      disabled={!removeSelected} onClick={() => removeSelected?.()}>
                       <Trash2 aria-hidden="true" />
                     </ToolbarButton>
                   )}
                   {view === 'Devices' && <DeviceLifecycleButtons device={ed.selectedDevice} state={ed} />}
                 </>
               )}
-              {onDevicesCanvas && <WiringTools wiring={wiring} connected={state === 'connected'} details={details} onTurn={selectedPart && (() => wiring.turn(selectedPart))} />}
+              {onDevicesCanvas && <WiringTools wiring={wiring} connected={state === 'connected'} details={details} selected={selectedPart} />}
               {view === 'Code' && <CodeTools blocks={blocks} canvas={codeMode === 'canvas'} details={details} />}
               {view === 'Console' && <ConsoleTools state={board} shown={consoleShown(board, jumps, consoleShow, consoleSubject)} onClear={() => clearConsole(board, jumps, consoleShow, consoleSubject)} />}
               {view === 'Screens' && <ScreensTools screens={screens} connected={state === 'connected'} details={details} {...(simBoard && screens.display ? { real: { on: pictured !== undefined, toggle: () => setRealPicture(!realPicture), ...(simDisplay ? {} : { none: noPictureText(devices.isPresent(screens.display.id)) }) } } : {})} />}
@@ -811,7 +814,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
             : view === 'Devices' && profileMode
             ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={boardEditor} /></div>
             : onDevicesCanvas
-            ? <WiringCanvas state={wiring} devices={devices} {...(simBoard ? { hardware: simBoard } : {})} onOpenDetails={openDetails} />
+            ? <WiringCanvas state={wiring} devices={devices} {...(simBoard ? { hardware: simBoard } : {})} {...(removeSelected ? { onRemove: removeSelected } : {})} onOpenDetails={openDetails} />
             : view === 'Devices'
             ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenBoards={() => { openTab(BOARDS_TAB) }} /></div>
             : view === 'Code' && codeMode === 'details'

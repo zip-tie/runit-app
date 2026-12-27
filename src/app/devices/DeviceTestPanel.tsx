@@ -129,6 +129,7 @@ export function DeviceLifecycleButtons({ device, state }: { device: DeviceInfo |
   const present = known?.state === 'present'
   const installed = device !== undefined && state.isInstalled(device.id)
   const suspended = present && known.suspended
+  const lacks = own && !installed ? state.missingFor(own) : undefined
   const off = !device || !state.connected || busy
   const send = (command: string) => state.services.device(device!.id, state.lifecycle.id, command)
   return (
@@ -136,8 +137,8 @@ export function DeviceLifecycleButtons({ device, state }: { device: DeviceInfo |
       {state.scope === 'app' && (
         <>
           <button // ui-raw: an icon of the shell's toolbar, which styles its own buttons
-            aria-label="Install the device on the board" data-help="Installs the selected project device on the board now (CREATE)." disabled={off || !own || installed}
-            title={!device ? 'Choose a device' : !own ? 'Only a project device is installed from here' : installed ? 'Already on board: remove first to reinstall' : 'Install on board now'}
+            aria-label="Install the device on the board" data-help="Installs the selected project device on the board now (CREATE)." disabled={off || !own || installed || lacks !== undefined}
+            title={!device ? 'Choose a device' : !own ? 'Only a project device is installed from here' : installed ? 'Already on board: remove first to reinstall' : lacks ?? 'Install on board now'}
             onClick={() => own && void go(() => state.install(own))}>
             <PlugZap aria-hidden="true" />
           </button>

@@ -76,6 +76,15 @@ export interface TerminalPin {
   readonly kind: TerminalPinKind
   readonly at?: BoardPin
   readonly rail?: string
+  /** The voltages an inlet takes. */
+  readonly mV?: { readonly min: number; readonly max: number }
+}
+
+/** A power mux: the mux device, the one it feeds, and its sources A and B: a rail's id, or `input`, what the board itself is fed by. */
+export interface BoardMux {
+  readonly device: number
+  readonly target: number
+  readonly sources: readonly [string, string]
 }
 
 /** A connector on the edge of the board (`terminals` of board.json): where wires go. */
@@ -88,10 +97,11 @@ export interface BoardTerminal {
   readonly pins: readonly TerminalPin[]
 }
 
-/** What board.json says of a board that no profile keeps, as no setting changes it: its connectors, and what its rails can give. */
+/** What board.json says of a board that no profile keeps, as no setting changes it: its connectors, what its rails can give and its power muxes. */
 export interface BoardHardware {
   readonly terminals: readonly BoardTerminal[]
   readonly rails: readonly { readonly id: string; readonly min_mV: number; readonly max_mV: number }[]
+  readonly muxes: readonly BoardMux[]
 }
 
 /** Any board kind discovered from `common/board*.json` in the active descriptor bundle. */
@@ -162,18 +172,19 @@ export const bundledBoard = (kind: BoardKind = defaultBoardKind()): BoardDescrip
 /** The hardware of a bundled board; undefined for a kind the app has no descriptor of (a board of the user's own). */
 export const boardHardware = (kind: BoardKind | undefined): BoardHardware | undefined => {
   const json = kind === undefined ? undefined : (getRuntimeBundle().boards[boardKindToFile(kind)] as {
-    terminals?: (Omit<BoardTerminal, 'pins'> & { pins: { name: string; kind: TerminalPinKind; device?: number; pin?: number; channel?: number; rail?: string }[] })[]
-    power?: { rails?: { id: string; mV_min?: number; mV_max?: number }[] }
+    terminals?: (Omit<BoardTerminal, 'pins'> & { pins: { name: string; kind: TerminalPinKind; device?: number; pin?: number; channel?: number; rail?: string; mV_min?: number; mV_max?: number }[] })[]
+    power?: { rails?: { id: string; mV_min?: number; mV_max?: number }[]; muxes?: { device: number; target_device: number; source_a: string; source_b: string }[] }
   } | undefined)
   if (!json) return undefined
   return {
     terminals: (json.terminals ?? []).map(({ id, name, type, group, description, pins }) => ({
       id, name, type, group, ...(description ? { description } : {}),
-      pins: pins.map(({ name: pinName, kind: pinKind, device, pin, channel, rail }) => {
+      pins: pins.map(({ name: pinName, kind: pinKind, device, pin, channel, rail, mV_min, mV_max }) => {
         const number = pin ?? channel
-        return { name: pinName, kind: pinKind, ...(device !== undefined && number !== undefined ? { at: { device, pin: number } } : {}), ...(rail ? { rail } : {}) }
+        return { name: pinName, kind: pinKind, ...(device !== undefined && number !== undefined ? { at: { device, pin: number } } : {}), ...(rail ? { rail } : {}), ...(mV_min !== undefined && mV_max !== undefined ? { mV: { min: mV_min, max: mV_max } } : {}) }
       }),
     })),
     rails: (json.power?.rails ?? []).flatMap((r) => (r.mV_min !== undefined && r.mV_max !== undefined ? [{ id: r.id, min_mV: r.mV_min, max_mV: r.mV_max }] : [])),
+    muxes: (json.power?.muxes ?? []).map((m) => ({ device: m.device, target: m.target_device, sources: [m.source_a, m.source_b] })),
   }
 }

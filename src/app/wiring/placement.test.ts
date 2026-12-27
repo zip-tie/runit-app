@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { overlaps } from '@ui/canvas/geometry'
 import { seen, servo, withDevices } from '../../test/wiringScene'
-import { asTurned, facing, freePlace, partRect, pinPoint, placesOf, PX, turned, turnedOnce, wirePath } from './placement'
+import { asTurned, facing, freePlace, outsidePath, partRect, placesOf, PX, stubPath, turned, turnedOnce, wireEnd, wirePath } from './placement'
 import { BOARD_PART } from './wiring'
 
 const strip = (id: number, pin: number) => ({ id, type: 'led_strip', name: `Strip ${id}`, config: { count: 21, pin: { device: 0, pin } } })
@@ -63,10 +63,51 @@ describe('how a part faces', () => {
     expect([at.x + (next.w * PX) / 2, at.y + (next.h * PX) / 2]).toEqual([100 + (part.w * PX) / 2, 50 + (part.h * PX) / 2])
   })
 
-  it('starts a wire at its pin, to the side its connector faces', () => {
-    const { parts } = seen('pcb', withDevices(strip(20, 17)))
-    const from = pinPoint(parts[1]!.pins[1]!, { x: 100, y: 200 })
-    expect(from).toEqual({ x: 100 + 2.4 * PX, y: 200 + 5 * PX })
-    expect(wirePath({ x: 0, y: 0 }, 'left', { x: 100, y: 0 })).toBe('M 0 0 C -40 0, 100 0, 100 0')
+})
+
+describe('a wire', () => {
+  const { parts } = seen('pcb', withDevices(strip(20, 17)))
+  const [board, led] = [parts[0]!, parts[1]!]
+  const ends = (path: string) => { const at = path.match(/-?[\d.]+(e-?\d+)?/g)!.map(Number); return [at.slice(0, 2), at.slice(-2)] }
+
+  it('starts at its pin and comes out to the side its connector faces', () => {
+    const { pin, exit, side } = wireEnd(led, led.pins[1]!, { x: 100, y: 200 })
+    expect(pin).toEqual({ x: 100 + 2.4 * PX, y: 200 + 5 * PX })
+    expect(side).toBe('left')
+    expect(exit.x).toBeLessThan(pin.x)
+    expect(exit.y).toBe(pin.y)
+  })
+
+  it('comes out beside the others of its row, past all their pins', () => {
+    const row = board.pins.filter((p) => p.connector === 'pwm3').map((p) => wireEnd(board, p, { x: 0, y: 0 }).exit)
+    expect(new Set(row.map((p) => p.x.toFixed(3))).size).toBe(1)
+    expect(row[0]!.x).toBeLessThan(0)
+    expect(new Set(row.map((p) => p.y.toFixed(3))).size).toBe(3)
+    const next = board.pins.filter((p) => p.connector === 'pwm2').map((p) => wireEnd(board, p, { x: 0, y: 0 }).exit.y)
+    expect(Math.min(...next)).toBeGreaterThan(Math.max(...row.map((p) => p.y)))
+  })
+
+  it('is seen over the edge of the board, but only just out of a connector farther in', () => {
+    const seenFor = (is: (p: (typeof board.pins)[number]) => boolean) => { const { pin, exit } = wireEnd(board, board.pins.find(is)!, { x: 0, y: 0 }); return Math.abs(exit.x - pin.x) / PX }
+    expect(seenFor((p) => p.connector === 'i2c')).toBeCloseTo(2.8, 6)
+    expect(seenFor((p) => p.connector === 'io')).toBeLessThan(2.54 / 2 + 0.1)
+  })
+
+  it('goes from pin to pin, its first piece the one on the connector; one being drawn ends at the pointer', () => {
+    const [a, b] = [wireEnd(led, led.pins[1]!, { x: 900, y: 0 }), wireEnd(board, board.pins[0]!, { x: 0, y: 0 })]
+    expect(ends(wirePath(a, b))).toEqual([[a.pin.x, a.pin.y], [b.pin.x, b.pin.y]])
+    expect(wirePath(a, b).startsWith(stubPath(a))).toBe(true)
+    expect(ends(wirePath(a, { x: 5, y: 7 }))[1]).toEqual([5, 7])
+  })
+
+  it('from outside comes from far beyond the screen, on the side of its connector', () => {
+    const usb = board.pins.find((p) => p.connector === 'usb')!
+    const [from, to] = ends(outsidePath(wireEnd(board, usb, { x: 0, y: 0 })))
+    expect(to![0]).toBe(from![0])
+    expect(to![1]! - from![1]!).toBeGreaterThan(10_000)
+    // A device's comes from its other side, beside its pin.
+    const [pin, far] = ends(outsidePath(wireEnd(led, led.pins[0]!, { x: 0, y: 0 }), 12))
+    expect(far![0]! - pin![0]!).toBeGreaterThan(10_000)
+    expect(far![1]).toBe(pin![1]! + 12)
   })
 })

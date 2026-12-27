@@ -2,7 +2,7 @@ import { GRID, nearestFreeSpot } from '@ui/canvas/geometry'
 import type { Point, Rect } from '@ui/canvas/geometry'
 import { OUTWARDS } from './pieces'
 import type { PartPlace, Turn } from './projectWiring'
-import { BOARD_PART, isSupply } from './wiring'
+import { BOARD_PART, isSignal, isSupply } from './wiring'
 import type { CanvasPart, CanvasPin, Wire } from './wiring'
 
 /*
@@ -74,16 +74,75 @@ export const facing = (parts: readonly CanvasPart[], places: ReadonlyMap<string,
     if (!part.device || !board || !at || kept.some((p) => p.device === part.device!.id && p.turn !== undefined)) return part
     const right = at.x + (part.w * PX) / 2 >= (board.w * PX) / 2
     // What it is wired by, not the pins it has for others.
-    const own = part.pins.filter((p) => ['use', 'line', 'motor'].includes(p.role.kind) || isSupply(p))
+    const own = part.pins.filter((p) => isSignal(p) || isSupply(p))
     const on = (side: CanvasPin['side']) => own.filter((p) => p.side === side).length
     return on(right ? 'right' : 'left') > on(right ? 'left' : 'right') ? turned(part, 2) : part
   })
 }
 
-/** A wire from `a` to `b`: it leaves each pin to the side its connector faces; with no side at its end (it is being drawn) it just arrives. */
-export const wirePath = (a: Point, from: CanvasPin['side'], b: Point, to?: CanvasPin['side']): string => {
-  const reach = Math.min(160, Math.max(28, Math.hypot(b.x - a.x, b.y - a.y) / 2.5))
-  const c1 = { x: a.x + OUTWARDS[from].x * reach, y: a.y + OUTWARDS[from].y * reach }
-  const c2 = to ? { x: b.x + OUTWARDS[to].x * reach, y: b.y + OUTWARDS[to].y * reach } : b
-  return `M ${a.x} ${a.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${b.x} ${b.y}`
+/* ---- wires ---- */
+
+/** How far past its connector's last pin a wire is seen before it goes under the parts, mm: over the part's edge, or just out of a connector farther in, so that it covers no names. */
+const EXIT = 2.8
+const EXIT_INSIDE = 1.3
+/** How far apart those of one row run, mm: as a flat cable. */
+const LANE = 0.85
+
+/** The end of a wire: its pin, where it comes out of the connector, and which way. */
+export interface WireEndAt {
+  readonly pin: Point
+  readonly exit: Point
+  readonly side: CanvasPin['side']
+}
+
+/** Pins in a line with the way their wires leave (a servo header) would have them on top of each other: each gets a lane of its own. */
+export const wireEnd = (part: CanvasPart, pin: CanvasPin, at: Point): WireEndAt => {
+  const out = OUTWARDS[pin.side]
+  const far = (p: CanvasPin) => p.x * out.x + p.y * out.y
+  const off = (p: CanvasPin) => (out.x ? p.y : p.x)
+  const row = part.pins.filter((p) => p.connector === pin.connector && Math.abs(off(p) - off(pin)) < 0.01).sort((a, b) => far(a) - far(b))
+  const lane = (row.findIndex((p) => p.key === pin.key) - (row.length - 1) / 2) * LANE
+  const last = row[row.length - 1]!
+  const edge = out.x ? (out.x > 0 ? part.w - last.x : last.x) : out.y > 0 ? part.h - last.y : last.y
+  const reach = far(last) - far(pin) + (edge <= EXIT ? EXIT : EXIT_INSIDE)
+  const from = pinPoint(pin, at)
+  return { pin: from, side: pin.side, exit: { x: from.x + (out.x * reach + (out.x ? 0 : lane)) * PX, y: from.y + (out.y * reach + (out.x ? lane : 0)) * PX } }
+}
+
+const ahead = (p: Point, side: CanvasPin['side'], by: number): Point => ({ x: p.x + OUTWARDS[side].x * by, y: p.y + OUTWARDS[side].y * by })
+const xy = (p: Point): string => `${p.x} ${p.y}`
+
+/** The piece of a wire on its connector, from the pin out. */
+export const stubPath = ({ pin, exit, side }: WireEndAt): string => `M ${xy(pin)} C ${xy(ahead(pin, side, PX))}, ${xy(ahead(exit, side, -PX))}, ${xy(exit)}`
+
+/** A wire from end to end; `to` a point: it is being drawn and just arrives there. */
+export const wirePath = (from: WireEndAt, to: WireEndAt | Point): string => {
+  const end = 'pin' in to ? to : undefined
+  const last = end?.exit ?? (to as Point)
+  const reach = Math.min(160, Math.max(12, Math.hypot(last.x - from.exit.x, last.y - from.exit.y) / 2.5))
+  const back = end ? ` C ${xy(ahead(end.exit, end.side, -PX))}, ${xy(ahead(end.pin, end.side, PX))}, ${xy(end.pin)}` : ''
+  return `${stubPath(from)} C ${xy(ahead(from.exit, from.side, reach))}, ${xy(end ? ahead(last, end.side, reach) : last)}, ${xy(last)}${back}`
+}
+
+/** A cable from outside ends past any screen: it comes from the edge. */
+const OUTSIDE = 20_000
+/**
+ * A cable from the edge to a pin. Those of the board come straight in; a device's pins face the board, so with `under` it comes from
+ * the other side, under the device, and turns round at the pin: that many units beside it, so that two do not meet.
+ */
+export const outsidePath = (end: WireEndAt, under?: number): string => {
+  const { exit, side } = end
+  if (under === undefined) return `${stubPath(end)} L ${xy(ahead(exit, side, OUTSIDE))}`
+  const across = OUTWARDS[side].x ? { x: 0, y: under } : { x: under, y: 0 }
+  const back = { x: exit.x + across.x, y: exit.y + across.y }
+  const bend = Math.abs(under) * 1.3
+  return `${stubPath(end)} C ${xy(ahead(exit, side, bend))}, ${xy(ahead(back, side, bend))}, ${xy(back)} L ${xy(ahead(back, side, -OUTSIDE))}`
+}
+
+/** What of a cable from outside is worth seeing: its plug and its name. */
+const PLUG_ROOM = 42
+export const cableRect = (pin: CanvasPin, at: Point): Rect => {
+  const [from, to] = [pinPoint(pin, at), ahead(pinPoint(pin, at), pin.side, PLUG_ROOM * PX)]
+  const wide = 12 * PX
+  return { x: Math.min(from.x, to.x) - wide, y: Math.min(from.y, to.y) - wide, width: Math.abs(to.x - from.x) + 2 * wide, height: Math.abs(to.y - from.y) + 2 * wide }
 }

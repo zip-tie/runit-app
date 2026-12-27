@@ -49,11 +49,17 @@ export const dragged = (origin: Point, start: Point, now: Point, zoom: number, f
   return free ? to : snapPoint(to)
 }
 
-/** Zoom by `factor`, keeping the canvas point under `anchor` (screen px) where it is. */
-export const zoomAt = (viewport: Viewport, factor: number, anchor: Point): Viewport => {
-  const zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, viewport.zoom * factor))
+/** Zoom by `factor`, keeping the canvas point under `anchor` (screen px) where it is; `least`: how far away the canvas may go. */
+export const zoomAt = (viewport: Viewport, factor: number, anchor: Point, least = ZOOM_MIN): Viewport => {
+  const zoom = Math.min(ZOOM_MAX, Math.max(least, viewport.zoom * factor))
   const under = screenToCanvas(viewport, anchor)
   return { zoom, x: anchor.x - under.x * zoom, y: anchor.y - under.y * zoom }
+}
+
+/** Where a window that is wanted at `at` stands so that none of it is cut off: `margin` px clear of the edges of a surface of `room`. */
+export const keepInside = (at: Point, size: { readonly width: number; readonly height: number }, room: { readonly width: number; readonly height: number }, margin = 8): Point => {
+  const inside = (value: number, length: number, all: number) => (all > 0 ? Math.max(margin, Math.min(value, all - length - margin)) : value)
+  return { x: inside(at.x, size.width, room.width), y: inside(at.y, size.height, room.height) }
 }
 
 export const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
@@ -109,9 +115,9 @@ export const panInto = (view: Viewport, rect: Rect, size: { readonly width: numb
 }
 
 /** The view that shows all of `rects` in the middle of a surface of `size` px, at 100 % at most; the origin when there are none. */
-export const fitView = (rects: readonly Rect[], size: { readonly width: number; readonly height: number }, margin = 40): Viewport => {
+export const fitView = (rects: readonly Rect[], size: { readonly width: number; readonly height: number }, least = ZOOM_MIN, margin = 40): Viewport => {
   const box = rects.length ? union(rects) : { x: 0, y: 0, width: 0, height: 0 }
   const room = (length: number, over: number) => (over > 0 ? Math.max(0, length - 2 * margin) / over : 1)
-  const zoom = Math.max(ZOOM_MIN, Math.min(1, room(size.width, box.width), room(size.height, box.height)))
+  const zoom = Math.max(least, Math.min(1, room(size.width, box.width), room(size.height, box.height)))
   return { zoom, x: Math.round(size.width / 2 - (box.x + box.width / 2) * zoom), y: Math.round(size.height / 2 - (box.y + box.height / 2) * zoom) }
 }

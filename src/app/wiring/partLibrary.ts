@@ -12,9 +12,9 @@ import type { PcbColour, PieceOptions } from './pieces'
 
 const KIND = 'device-part'
 
-export type ConnectorShape = 'header' | 'pad' | 'tab' | 'screw' | 'terminal' | 'lead' | 'usb_c' | 'xt60'
+export type ConnectorShape = 'header' | 'pad' | 'tab' | 'screw' | 'terminal' | 'lead' | 'usb_c' | 'usb_micro' | 'xt60'
 export type PinSide = 'left' | 'right' | 'top' | 'bottom'
-const SHAPES: readonly string[] = ['header', 'pad', 'tab', 'screw', 'terminal', 'lead', 'usb_c', 'xt60'] satisfies ConnectorShape[]
+const SHAPES: readonly string[] = ['header', 'pad', 'tab', 'screw', 'terminal', 'lead', 'usb_c', 'usb_micro', 'xt60'] satisfies ConnectorShape[]
 const SIDES: readonly string[] = ['left', 'right', 'top', 'bottom'] satisfies PinSide[]
 
 /** A row of pins: the first at `x`, `y` (mm, from the part's corner), each next one `dx`, `dy` on. Wires leave it to its `side`. */
@@ -28,20 +28,19 @@ export interface PartConnector {
   readonly dx: number
   readonly dy: number
   /**
-   * What each pin is. Of a board: `gpio.17`, a pin of a connector its descriptor names (`pwm0.SIG`), one of `supplies`, `GND`, `nc.EN`
-   * (no use for a wire). Of a device: a config field that takes a pin (`pwm_pin`, `in_pin[0]`), a line of a bus or a bridge a field names
+   * What each pin is. Of a board: `gpio.17`, a pin of a connector its descriptor names (`pwm0.SIG`), one of `supplies`, `GND`, `input`
+   * (what feeds the board, handed on), `usb` (a USB socket that feeds a board whose descriptor names no inlets), `nc.EN` (no use for a wire). Of a device: a config field that takes a pin (`pwm_pin`, `in_pin[0]`), a line of a bus or a bridge a field names
    * (`i2c_bus.sda`, `bridge.out0`), a pin of its own (`pin.3`), a supply terminal (`power.VCC`), and what it hands on from one of them to
    * other devices (`through.V+`, `through.GND`). After an `=` how the part has it printed, where that is not its name (`gpio.17=17`).
    */
   readonly pins: readonly string[]
 }
 
-/** A piece drawn as many times as a config field says (the LEDs of a strip), `row` of them side by side, `most` in all. */
+/** A piece drawn as many times as a config field says (the LEDs of a strip), at least `row` of them side by side. */
 export interface PartRepeat {
   readonly field: string
   readonly width: number
   readonly row: number
-  readonly most: number
   readonly svg: string
 }
 
@@ -82,6 +81,8 @@ export interface PartDef extends PartLook {
   readonly models: readonly PartModel[]
   /** A board's own supplies, by the name printed at their pins, mV. */
   readonly supplies: Readonly<Record<string, number>>
+  /** The settings its device type leaves optional that this module does not work without. */
+  readonly needs: readonly string[]
 }
 
 export type ReadPart = { readonly ok: true; readonly part: PartDef } | { readonly ok: false; readonly error: string }
@@ -158,20 +159,21 @@ const readLook = ({ size, pcb, drawing, connectors }: Record<string, unknown>): 
 
 const readRepeat = (raw: unknown): Read<PartRepeat | undefined> => {
   if (raw === undefined) return { ok: true, value: undefined }
-  if (!isObject(raw) || !isText(raw.field) || !isLength(raw.width) || !isCount(raw.row) || !isCount(raw.most)) return no('its repeated piece is not readable')
-  const { field, width, row, most } = raw
+  if (!isObject(raw) || !isText(raw.field) || !isLength(raw.width) || !isCount(raw.row)) return no('its repeated piece is not readable')
+  const { field, width, row } = raw
   const read = readDrawing('repeated piece', raw.drawing)
-  return read.ok ? { ok: true, value: { field, width, row, most, svg: read.value } } : read
+  return read.ok ? { ok: true, value: { field, width, row, svg: read.value } } : read
 }
 
 /** A part file as a part, or why it is none. */
 export const readPart = (json: unknown): ReadPart => {
   if (!isObject(json) || json.kind !== KIND || json.schemaVersion !== 1) return no('it is not a device part')
-  const { id, label, board, device, repeat: repeated, live, looks = {}, models = [], supplies = {} } = json
+  const { id, label, board, device, repeat: repeated, live, looks = {}, models = [], supplies = {}, needs = [] } = json
   if (!isText(id) || !isText(label)) return no('it needs an id and a label')
   if (isText(board) === isText(device)) return no('it draws either a board or a device type')
   if (live !== undefined && !(isObject(live) && [live.command, live.from, live.to].every(isText))) return no('what it reads live is not readable')
   if (!isObject(supplies) || !Object.values(supplies).every(isLength)) return no('its supplies are not readable')
+  if (!Array.isArray(needs) || !needs.every(isText)) return no('what it needs is not readable')
   const own = readLook(json)
   if (!own.ok) return own
   const repeat = readRepeat(repeated)
@@ -194,7 +196,7 @@ export const readPart = (json: unknown): ReadPart => {
     ok: true,
     part: {
       id, label, ...(isText(board) ? { board } : {}), ...(isText(device) ? { device } : {}), ...own.value, looks: read, ...(repeat.value ? { repeat: repeat.value } : {}), ...(live ? { live: live as unknown as PartLive } : {}),
-      models, supplies: supplies as Record<string, number>,
+      models, supplies: supplies as Record<string, number>, needs,
     },
   }
 }
@@ -237,11 +239,15 @@ export const bundledPartFiles = Object.entries(FILES).map(([source, json]) => ({
 let bundled: PartLibrary | undefined
 export const bundledParts = (): PartLibrary => (bundled ??= partLibrary(bundledPartFiles))
 
-/** The size of a part drawn for this config: a strip grows with its LEDs, row by row. */
-export const partSize = (part: PartDef, config: Readonly<Record<string, unknown>>): { readonly w: number; readonly h: number; readonly pieces: number } => {
+/** How much wider than tall a long strip lies. */
+const LYING = 2
+
+/** The size of a part drawn for this config: a strip grows with its LEDs, row by row, its rows longer the more there are. */
+export const partSize = (part: PartDef, config: Readonly<Record<string, unknown>>): { readonly w: number; readonly h: number; readonly pieces: number; readonly row: number } => {
   const { repeat, size } = part
   const count = repeat ? Number(config[repeat.field] ?? 1) : 0
-  if (!repeat || !Number.isFinite(count) || count < 1) return { ...size, pieces: 0 }
-  const pieces = Math.min(repeat.most, Math.floor(count))
-  return { w: size.w + Math.min(pieces, repeat.row) * repeat.width, h: size.h * Math.ceil(pieces / repeat.row), pieces }
+  if (!repeat || !Number.isFinite(count) || count < 1) return { ...size, pieces: 0, row: 0 }
+  const pieces = Math.floor(count)
+  const row = Math.max(repeat.row, Math.ceil(Math.sqrt((LYING * pieces * size.h) / repeat.width)))
+  return { w: size.w + Math.min(pieces, row) * repeat.width, h: size.h * Math.ceil(pieces / row), pieces, row }
 }

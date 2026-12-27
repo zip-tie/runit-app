@@ -26,11 +26,11 @@
     {"is":"button","w":6,"at":[[46.2,79.5],[61.6,79.5]]},
     {"is":"print","h":1.5,"text":"Boot","at":[[46.2,74.4]]},
     {"is":"print","h":1.5,"text":"EN","at":[[61.6,74.4]]},
-    {"is":"usb_micro","at":[[81.7,72.9,-90]]},
     {"is":"print","h":2.2,"text":"ESP-WROVER-KIT","at":[[40.5,34]]}
   ],
   "connectors": [
     {"id":"jp1a","label":"JP1","shape":"header","side":"left","x":5.6,"y":5.4,"dx":0,"dy":2.54,"pins":["3V3","gpio.32","gpio.12","gpio.14","gpio.26","gpio.35","gpio.39","nc.EN","gpio.22","gpio.19","gpio.5","gpio.16","gpio.0","gpio.15"]},
-    {"id":"jp1b","label":"JP1","shape":"header","side":"right","x":8.14,"y":5.4,"dx":0,"dy":2.54,"pins":["GND","gpio.33","gpio.13","gpio.27","gpio.25","gpio.34","gpio.36","gpio.23","gpio.21","gpio.18","gpio.17","gpio.4","gpio.2","5V"]}
+    {"id":"jp1b","label":"JP1","shape":"header","side":"right","x":8.14,"y":5.4,"dx":0,"dy":2.54,"pins":["GND","gpio.33","gpio.13","gpio.27","gpio.25","gpio.34","gpio.36","gpio.23","gpio.21","gpio.18","gpio.17","gpio.4","gpio.2","5V"]},
+    {"id":"usb","label":"USB","shape":"usb_micro","side":"right","x":81.7,"y":72.9,"dx":0,"dy":0,"pins":["usb"]}
   ]
 }

@@ -140,6 +140,12 @@ export const configPins = (type: CatalogEntry | undefined, config: FieldValues =
     return list.flatMap((pin, i) => (isPin(pin) ? [{ field: field.id, use: list.length > 1 ? `${field.label} ${i + 1}` : field.label, pin, ...(field.description ? { description: field.description } : {}) }] : []))
   })
 
+/** The devices a config names: by a pin of theirs, or in a field that takes a device. */
+export const namedDevices = (type: CatalogEntry | undefined, config: FieldValues = {}): number[] => [...new Set([
+  ...configPins(type, config).map((u) => u.pin.device),
+  ...(type?.config?.fields ?? []).flatMap((f) => { const id = f.type === 'device' ? config[f.id] : undefined; return typeof id === 'number' ? [id] : [] }),
+])]
+
 /** The user's names of a device's pins, by pin. */
 const aliasesOf = (part: BoardPart, device: number): ReadonlyMap<number, string> =>
   new Map(part.pinAliases.filter((a) => a.device === device && a.name.trim()).map((a) => [a.pin, a.name.trim()]))
@@ -533,6 +539,10 @@ export const devicePins = (device: { readonly type?: CatalogEntry | undefined; r
   const { labels: _labels, ...rest } = pins
   return { ...rest, count: variant.count, ...(variant.labels ? { labels: variant.labels } : {}) }
 }
+
+/** Whether a pin of a device can be in a mode (`requires` of a config field); undefined: any will do. */
+export const pinCan = (pins: DevicePins | undefined, pin: number, mode: string | undefined): boolean =>
+  mode === undefined || (pins?.pinModes?.find((p) => p.pins.includes(pin)) ?? pins)?.modes.includes(mode) === true
 
 /** A config value of a device: its own, else the field's default. */
 const configValue = (device: { readonly type?: CatalogEntry | undefined; readonly config?: FieldValues }, field: string): unknown =>

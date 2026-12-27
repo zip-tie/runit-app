@@ -14,7 +14,7 @@ import { boardHoldsJson, chipProblem, otherBoardProfile, readBoardProfile, write
 import { bootSteps, withBoard } from './boardEditor'
 import { problemsLine, removeProjectBoot, writeProblems, writeToBoard, writtenText } from './boardSync'
 import type { ProjectTag, SyncProgress } from './boardSync'
-import { baseConfig, boardDeviceId, decodeOps, DEVICE_COMMANDS, deviceList, deviceProblems, hydrateRemoteDevices, isBuiltinType, nextActionId, nextDeviceId, pinNamer, remoteDeviceOf, renumberDevice } from './devices'
+import { baseConfig, boardDeviceId, decodeOps, DEVICE_COMMANDS, deviceList, deviceProblems, hydrateRemoteDevices, isBuiltinType, namedDevices, nextActionId, nextDeviceId, pinNamer, remoteDeviceOf, renumberDevice } from './devices'
 import type { DeviceInfo, DeviceOps, RemoteBoardContext } from './devices'
 import { missingAliases, onSuspended, readDevices } from './liveDevices'
 import type { InstalledDevice, LiveDevice } from './liveDevices'
@@ -329,6 +329,13 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
   /** Takes a device off the board now (REMOVE). */
   const uninstall = (id: number) => services.deviceHere(id, lifecycle.id, DEVICE_COMMANDS.remove)
 
+  /** What keeps a device off the connected board: a device its settings name that the board does not have (another board, or a project not written to it). */
+  const missingFor = (d: Pick<ProjectDevice, 'type' | 'config' | 'board'>): string | undefined => {
+    if (!connected || !here || d.board !== undefined) return undefined
+    const lacks = namedDevices(catalog.devices.get(d.type), d.config).filter((id) => !here.has(id)).map((id) => nameOf(id) ?? `Device ${id}`)
+    return lacks.length > 0 ? `The connected board has no ${lacks.join(', ')}: write the project to it, or connect the right one.` : undefined
+  }
+
   /** Puts a project device on the board now with its settings: removed first when it is there. One on another board is its alias. */
   const install = async (d: Pick<ProjectDevice, 'id' | 'type' | 'config' | 'board' | 'remoteId'>) => {
     if (isInstalled(d.id)) await uninstall(d.id)
@@ -496,7 +503,7 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
 
   return {
     scope, project: project.project, view, locked: scope === 'board' && Boolean(profile.current.locked), catalog, board, services, lifecycle, connected, devices, selection, select, selectPin, clearPin, pinSelection, selectedDevice,
-    live, ops, probe, isPresent, isInstalled, install, uninstall, nameOf, pinName, explain, interpreter, setPinAlias, pinKinds, setPinKind, resetPinKinds,
+    live, ops, probe, isPresent, isInstalled, missingFor, install, uninstall, nameOf, pinName, explain, interpreter, setPinAlias, pinKinds, setPinKind, resetPinKinds,
     updateDevice, addDevice, removeDevice, setDefaults, addAction, updateAction, removeAction,
     write: () => void write(), read: () => void read(), pending, problems, writtenProgram, writes, busy, note: shownNote, mismatch, takeBoardProfile,
   }

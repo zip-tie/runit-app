@@ -57,7 +57,7 @@ or `bottom`. Its `label` (optional) names it. Its `shape` is drawn by the app:
 | `tab` | the long pads at the end of a strip |
 | `screw`, `terminal` | a blue block with screws every 5 mm, a green one every 3.5 mm |
 | `lead` | the plug of a cable |
-| `usb_c`, `xt60` | these sockets |
+| `usb_c`, `usb_micro`, `xt60` | these sockets |
 
 | In `pins` of a device | Is |
 |---|---|
@@ -75,10 +75,16 @@ A board has `board` (its kind: `pcb`, `devkit`, ...) in place of `device`, and `
 |---|---|
 | `gpio.17` | a pin of the chip |
 | `pwm0.SIG` | a pin of a connector the board's descriptor names (`terminals`) |
-| `3V3`, `GND` | one of its `supplies`, its ground |
+| `3V3`, `GND` | one of its `supplies`, its ground; a supply of the voltage the board itself runs at is also where it may be fed |
+| `xt60.V+`, `usb` | where power comes in: an inlet the descriptor names, or a USB socket of a board whose descriptor names none |
+| `input` | what comes in, handed on to others |
 | `nc.EN` | a pin no wire goes to |
 
 A pin is named by the app; where the part has another print, it goes after an `=`: `gpio.17=17`, `warn_pin=WRN`.
+
+A device plugged into a connector that has the ground and one supply gets its supply there, unless the connector has more signals than the device: that is a row of
+pins, and the device is wired pin by pin. `needs` (optional) lists the settings the device type leaves optional but this module does not work without
+(`"needs": ["cs"]`): auto connect wires them too.
 
 A device turns by quarters; left of the board it turns round by itself when its pins would face away from it.
 
@@ -97,10 +103,16 @@ never in it: a class is, by the material, and the theme has its colour (`--part-
 
 - Surfaces: `part-black`, `part-dark`, `part-white`, `part-silver`, `part-gold`, `part-yellow`, `part-azure`, `part-glass` and the others there; `part-hole`.
 - Light on them: `part-shine`, `part-shade`, `part-shadow`. Lines: `part-trace`, `part-seam`, `part-slot`, and `part-core part-red`, a core of a cable.
-- `repeat` draws a piece as many times as a setting says: `field`, the piece's `width` and `drawing`, how many are in a `row`, and the `most` drawn.
+- `repeat` draws a piece as many times as a setting says: `field`, the piece's `width` and `drawing`, and how many are in a `row` at least: a long
+  strip has longer rows.
 - `data-turn="x y from to"` turns an element round `x`, `y` between two angles, by what `live` names: a read `command` of the device
   type, and the settings with its values at both ends (`from`, `to`).
 - `part-lamp`: the lights of a strip, in their order. On the simulated board they have the colours it shows.
+
+## What feeds the project
+
+A battery, a supply and a USB-C charger are no parts: each is a cable from the edge of the canvas. Their usual figures and the chargers' profiles are in
+[`feeds.json`](../feeds.json), each with its `source`, the formulas in [`feeds.ts`](../feeds.ts).
 
 ## Models
 

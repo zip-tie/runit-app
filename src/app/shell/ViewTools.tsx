@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Cast, CheckCheck, ClipboardPaste, Copy, Gamepad2, Maximize, Minimize, MonitorCheck, MonitorPlay, Pencil, RotateCw, SquareDashedMousePointer, Trash2, Zap } from 'lucide-react'
+import { Cable, Cast, CheckCheck, ClipboardPaste, Copy, Gamepad2, Maximize, Minimize, MonitorCheck, MonitorPlay, Pencil, RotateCw, SquareDashedMousePointer, Trash2, Zap } from 'lucide-react'
 import { Switch, ToggleChip } from '@ui/components'
 import type { BlocksState } from '../code/useBlocks'
 import { NEEDS_BOARD } from '../connection/needsBoard'
@@ -12,6 +12,7 @@ import { withStopOnLoss } from '../remote/panel'
 import type { Fullscreen } from '../remote/useFullscreen'
 import type { RemoteDriveState, RemotePanelState } from '../remote/useRemote'
 import type { WiringState } from '../wiring/useWiring'
+import type { CanvasPart } from '../wiring/wiring'
 import { ToolbarButton } from './ToolbarButton'
 
 /* The top bar's buttons of one view: what they do is to what is selected in it. */
@@ -53,10 +54,17 @@ export function CodeTools({ blocks, canvas, details }: { blocks: BlocksState; ca
 }
 
 /** The device canvas's tools. */
-export function WiringTools({ wiring, connected, details, onTurn }: { wiring: WiringState; connected: boolean; details: Details; /** Absent: no device of the canvas is selected. */ onTurn: (() => void) | undefined }) {
+export function WiringTools({ wiring, connected, details, selected }: { wiring: WiringState; connected: boolean; details: Details; /** The device selected on the canvas. */ selected: CanvasPart | undefined }) {
+  const { missing } = wiring
+  // The selected device, while it misses a wire; else every one that does.
+  const only = selected && missing.includes(selected.key) ? selected : undefined
   return (
     <>
-      <ToolbarButton label="Turn the selected device" help="Turns the selected device a quarter to the right; the R key does the same." title="Turn by 90° (R)" disabled={!onTurn} onClick={() => onTurn?.()}>
+      <ToolbarButton label="Auto connect" help="Wires what the selected device still misses, or every device when none is selected: its pins, its bus and its supply, each where it is best. What is wired already stays, and one Undo takes it all off."
+        title={missing.length === 0 ? 'Every device is connected' : `Auto connect ${only ? only.label : 'all devices'}`} disabled={missing.length === 0} onClick={() => wiring.autoConnect(only?.key)}>
+        <Cable aria-hidden="true" />
+      </ToolbarButton>
+      <ToolbarButton label="Turn the selected device" help="Turns the selected device a quarter to the right; the R key does the same." title="Turn by 90° (R)" disabled={!selected} onClick={() => selected && wiring.turn(selected)}>
         <RotateCw aria-hidden="true" />
       </ToolbarButton>
       <ToolbarButton label="Try each wire on the board" help="While it is on, a device wired on the canvas is put on the connected board at once with its new pin, and the bar says whether the board took it. Nothing is stored: Write does that." title={connected ? 'Try each wire on the board as it is made' : NEEDS_BOARD}

@@ -3,14 +3,19 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { renumberDevice } from '../devices/devices'
 import { emptyPart, parseProject, serializeProject, emptyProject } from '../project/projectFile'
-import type { BoardPart, ProjectDevice } from '../project/projectFile'
+import type { BoardPart, ProjectDevice, Step } from '../project/projectFile'
 import { bundledPartFiles, bundledParts, looksAs, partLibrary, partSize, readPart } from './partLibrary'
+import FIGURES from './feeds.json'
+import { givesOf, lipoCell, supplyFor, underLoad } from './feeds'
 import { drawOf, motionAt, usualWork } from './loads'
 import { PIECES } from './pieces'
-import { withModel } from './projectWiring'
-import { withSet } from './sets'
+import { EMPTY_WIRING, withModel } from './projectWiring'
+import { withSet } from './auto'
+import { placesOf } from './placement'
+import type { PowerFeed } from './projectWiring'
 import { supplyOf, withVoltage } from './supply'
-import { BOARD_PART, connected, disconnected, pinFit } from './wiring'
+import { suits } from './voltage'
+import { BOARD_PART, cablesOf, connected, disconnected, fed, feedFits, pinFit, unplugged } from './wiring'
 import type { CanvasPin } from './wiring'
 import guide from './parts/README.md?raw'
 import { catalog, gives, link, pinOf, role, seen, servo, withDevices } from '../../test/wiringScene'
@@ -39,7 +44,7 @@ describe('the bundled parts', () => {
       const { parts } = seen('devkit', withDevices({ id: 20, type, name: 'x' }))
       const refs = def.connectors.flatMap((c) => c.pins)
       expect(refs.filter((ref, i) => parts[1]!.pins[i]!.role.kind === 'none' && !ref.startsWith('nc.')), type).toEqual([])
-      for (const field of [def.repeat?.field, ...def.models.flatMap((m) => (m.load.kind === 'leds' ? [m.load.per, m.load.pct] : []))]) if (field) expect(fields, `${type} ${field}`).toContain(field)
+      for (const field of [def.repeat?.field, ...def.needs, ...def.models.flatMap((m) => (m.load.kind === 'leds' ? [m.load.per, m.load.pct] : []))]) if (field) expect(fields, `${type} ${field}`).toContain(field)
     }
   })
 
@@ -74,15 +79,21 @@ describe('the bundled parts', () => {
     expect(looksAs(def, def.models[0])).toBe(def)
     const json = bundledPartFiles.find((f) => f.source.includes('servo'))!.json as { looks: { big: object } }
     expect(readPart({ ...json, looks: { big: { ...json.looks.big, connectors: [] } } })).toEqual({ ok: false, error: 'its look big has other pins than the part' })
-    const part = { ...withDevices(servo()), wiring: withModel({ places: [], supply: [], models: [] }, { device: 20, model: 'mg996r' }) }
+    const part = { ...withDevices(servo()), wiring: withModel(EMPTY_WIRING, { device: 20, model: 'mg996r' }) }
     expect(seen('pcb', part).parts[1]!.w).toBe(big.size.w)
   })
 
-  it('wraps a long strip and stops at the most it draws', () => {
+  it('draws every LED of a strip, a long one in more and longer rows', () => {
     const strip = bundledParts().devices.get('led_strip')!
-    const { row, most, width } = strip.repeat!
-    expect(partSize(strip, { count: 3 })).toEqual({ w: strip.size.w + 3 * width, h: strip.size.h, pieces: 3 })
-    expect(partSize(strip, { count: 300 })).toEqual({ w: strip.size.w + row * width, h: strip.size.h * Math.ceil(most / row), pieces: most })
+    const { width } = strip.repeat!
+    expect(partSize(strip, { count: 3 })).toEqual({ w: strip.size.w + 3 * width, h: strip.size.h, pieces: 3, row: 5 })
+    for (const count of [21, 60, 300]) {
+      const { w, h, pieces, row } = partSize(strip, { count })
+      expect(pieces).toBe(count)
+      expect(h).toBe(strip.size.h * Math.ceil(count / row))
+      expect(w / h, `${count} LEDs`).toBeGreaterThan(1.5)
+      expect(w / h, `${count} LEDs`).toBeLessThan(3)
+    }
   })
 })
 
@@ -148,9 +159,9 @@ describe('the wires', () => {
 describe('a set', () => {
   const signal = (parts: Parameters<typeof pinOf>[0]) => pinOf(parts, 'd20', role('use'))
   const wired = (kind: string, part: BoardPart, device: number, pin: number): BoardPart => {
-    const { ctx, parts } = seen(kind, part)
+    const { ctx, parts, wires } = seen(kind, part)
     const to = pinOf(parts, BOARD_PART, gives(device, pin))
-    return withSet(connected(part, ctx, parts, signal(parts), to), ctx, parts, signal(parts), to)
+    return withSet(connected(part, ctx, parts, signal(parts), to), { ctx, parts }, placesOf(parts, wires, []), signal(parts), to)
   }
 
   it('wires the supply a device takes and its ground with its signal', () => {
@@ -161,6 +172,11 @@ describe('a set', () => {
   it('keeps the supply the user wired', () => {
     const own = link('devkit', withDevices(servo()), (p) => pinOf(p, 'd20', role('ground')), (p) => pinOf(p, BOARD_PART, (pin) => pin.role.kind === 'ground' && pin.connector === 'j3'))
     expect(wired('devkit', own, 0, 17).wiring!.supply.find((w) => w.pin === 'lead.0')).toEqual(own.wiring!.supply[0])
+  })
+
+  it('takes a long row of pins for no plug: a device on it is wired pin by pin', () => {
+    const bare = withDevices(servo({ pwm_pin: { device: 0, pin: 33 } }))
+    expect(seen('wrover_kit', bare).wires.map((w) => w.kind)).toEqual(['signal'])
   })
 
   it('adds nothing where the connector gives all, wherever the device was before', () => {
@@ -178,7 +194,7 @@ describe('the supply', () => {
     const [hint] = supply('pcb', plugged).hints
     expect(hint).toMatchObject({ severity: 'warning', offer: { mV: 5000, range: { min: 4800, max: 6000 } } })
     const set: BoardPart = { ...plugged, boardDefaults: [{ device: 10, steps: withVoltage([], catalog, 10, hint!.offer!.mV) }] }
-    expect(supply('pcb', set)).toMatchObject({ nets: [{ name: 'Rail A', set_mV: 5000, mV: 5000, mA: 250 }], hints: [] })
+    expect(supply('pcb', set)).toMatchObject({ nets: [{ name: 'Rail A', set_mV: 5000, mV: 5000, mA: 250 }], hints: [{ severity: 'info', text: 'Nothing feeds the board yet.' }] })
   })
 
   it('finds a voltage that is too high for a part', () => {
@@ -196,6 +212,16 @@ describe('the supply', () => {
     expect(peak.nets[0]!.mA).toBeCloseTo(2083.3, 1)
     expect(peak.nets[0]!.mV).toBe(3600)
     expect(peak.hints[0]!.text).toBe('5V is overloaded: 2.08 A of 1.5 A, it falls to about 3.6 V.')
+  })
+
+  it('offers a terminal no fixed supply of a wrong voltage', () => {
+    const part = withDevices({ id: 20, type: 'led_strip', name: 'Strip', config: {} })
+    const { parts } = seen('devkit', part)
+    const at = (label: string) => suits([], parts, pinOf(parts, 'd20', role('load')), pinOf(parts, BOARD_PART, (p) => p.label === label))
+    expect([at('5V'), at('3V3'), at('GND')]).toEqual([true, false, true])
+    // A rail is set for what is on it.
+    const rails = seen('pcb', part).parts
+    expect(suits([], rails, pinOf(rails, BOARD_PART, (p) => p.label === 'Rail A'), pinOf(rails, 'd20', role('load')))).toBe(true)
   })
 
   it('takes the current of a strip by its LEDs and its brightness', () => {
@@ -221,6 +247,116 @@ describe('the supply', () => {
   })
 })
 
+describe('what feeds the project', () => {
+  type Feed = Omit<PowerFeed, 'to'>
+  const plug = (kind: string, part: BoardPart, is: (pin: CanvasPin) => boolean, feed: Feed, on = BOARD_PART): BoardPart => { const { parts } = seen(kind, part); return fed(part, parts, pinOf(parts, on, is), feed) }
+  const supply = (kind: string, part: BoardPart, activity: 'idle' | 'run' | 'peak' = 'run') => { const { ctx, parts, wires } = seen(kind, part); return supplyOf(ctx, part, parts, wires, activity) }
+  const texts = (kind: string, part: BoardPart) => supply(kind, part).hints.map((h) => h.text)
+  const xt60 = (p: CanvasPin) => p.connector === 'xt60' && p.role.kind === 'inlet'
+  const socket = (p: CanvasPin) => p.connector === 'usb' && p.role.kind === 'inlet'
+  const step = (device: number, contract: string, command: string, args: Record<string, number>): { device: number; steps: Step[] } => ({ device, steps: [{ kind: 'device', device, contract, command, args }] })
+  const track: ProjectDevice = { id: 20, type: 'dc_motor', name: 'Track', config: { bridge: 5, channel: 0 } }
+
+  it('follows the firmware\'s curve of a LiPo cell', () => {
+    expect([0, 50, 97.5, 100, 130].map(lipoCell)).toEqual([3270, 3840, 4175, 4200, 4200])
+  })
+
+  it('gives less the more is taken, never more than half of its voltage lets through', () => {
+    const battery = givesOf({ to: { pin: '' }, kind: 'battery' })
+    expect(battery).toMatchObject({ mV: 12600, limit_mA: 55000, mAh: 2200 })
+    const { mV, mA } = underLoad(battery, 100_000)
+    expect((mV * mA) / 1000).toBeCloseTo(100_000, 3)
+    expect(mV).toBeCloseTo(12600 - (mA * battery.mohm) / 1000, 6)
+    expect(underLoad(battery, 1e9).mV).toBe(6300)
+    expect(underLoad({ mV: 5000, mohm: 0, limit_mA: 1 }, 10_000)).toEqual({ mV: 5000, mA: 2000 })
+  })
+
+  it('takes the highest profile of a charger up to what is asked, and 5 V before that', () => {
+    const at = (asked?: number, charger = 'pd50') => givesOf({ to: { pin: '' }, kind: 'usb', charger }, asked)
+    expect([at(), at(12000), at(Infinity)].map((g) => [g.mV, g.limit_mA])).toEqual([[5000, 3000], [9000, 3000], [20000, 2500]])
+    expect(at(20000, '5v').mV).toBe(5000)
+  })
+
+  it('goes where its plug fits', () => {
+    const { parts } = seen('pcb', emptyPart())
+    const fits = (kind: PowerFeed['kind']) => [...new Set(parts[0]!.pins.filter((p) => feedFits(p, kind)).map((p) => p.connector))].sort()
+    expect(fits('battery')).toEqual(['input', 'xt60'])
+    expect(fits('usb')).toEqual(['usb'])
+    expect(seen('devkit', emptyPart()).parts[0]!.pins.filter((p) => feedFits(p, 'supply')).map((p) => p.label)).toEqual(['5V'])
+  })
+
+  it('has its minus on the ground beside it, one cable on a pin, and is unplugged again', () => {
+    let part = plug('pcb', emptyPart(), xt60, { kind: 'battery' })
+    part = plug('pcb', part, xt60, { kind: 'battery', cells: 4 })
+    const cables = cablesOf(seen('pcb', part).parts, part.wiring!.feeds)
+    expect(cables.map((c) => [c.feed.cells, c.pin.label, c.ground?.label])).toEqual([[4, 'V+', 'GND']])
+    expect(unplugged(part, cables[0]!).wiring!.feeds).toEqual([])
+  })
+
+  it('gives the board its voltage, falls with the load and lasts as long as what is in it', () => {
+    const moving = plug('pcb', { ...withDevices(track), boardDefaults: [step(7, 'POWER_SUPPLY', 'SOURCE', { source: 1 })] }, xt60, { kind: 'battery' })
+    const { nets, hints } = supply('pcb', moving)
+    const [battery, driver] = nets
+    expect(driver).toMatchObject({ name: 'Motor driver 1', set_mV: 12600 })
+    expect(battery!.mA).toBeGreaterThan(driver!.mA)
+    expect(battery!.mV).toBeLessThan(12600)
+    expect(battery!.lasts_min).toBeCloseTo((2200 / battery!.mA) * 60, 6)
+    expect(hints).toEqual([])
+  })
+
+  it('feeds the motors from the rail their mux is set to, and tells when it is set to none', () => {
+    const on = (source: number) => supply('pcb', plug('pcb', { ...withDevices(track), boardDefaults: [step(7, 'POWER_SUPPLY', 'SOURCE', { source }), { device: 11, steps: withVoltage([], catalog, 11, 6000) }] }, xt60, { kind: 'battery' }))
+    expect(on(2).nets.map((n) => [n.name, n.set_mV])).toEqual([['LiPo 3S', 12600], ['Motor driver 1', 6000], ['Rail B', 6000]])
+    expect(on(0).hints.map((h) => h.text)).toEqual(['Motor driver 1 has no source chosen: its motors stand still.'])
+  })
+
+  it('finds one that is too high, too low or too weak for the board', () => {
+    expect(texts('pcb', plug('pcb', emptyPart(), xt60, { kind: 'battery', cells: 6 }))).toEqual(['LiPo 6S gives 25.2 V: too much for the board (20 V).'])
+    expect(texts('pcb', plug('pcb', emptyPart(), xt60, { kind: 'battery', cells: 1 }))[0]).toMatch(/^LiPo 1S gives 4\.\d+ V: too little for the board \(5 V\)\.$/)
+    expect(texts('devkit', plug('devkit', emptyPart(), (p) => p.label === '5V', { kind: 'supply', mV: 5000, mA: 100 }))[0]).toMatch(/^Supply is overloaded: 200 mA of 100 mA/)
+  })
+
+  it('takes the USB cable first where the board has a switch, and refuses two where it has none', () => {
+    const both = plug('pcb', plug('pcb', emptyPart(), xt60, { kind: 'battery' }), socket, { kind: 'usb' })
+    expect(supply('pcb', both).nets.map((n) => n.mA > 0)).toEqual([false, true])
+    expect(texts('pcb', both)).toEqual([])
+    expect(texts('devkit', plug('devkit', plug('devkit', emptyPart(), socket, { kind: 'usb' }), (p) => p.label === '5V', { kind: 'supply', mV: 5000 }))).toEqual(['Feed this board from one side only: nothing on it keeps two apart.'])
+  })
+
+  it('asks the charger for what the project sets, and tells when it has less', () => {
+    const asks = (mV: number, charger: string) => supply('pcb', { ...plug('pcb', emptyPart(), socket, { kind: 'usb', charger }), boardDefaults: [step(13, 'POWER_USB_PD', 'SETTINGS', { voltage_mV: mV / 1000, current_mA: 3 })] })
+    expect(asks(15000, 'pd65').nets[0]).toMatchObject({ set_mV: 15000, limit_mA: 3000 })
+    expect(asks(12000, 'pd100').hints.map((h) => h.text)).toEqual(['The charger has no 12 V: it gives 9 V.'])
+    expect(supply('pcb', { ...plug('pcb', emptyPart(), socket, { kind: 'usb' }), powerManager: true }).nets[0]!.set_mV).toBe(20000)
+  })
+
+  it('feeds a device by itself, in place of its wire, with the voltage it takes', () => {
+    const strip = withDevices({ id: 20, type: 'led_strip', name: 'Strip', config: { count: 100, max_pct: 100 } })
+    const load = (p: CanvasPin) => p.role.kind === 'load'
+    const wired = link('devkit', strip, (p) => pinOf(p, 'd20', load), (p) => pinOf(p, BOARD_PART, (pin) => pin.label === '5V'))
+    const own = plug('devkit', wired, load, { kind: 'supply', mV: 5000, mA: 10_000 }, 'd20')
+    expect(own.wiring!.supply).toEqual([])
+    expect(seen('devkit', own).wires.filter((w) => w.kind === 'supply')).toEqual([])
+    expect(supply('devkit', own, 'peak').nets).toMatchObject([{ name: 'Supply', mA: 5350, limit_mA: 10_000, loads: [{ device: { id: 20 } }] }])
+    expect(link('devkit', own, (p) => pinOf(p, 'd20', load), (p) => pinOf(p, BOARD_PART, (pin) => pin.label === '5V')).wiring!.feeds).toEqual([])
+    // Its signal needs the board's ground.
+    expect(supply('devkit', own).hints).toMatchObject([{ severity: 'warning', text: 'Strip: join its ground with the board\'s.' }])
+    expect(texts('devkit', link('devkit', own, (p) => pinOf(p, 'd20', role('ground')), (p) => pinOf(p, BOARD_PART, role('ground'))))).toEqual([])
+    expect([supplyFor({ min: 3500, max: 5300 }), supplyFor({ min: 5000, max: 20000 }), supplyFor({ min: 6000, max: 9000 })]).toEqual([5000, 12000, 9000])
+  })
+
+  it('names the pin a hint is about: the open terminal, or a free inlet', () => {
+    const { hints } = supply('devkit', withDevices(servo({ pwm_pin: { device: 0, pin: 17 } })))
+    expect(hints).toMatchObject([{ text: 'Arm: GND and VCC not connected.', pin: 'd20:lead.0' }])
+    const loaded = link('devkit', withDevices(servo()), (p) => pinOf(p, 'd20', role('load')), (p) => pinOf(p, BOARD_PART, (pin) => pin.label === '5V'))
+    expect(supply('devkit', loaded).hints.find((h) => h.text === 'Nothing feeds the board yet.')!.pin).toMatch(/^board:/)
+  })
+
+  it('has a source for its figures', () => {
+    for (const { source } of [FIGURES.battery, FIGURES.supply, ...FIGURES.usb.chargers]) expect(source.every((s) => s.startsWith('https://')) && source.length > 0).toBe(true)
+  })
+})
+
 describe('the load models', () => {
   const tt = [{ mV: 3000, free_mA: 150, stall_mA: 1100 }, { mV: 6000, free_mA: 160, stall_mA: 1500 }]
 
@@ -237,7 +373,7 @@ describe('the load models', () => {
 
   it('lets the current of a motor and of a servo grow in a line with what they move', () => {
     for (const kind of ['motor', 'servo'] as const) expect([0, 0.5, 1].map((work) => drawOf({ kind, points: tt }, 'run', {}, 6000, work))).toEqual([160, 830, 1500])
-    const part: BoardPart = { ...withDevices({ id: 20, type: 'dc_motor', name: 'Track', config: { bridge: 5, channel: 0 } }), wiring: { places: [], supply: [], models: [{ device: 20, model: '25d_hp', load_pct: 40 }] } }
+    const part: BoardPart = { ...withDevices({ id: 20, type: 'dc_motor', name: 'Track', config: { bridge: 5, channel: 0 } }), wiring: withModel(EMPTY_WIRING, { device: 20, model: '25d_hp', load_pct: 40 }) }
     const { ctx, parts, wires } = seen('pcb', part)
     expect(supplyOf(ctx, part, parts, wires, 'run').nets[0]).toMatchObject({ name: 'Motor driver 1', mA: 2180, limit_mA: 10000 })
   })
@@ -260,11 +396,11 @@ describe('the load models', () => {
 
 describe('the project', () => {
   it('keeps the wiring in its file, and a device\'s when it gets another id', () => {
-    const part: BoardPart = { ...withDevices(servo()), wiring: { places: [{ device: 20, x: 40, y: 60 }], supply: [{ device: 20, pin: 'lead.1', to: { pin: 'j1.20' } }], models: [{ device: 20, model: 'sg90' }] } }
+    const part: BoardPart = { ...withDevices(servo()), wiring: { places: [{ device: 20, x: 40, y: 60 }], supply: [{ device: 20, pin: 'lead.1', to: { pin: 'j1.20' } }], models: [{ device: 20, model: 'sg90' }], feeds: [{ to: { device: 20, pin: 'lead.2' }, kind: 'supply', mV: 5000 }] } }
     const project = emptyProject()
     const read = parseProject(serializeProject({ ...project, boards: [{ ...project.boards[0]!, part }] }))
     expect(read.ok && read.project.boards[0]!.part.wiring).toEqual(part.wiring)
     const moved = renumberDevice(part, 20, 25).wiring!
-    expect([moved.places[0]!.device, moved.supply[0]!.device, moved.models[0]!.device]).toEqual([25, 25, 25])
+    expect([moved.places[0]!.device, moved.supply[0]!.device, moved.models[0]!.device, moved.feeds[0]!.to.device]).toEqual([25, 25, 25, 25])
   })
 })

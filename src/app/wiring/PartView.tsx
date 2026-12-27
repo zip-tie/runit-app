@@ -6,17 +6,17 @@ import { useDrag } from '@ui/canvas/useDrag'
 import { useSimDisplay, useSimPicture } from '../sim/DisplayPicture'
 import { connectorSvg } from './pieces'
 import { PX } from './placement'
-import { connectorsOf, countNote, drawingOf, namesOf, partSizePx, shareOf, turnOf } from './view'
+import { connectorsOf, drawingOf, namesOf, partSizePx, shareOf, turnOf } from './view'
 import { configOf } from './wiring'
 import type { CanvasPart } from './wiring'
 
 /*
- * One part on the device canvas (SVG): its drawing from its package, its connectors (pieces.ts), its name and its pins' names.
- * The pins themselves are drawn over the wires (WiringCanvas.tsx).
+ * One part on the device canvas (SVG): its drawing from its package, its connectors (pieces.ts), its name and its pins' names. The
+ * wires are under it, its pins over it (WiringCanvas.tsx); the lens (PinLens.tsx) shows the same drawing.
  */
 
 /** A part's drawing: what turns in it turns by `share`, its lamps shine in `lamps` (the colours of a strip's LEDs). */
-const Drawing = memo(function Drawing({ svg, share = 0, lamps }: { svg: string; share?: number; lamps?: readonly string[] | undefined }) {
+export const Drawing = memo(function Drawing({ svg, share = 0, lamps }: { svg: string; share?: number; lamps?: readonly string[] | undefined }) {
   const host = useRef<SVGGElement>(null)
   // The markup is a package's own, held to an allow-list (partLibrary.ts), and the app's pieces.
   useLayoutEffect(() => { host.current!.innerHTML = svg }, [svg])
@@ -26,11 +26,29 @@ const Drawing = memo(function Drawing({ svg, share = 0, lamps }: { svg: string; 
   useLayoutEffect(() => {
     host.current!.querySelectorAll<SVGElement>('.part-lamp').forEach((el, i) => { el.style.fill = lamps?.[i] ?? '' })
   }, [svg, lamps])
-  return <g ref={host} />
+  return <g ref={host} className="wiring-drawing" />
 })
 
 /** The drawing's own corner once it is turned, and its turn. */
 const turnedDrawing = ({ turn, w, h }: CanvasPart): string => `translate(${turn === 1 || turn === 2 ? w : 0} ${turn > 1 ? h : 0}) rotate(${turn * 90})`
+
+/** What a part looks like, from its corner: its drawing with its connectors, and the names of its pins. */
+export const PartBody = memo(function PartBody({ part, share, lamps }: { part: CanvasPart; share?: number; lamps?: readonly string[] | undefined }) {
+  const svg = useMemo(() => drawingOf(part), [part])
+  const names = useMemo(() => namesOf(part), [part])
+  const connectors = useMemo(() => connectorsOf(part).map(({ pins }) => connectorSvg({ shape: pins[0]!.shape, side: pins[0]!.side, at: pins })).join(''), [part])
+  return (
+    <>
+      <g transform={`scale(${PX})`}>
+        <g transform={turnedDrawing(part)}><Drawing svg={svg} share={share ?? 0.5} lamps={lamps} /></g>
+        <Drawing svg={connectors} />
+      </g>
+      {names.map((n) => (
+        <text key={n.key} className="wiring-pin-name" textAnchor={n.anchor} transform={`translate(${n.x * PX} ${n.y * PX})${n.turned ? ' rotate(90)' : ''}`}>{n.text}</text>
+      ))}
+    </>
+  )
+})
 
 export interface PartViewProps {
   readonly part: CanvasPart
@@ -54,16 +72,12 @@ export function PartView({ part, at, zoom, className, about, reads, hardware, is
   const { device } = part
   const drag = useDrag(at, zoom, { slop: CLICK_SLOP, free: true })
   const config = useMemo(() => (device ? configOf(device) : {}), [device])
-  const svg = useMemo(() => drawingOf(part), [part])
-  const names = useMemo(() => namesOf(part), [part])
-  const connectors = useMemo(() => connectorsOf(part).map(({ pins }) => connectorSvg({ shape: pins[0]!.shape, side: pins[0]!.side, at: pins })).join(''), [part])
   const picture = useSimPicture(hardware, useSimDisplay(hardware, part.pieces > 0 ? device?.id : undefined))
   // One row of pixels is a strip's: a pixel an LED.
   const lamps = useMemo(() => (picture?.height === 1
     ? Array.from({ length: part.pieces }, (_, i) => (i < picture.width ? `rgb(${picture.pixels.slice(i * 4, i * 4 + 3).join(',')})` : ''))
     : undefined), [picture, part.pieces])
   const { width, height } = partSizePx(part)
-  const note = countNote(part, config)
   return (
     <g className={`wiring-part ${className}`} transform={`translate(${at.x} ${at.y})`} data-part={part.key}
       // The board stays where it is, everything stands round it: a drag on it moves the view.
@@ -81,15 +95,9 @@ export function PartView({ part, at, zoom, className, about, reads, hardware, is
         onDoubleClick: onOpen,
       } : {})}>
       <title>{about ? `${part.label}\n${about}` : part.label}</title>
-      <text className="wiring-part-name" x={0} y={-10}>{part.label}{note && <tspan className="wiring-part-note" dx={8}>{note}</tspan>}</text>
-      <g transform={`scale(${PX})`}>
-        <g transform={turnedDrawing(part)}><Drawing svg={svg} share={shareOf(part, config, reads)} lamps={lamps} /></g>
-        <Drawing svg={connectors} />
-      </g>
+      <text className="wiring-part-name" x={0} y={-10}>{part.label}</text>
+      <PartBody part={part} share={shareOf(part, config, reads)} lamps={lamps} />
       <rect className="wiring-part-tint" x={0} y={0} width={width} height={height} rx={8} />
-      {names.map((n) => (
-        <text key={n.key} className="wiring-pin-name" textAnchor={n.anchor} transform={`translate(${n.x * PX} ${n.y * PX})${n.turned ? ' rotate(90)' : ''}`}>{n.text}</text>
-      ))}
     </g>
   )
 }

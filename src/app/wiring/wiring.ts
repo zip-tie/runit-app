@@ -1,7 +1,7 @@
 import type { FieldValues, PinRef, ServiceCatalog, WireField } from '@backend'
 import { PIN_REF_SIZE } from '@backend'
 import type { BoardDescriptor, BoardHardware } from '../devices/boardDescriptor'
-import { devicePins, isBuiltinType, mayOffer, pinList, pinUsers } from '../devices/devices'
+import { deviceList, devicePins, isBuiltinType, mayOffer, pinCan, pinList, pinUsers } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 import { fieldValue } from '../devices/fields'
 import type { BoardPart } from '../project/projectFile'
@@ -9,8 +9,9 @@ import { looksAs, modelIn, partSize } from './partLibrary'
 import type { ConnectorShape, PartConnector, PartDef, PartLibrary, PinSide } from './partLibrary'
 import { plateSvg } from './pieces'
 import type { PcbColour } from './pieces'
-import { EMPTY_WIRING, withSupply } from './projectWiring'
-import type { DeviceModel, SupplyWire, Turn, WireEnd } from './projectWiring'
+import { EMPTY_WIRING, withFeed, withoutFeed, withSupply } from './projectWiring'
+import type { DeviceModel, FeedKind, PowerFeed, SupplyWire, Turn, WireEnd } from './projectWiring'
+import { suits } from './voltage'
 
 /*
  * The device canvas, pure: the parts of a board's view (the board itself, then its devices that are things of their own), every
@@ -19,9 +20,17 @@ import type { DeviceModel, SupplyWire, Turn, WireEnd } from './projectWiring'
  *   partsOf      the parts and their pins: where a pin is comes from the part's package (partLibrary.ts), what it is from the descriptors
  *   wiresOf      the wires: a signal wire is read from the device's config, a supply wire from the project (projectWiring.ts), or it
  *                comes with the connector the device is plugged into
+ *   canvasOf     the canvas once the project is changed: the same parts, their settings and wires as they are then
+ *   cablesOf     the cables that bring power in from outside (feeds.ts), each on an inlet of the board or a device's own terminal
  *   pinFit       whether two pins go together, or why not
  *   connected    the part of the project with a wire made; disconnected   with one taken off
  */
+
+/** Where power may come in: through a USB socket, or by bare leads and a plug; the voltages it takes. */
+export interface Intake {
+  readonly usb?: true
+  readonly mV?: { readonly min: number; readonly max: number }
+}
 
 /** What a pin does for a wire. */
 export type PinRole =
@@ -34,12 +43,13 @@ export type PinRole =
   /** An output of a motor driver, and a motor's end of it. */
   | { readonly kind: 'output'; readonly device: number; readonly out: number }
   | { readonly kind: 'motor'; readonly field: string; readonly end: number }
-  | { readonly kind: 'source'; readonly supply: string }
+  /** `intake`: a supply of the board that is its input itself, so power may come in there too. */
+  | { readonly kind: 'source'; readonly supply: string; readonly intake?: Intake }
   | { readonly kind: 'load'; readonly terminal: string }
   /** `out`: a ground a device hands on to others. */
   | { readonly kind: 'ground'; readonly out?: true }
   /** Where power comes into the board. */
-  | { readonly kind: 'inlet' }
+  | { readonly kind: 'inlet'; readonly intake: Intake }
   | { readonly kind: 'none' }
 
 export interface CanvasPin {
@@ -69,8 +79,9 @@ export interface CanvasPart {
   /** mm. */
   readonly w: number
   readonly h: number
-  /** How many times its repeated piece is drawn. */
+  /** How many times its repeated piece is drawn, and how many of them side by side. */
   readonly pieces: number
+  readonly row: number
   readonly pins: readonly CanvasPin[]
   /** How it is turned: its size and its pins are as it stands, its drawing is turned with them (placement.ts). */
   readonly turn: Turn
@@ -86,6 +97,14 @@ export interface Wire {
   readonly to: CanvasPin
   /** It comes with the connector the device is plugged into: not kept anywhere. */
   readonly implied?: true
+}
+
+/** A cable from outside that feeds a pin, and the ground beside it. */
+export interface Cable {
+  readonly key: string
+  readonly feed: PowerFeed
+  readonly pin: CanvasPin
+  readonly ground?: CanvasPin
 }
 
 /** A pin whose setting names a pin that is on no connector: nothing to draw a wire to. */
@@ -106,13 +125,20 @@ export const isPart = (device: DeviceInfo): boolean =>
 
 /* ---- pins ---- */
 
-const fieldOf = (device: DeviceInfo, id: string): WireField | undefined => device.type?.config?.fields.find((f) => f.id === id)
+export const fieldOf = (device: DeviceInfo, id: string): WireField | undefined => device.type?.config?.fields.find((f) => f.id === id)
 const slotsOf = (field: WireField): number => Math.max(1, (field.size ?? PIN_REF_SIZE) / PIN_REF_SIZE)
 const isPin = (value: unknown): value is PinRef => typeof value === 'object' && value !== null && 'device' in value && 'pin' in value
 const samePin = (a: PinRef, b: PinRef): boolean => a.device === b.device && a.pin === b.pin
 
 const GROUND = 'GND'
+/** What the board itself is fed by: a supply it hands on. */
+export const INPUT = 'input'
+/** A USB socket that feeds a board whose descriptor names no inlets. */
+const USB = 'usb'
 const NONE: PinRole = { kind: 'none' }
+
+/** What a board that runs at one voltage takes at its input: USB's own tolerance. */
+const around = (mV: number) => ({ min: mV * 0.9, max: mV * 1.1 })
 
 /** The supply a device hands on from its own terminal: whatever that is wired to (supply.ts). */
 export const throughSupply = (device: number, terminal: string): string => `through:${device}:${terminal}`
@@ -140,9 +166,12 @@ const deviceRole = (device: DeviceInfo, ref: string): { readonly role: PinRole; 
 }
 
 /** What a pin of a board's package is, and its name. */
-const boardRole = (def: PartDef, hardware: BoardHardware | undefined, chip: number | undefined, ref: string): { readonly role: PinRole; readonly label: string } => {
+const boardRole = (def: PartDef, { hardware, board }: WiringContext, chip: number | undefined, ref: string): { readonly role: PinRole; readonly label: string } => {
+  const { max_mV } = board.power.limits
   if (ref === GROUND) return { role: { kind: 'ground' }, label: GROUND }
-  if (ref in def.supplies) return { role: { kind: 'source', supply: ref }, label: ref }
+  if (ref === INPUT) return { role: { kind: 'source', supply: INPUT }, label: 'Input' }
+  if (ref === USB) return { role: { kind: 'inlet', intake: { usb: true, mV: around(max_mV) } }, label: 'USB' }
+  if (ref in def.supplies) return { role: { kind: 'source', supply: ref, ...(def.supplies[ref] === max_mV ? { intake: { mV: around(max_mV) } } : {}) }, label: ref }
   const dot = ref.indexOf('.')
   const head = ref.slice(0, dot)
   const tail = ref.slice(dot + 1)
@@ -153,7 +182,7 @@ const boardRole = (def: PartDef, hardware: BoardHardware | undefined, chip: numb
   if (!terminal || !pin) return { role: NONE, label: tail }
   const label = pin.kind === 'analog_in' ? terminal.name : pin.name
   if (pin.kind === 'gnd') return { role: { kind: 'ground' }, label }
-  if (pin.kind === 'power_in') return { role: { kind: 'inlet' }, label }
+  if (pin.kind === 'power_in') return { role: { kind: 'inlet', intake: { ...(terminal.type === 'usb_c' ? { usb: true as const } : {}), ...(pin.mV ? { mV: pin.mV } : {}) } }, label }
   if (pin.kind === 'power_out') return { role: { kind: 'source', supply: pin.rail ?? pin.name }, label }
   if (!pin.at) return { role: NONE, label }
   return { role: pin.kind === 'hbridge_out' ? { kind: 'output', device: pin.at.device, out: pin.at.pin } : { kind: 'pin', at: pin.at }, label }
@@ -183,7 +212,7 @@ const genericConnectors = (device: DeviceInfo, catalog: ServiceCatalog): PartCon
 
 /** A plain board with these pins, for what has no package. */
 const plainPart = (label: string, pcb: PcbColour, h: number, connectors: readonly PartConnector[], supplies: Readonly<Record<string, number>> = {}): PartDef =>
-  ({ id: 'plain', label, size: { w: GENERIC_WIDTH, h }, svg: plateSvg(pcb, GENERIC_WIDTH, h), looks: new Map(), models: [], supplies, connectors })
+  ({ id: 'plain', label, size: { w: GENERIC_WIDTH, h }, svg: plateSvg(pcb, GENERIC_WIDTH, h), looks: new Map(), models: [], supplies, needs: [], connectors })
 
 const pinsOf = (part: string, connectors: readonly PartConnector[], what: (ref: string) => { readonly role: PinRole; readonly label: string }): CanvasPin[] =>
   connectors.flatMap((c) => c.pins.map((pin, i): CanvasPin => {
@@ -203,6 +232,8 @@ export interface WiringContext {
   readonly parts: PartLibrary
   /** Which model each device is, where the user said: it may look otherwise. */
   readonly models: readonly DeviceModel[]
+  /** What feeds it from outside. */
+  readonly feeds: readonly PowerFeed[]
 }
 
 /** The board's part when the app has no drawing of it: every free pin of its chip. */
@@ -226,8 +257,8 @@ export const partsOf = (ctx: WiringContext): CanvasPart[] => {
   const drawn = ctx.kind === undefined ? undefined : ctx.parts.boards.get(ctx.kind)
   const def = drawn ?? unknownBoard(ctx, chip)
   const board: CanvasPart = {
-    key: BOARD_PART, label: def.label, def, ...def.size, turn: 0, pieces: 0,
-    pins: byRail(pinsOf(BOARD_PART, def.connectors, (ref) => boardRole(def, ctx.hardware, chip?.id, ref)), ctx.board),
+    key: BOARD_PART, label: def.label, def, ...def.size, turn: 0, pieces: 0, row: 0,
+    pins: byRail(pinsOf(BOARD_PART, def.connectors, (ref) => boardRole(def, ctx, chip?.id, ref)), ctx.board),
   }
   const packaged = (device: DeviceInfo): PartDef | undefined => {
     const own = ctx.parts.devices.get(device.type!.id)
@@ -264,7 +295,7 @@ const outputsPerChannel = (ctx: WiringContext, parts: readonly CanvasPart[], bri
 }
 
 /** The pin a device's setting names for one of its pins; undefined: not set. */
-const settingOf = (ctx: WiringContext, device: DeviceInfo, role: PinRole): PinRef | undefined => {
+export const settingOf = (ctx: WiringContext, device: DeviceInfo, role: PinRole): PinRef | undefined => {
   if (role.kind === 'use') {
     const value = device.config[role.field]
     const pin: unknown = Array.isArray(value) ? value[role.slot ?? 0] : value
@@ -278,10 +309,18 @@ const settingOf = (ctx: WiringContext, device: DeviceInfo, role: PinRole): PinRe
 
 const KIND: Partial<Record<PinRole['kind'], WireKind>> = { use: 'signal', line: 'bus', motor: 'motor', load: 'supply', ground: 'ground' }
 
-const pinAt = (parts: readonly CanvasPart[], end: WireEnd): CanvasPin | undefined => parts.find((p) => p.key === partKey(end.device))?.pins.find((p) => p.id === end.pin)
+export const pinAt = (parts: readonly CanvasPart[], end: WireEnd): CanvasPin | undefined => parts.find((p) => p.key === partKey(end.device))?.pins.find((p) => p.id === end.pin)
 
 /** What a device needs of the supply, not what it hands on. */
 export const isSupply = ({ role }: CanvasPin): boolean => role.kind === 'load' || (role.kind === 'ground' && !role.out)
+
+/** The supply others take from a device behind this terminal of it; undefined: it keeps what it gets there. */
+export const handedOn = ({ device, pins }: CanvasPart, { role }: CanvasPin): string | undefined => {
+  const id = device && role.kind === 'load' ? throughSupply(device.id, role.terminal) : undefined
+  return pins.some((p) => p.role.kind === 'source' && p.role.supply === id) ? id : undefined
+}
+/** What a device runs from itself. */
+const ownSupply = (part: CanvasPart): CanvasPin[] => part.pins.filter((p) => isSupply(p) && handedOn(part, p) === undefined)
 
 /** Where a connector gives a device its supply too: it has the ground and one supply only. */
 const suppliesOf = (part: CanvasPart, connector: string): { readonly source: CanvasPin; readonly ground: CanvasPin } | undefined => {
@@ -290,6 +329,20 @@ const suppliesOf = (part: CanvasPart, connector: string): { readonly source: Can
   const ground = pins.find((p) => p.role.kind === 'ground')
   const one = new Set(sources.map((p) => (p.role.kind === 'source' ? p.role.supply : ''))).size === 1
   return one && ground ? { source: sources[0]!, ground } : undefined
+}
+
+/** Whether a pin is one of a device's own signals, which it is wired by; whether it gives one to others. */
+export const isSignal = ({ role }: CanvasPin): boolean => role.kind === 'use' || role.kind === 'line' || role.kind === 'motor'
+export const givesSignal = ({ role }: CanvasPin): boolean => role.kind === 'pin' || role.kind === 'output'
+
+/**
+ * What a connector gives a device plugged into it. A row with more signals than the device has is not one to plug it into, and one of a
+ * voltage the device does not take is not where it gets its supply: then it is wired pin by pin.
+ */
+export const pluggedInto = (ctx: WiringContext, parts: readonly CanvasPart[], item: CanvasPart, { part, connector }: CanvasPin): ReturnType<typeof suppliesOf> => {
+  const host = parts.find((p) => p.key === part)!
+  const gives = host.pins.filter((p) => p.connector === connector && givesSignal(p)).length <= item.pins.filter(isSignal).length ? suppliesOf(host, connector) : undefined
+  return gives && ownSupply(item).every((pin) => suits(ctx.models, parts, pin, gives.source)) ? gives : undefined
 }
 
 export const wiresOf = (ctx: WiringContext, parts: readonly CanvasPart[], supply: readonly SupplyWire[]): { readonly wires: readonly Wire[]; readonly loose: readonly LooseEnd[] } => {
@@ -319,16 +372,56 @@ export const wiresOf = (ctx: WiringContext, parts: readonly CanvasPart[], supply
       if (to) add(pin, to)
       else loose.push({ pin, at })
     }
-    const plugged = wires.slice(before).map((w) => parts.find((p) => p.key === w.to.part)).map((p, i) => p && suppliesOf(p, wires[before + i]!.to.connector)).find((s) => s !== undefined)
+    const plugged = wires.slice(before).map((w) => pluggedInto(ctx, parts, part, w.to)).find((gives) => gives !== undefined)
     for (const pin of part.pins.filter(isSupply)) {
+      if (ctx.feeds.some((f) => f.to.device === device.id && f.to.pin === pin.id)) continue
       const kept = supply.find((w) => w.device === device.id && w.pin === pin.id)
       const to = kept && pinAt(parts, kept.to)
       if (to && pinFitRoles(pin.role, to.role)) add(pin, to)
-      else if (plugged) add(pin, pin.role.kind === 'ground' ? plugged.ground : plugged.source, true)
+      else if (plugged && handedOn(part, pin) === undefined) add(pin, pin.role.kind === 'ground' ? plugged.ground : plugged.source, true)
     }
   }
   return { wires, loose }
 }
+
+/** What is on the canvas: its parts and how they are wired. */
+export interface WiredCanvas {
+  readonly ctx: WiringContext
+  readonly parts: readonly CanvasPart[]
+  readonly wires: readonly Wire[]
+  readonly cables: readonly Cable[]
+}
+
+/** The canvas once the project is `part`: the same parts where they stand, with their settings, wires and cables as they are then. */
+export const canvasOf = (part: BoardPart, was: WiringContext, stood: readonly CanvasPart[]): WiredCanvas => {
+  const { models, feeds, supply } = wiringOf(part)
+  const ctx = { ...was, devices: deviceList(part, was.catalog, was.board), models, feeds }
+  const parts = stood.map((p) => { const device = p.device && ctx.devices.find((d) => d.id === p.device!.id); return device ? { ...p, device } : p })
+  return { ctx, parts, wires: wiresOf(ctx, parts, supply).wires, cables: cablesOf(parts, feeds) }
+}
+
+/* ---- power from outside ---- */
+
+/** Where a feed may go: an inlet, or a terminal of a device that takes a supply; undefined: nowhere. */
+export const intakeOf = ({ role }: CanvasPin): Intake | undefined =>
+  (role.kind === 'inlet' ? role.intake : role.kind === 'source' ? role.intake : role.kind === 'load' ? {} : undefined)
+
+/** Whether this cable goes into this pin: a USB plug into a USB socket, any other to anything else. */
+export const feedFits = (pin: CanvasPin, kind: FeedKind): boolean => { const intake = intakeOf(pin); return intake !== undefined && (intake.usb === true) === (kind === 'usb') }
+
+export const cableKey = (pin: CanvasPin): string => `feed:${pin.key}`
+
+export const cablesOf = (parts: readonly CanvasPart[], feeds: readonly PowerFeed[]): Cable[] => feeds.flatMap((feed) => {
+  const pin = pinAt(parts, feed.to)
+  if (!pin || !feedFits(pin, feed.kind)) return []
+  const far = (p: CanvasPin) => Math.hypot(p.x - pin.x, p.y - pin.y)
+  // Its minus goes on the ground nearest to it on the same connector; a USB plug has both.
+  const [ground] = feed.kind === 'usb' ? [] : parts.find((p) => p.key === pin.part)!.pins.filter((p) => p.connector === pin.connector && p.role.kind === 'ground').sort((a, b) => far(a) - far(b))
+  return [{ key: cableKey(pin), feed, pin, ...(ground ? { ground } : {}) }]
+})
+
+export const fed = <T extends BoardPart>(part: T, parts: readonly CanvasPart[], pin: CanvasPin, feed: Omit<PowerFeed, 'to'>): T => ({ ...part, wiring: withFeed(wiringOf(part), { ...feed, to: endOf(parts, pin) }) })
+export const unplugged = <T extends BoardPart>(part: T, { feed }: Cable): T => ({ ...part, wiring: withoutFeed(wiringOf(part), feed.to) })
 
 /* ---- linking ---- */
 
@@ -364,9 +457,8 @@ export const pinFit = (ctx: WiringContext, parts: readonly CanvasPart[], a: Canv
   const { at } = to.role
   const giver = ctx.devices.find((d) => d.id === at.device)
   const field = fieldOf(device, from.role.field)
-  const modes = giver?.type?.pins?.modes
-  if (!giver || !field || !modes) return no('This pin is of no device.')
-  if (field.requires && !modes.includes(field.requires)) return no(`${field.label} needs a pin with ${field.requires.toUpperCase()}.`)
+  if (!giver?.type?.pins || !field) return no('This pin is of no device.')
+  if (!pinCan(giver.type.pins, at.pin, field.requires)) return no(`${field.label} needs a pin with ${field.requires?.toUpperCase()}.`)
   if (field.ofChip && !isBuiltinType(giver.type)) return no(`${field.label} needs a pin of the chip itself.`)
   if (!mayOffer(ctx.board, giver, at.pin)) return no('The board keeps this pin for itself.')
   const user = pinUsers(ctx.devices, giver).find((u) => u.use.pin.pin === at.pin)
@@ -376,7 +468,7 @@ export const pinFit = (ctx: WiringContext, parts: readonly CanvasPart[], a: Canv
 }
 
 /** The bus that has the line on this pin. */
-const busOf = (ctx: WiringContext, device: DeviceInfo, role: Extract<PinRole, { kind: 'line' }>, at: PinRef): DeviceInfo | undefined => {
+export const busOf = (ctx: WiringContext, device: DeviceInfo, role: Extract<PinRole, { kind: 'line' }>, at: PinRef): DeviceInfo | undefined => {
   const contract = fieldOf(device, role.field)?.requiresContract
   return ctx.devices.find((d) => {
     const pin = d.type?.contracts.includes(contract ?? '') ? d.config[role.line] : undefined

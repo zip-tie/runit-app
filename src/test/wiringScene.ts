@@ -15,7 +15,7 @@ export const catalog = bundledServiceCatalog()
 /** The canvas of a part of a project on the board `kind`. */
 export const seen = (kind: string, part: BoardPart) => {
   const board = boardFromProfile(profileFromBoard(kind, catalog), bundledBoard(kind), catalog)
-  const ctx: WiringContext = { catalog, board, kind, hardware: boardHardware(kind), devices: deviceList(part, catalog, board), parts: bundledParts(), models: part.wiring?.models ?? [] }
+  const ctx: WiringContext = { catalog, board, kind, hardware: boardHardware(kind), devices: deviceList(part, catalog, board), parts: bundledParts(), models: part.wiring?.models ?? [], feeds: part.wiring?.feeds ?? [] }
   const parts = partsOf(ctx)
   return { ctx, parts, ...wiresOf(ctx, parts, part.wiring?.supply ?? []) }
 }

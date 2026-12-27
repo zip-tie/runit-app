@@ -48,9 +48,11 @@ export interface PanZoomOptions {
   readonly content: () => readonly Rect[]
   /** What stays in sight when a panel narrows the surface: the selected thing. */
   readonly keep?: () => Rect | undefined
+  /** How far away it goes, where that is not the usual. */
+  readonly least?: number
 }
 
-export function usePanZoom({ kept, content, keep }: PanZoomOptions) {
+export function usePanZoom({ kept, content, keep, least }: PanZoomOptions) {
   const surface = useRef<HTMLDivElement>(null)
   // Drawn from this state; the ref is what handlers read between renders, and `kept` has it for the next time the canvas shows.
   const [viewport, setState] = useState<Viewport>(kept.viewport.current ?? DEFAULT_VIEWPORT)
@@ -77,12 +79,12 @@ export function usePanZoom({ kept, content, keep }: PanZoomOptions) {
   }
   const size = (): Size => ({ width: surface.current?.clientWidth ?? 0, height: surface.current?.clientHeight ?? 0 })
   const fit = () => {
-    set(fitView(content(), size()))
+    set(fitView(content(), size(), least))
     fittedIn.current = window.innerWidth
   }
   const refit = useRef(fit)
   refit.current = fit
-  const zoomBy = (factor: number) => set(zoomAt(now.current, factor, { x: size().width / 2, y: size().height / 2 }))
+  const zoomBy = (factor: number) => set(zoomAt(now.current, factor, { x: size().width / 2, y: size().height / 2 }, least))
 
   // First shown in this session: everything it holds (the origin when that is nothing).
   useLayoutEffect(() => {
@@ -132,7 +134,7 @@ export function usePanZoom({ kept, content, keep }: PanZoomOptions) {
     if (!element) return
     const onWheel = (event: WheelEvent) => {
       event.preventDefault()
-      set(zoomAt(now.current, Math.exp(-event.deltaY * WHEEL_ZOOM), local(event.clientX, event.clientY)))
+      set(zoomAt(now.current, Math.exp(-event.deltaY * WHEEL_ZOOM), local(event.clientX, event.clientY), least))
     }
     element.addEventListener('wheel', onWheel, { passive: false })
     return () => element.removeEventListener('wheel', onWheel)
@@ -151,11 +153,14 @@ export function usePanZoom({ kept, content, keep }: PanZoomOptions) {
     local,
     toCanvas: (clientX: number, clientY: number): Point => screenToCanvas(now.current, local(clientX, clientY)),
     fromSurface: (point: Point): Point => screenToCanvas(now.current, point),
+    toSurface: (point: Point): Point => canvasToScreen(now.current, point),
     /** Moves the view just enough to show `rect`. */
     show: (rect: Rect) => {
       const view = panInto(now.current, rect, size())
       if (view !== now.current) set(view)
     },
+    /** Goes to `rects`: all of them in the middle, as near as they fit. */
+    goTo: (rects: readonly Rect[]) => set(fitView(rects, size(), least)),
     /** A finger pressed the background: where on the surface, and whether it is the only one. `pan` false: a lone finger does not move the view. */
     press: (event: React.PointerEvent<HTMLDivElement>, pan = true): { readonly at: Point; readonly alone: boolean } => {
       event.currentTarget.setPointerCapture(event.pointerId)
@@ -184,7 +189,7 @@ export function usePanZoom({ kept, content, keep }: PanZoomOptions) {
         const before = Math.hypot(previous.x - other.x, previous.y - other.y)
         const after = Math.hypot(point.x - other.x, point.y - other.y)
         const middle = { x: (point.x + other.x) / 2, y: (point.y + other.y) / 2 }
-        const zoomed = before > 0 ? zoomAt(view, after / before, middle) : view
+        const zoomed = before > 0 ? zoomAt(view, after / before, middle, least) : view
         set({ ...zoomed, x: zoomed.x + (point.x - previous.x) / 2, y: zoomed.y + (point.y - previous.y) / 2 })
       } else if (others.length === 0) {
         set({ ...view, x: view.x + point.x - previous.x, y: view.y + point.y - previous.y })
@@ -209,7 +214,8 @@ export type PanZoom = ReturnType<typeof usePanZoom>
 /** The dots on the grid points (each layer shifted half a tile so a dot sits on the origin); the minor dots drop out when they would crowd. */
 export const gridStyle = (viewport: Viewport): CSSProperties => {
   const cell = GRID * viewport.zoom
-  const layers = [{ size: cell * MAJOR, color: 'var(--canvas-dot-major)', radius: 1.4 }, ...(cell >= 8 ? [{ size: cell, color: 'var(--canvas-dot)', radius: 1 }] : [])]
+  const major = cell * MAJOR * (cell * MAJOR >= 20 ? 1 : MAJOR)
+  const layers = [{ size: major, color: 'var(--canvas-dot-major)', radius: 1.4 }, ...(cell >= 8 ? [{ size: cell, color: 'var(--canvas-dot)', radius: 1 }] : [])]
   return {
     backgroundImage: layers.map((l) => `radial-gradient(circle, ${l.color} ${l.radius}px, transparent ${l.radius + 0.4}px)`).join(', '),
     backgroundSize: layers.map((l) => `${l.size}px ${l.size}px`).join(', '),

@@ -21,13 +21,12 @@
     {"is":"diode","w":2,"h":1.2,"at":[[19.5,60],[5.4,60]]},
     {"is":"diode","w":3.4,"h":1.8,"at":[[14.3,60],[10.9,60]]},
     {"is":"print","h":1.1,"text":"RESET","at":[[18,52.4]]},
-    {"is":"print","h":1.1,"text":"BOOT","at":[[7.4,52.5]]},
-    {"is":"print","h":1.2,"text":"USB","at":[[17.6,62.2]]},
-    {"is":"print","h":1.2,"text":"UART","at":[[8,62.2]]},
-    {"is":"usb_micro","at":[[19.2,66.9],[6.2,66.9]]}
+    {"is":"print","h":1.1,"text":"BOOT","at":[[7.4,52.5]]}
   ],
   "connectors": [
     {"id":"j1","label":"J1","shape":"pad","side":"left","x":1.27,"y":8.6,"dx":0,"dy":2.54,"pins":["3V3","3V3","nc.RST","gpio.4=4","gpio.5=5","gpio.6=6","gpio.7=7","gpio.15=15","gpio.16=16","gpio.17=17","gpio.18=18","gpio.8=8","gpio.3=3","gpio.46=46","gpio.9=9","gpio.10=10","gpio.11=11","gpio.12=12","gpio.13=13","gpio.14=14","5V","GND=G"]},
-    {"id":"j3","label":"J3","shape":"pad","side":"right","x":24.13,"y":8.6,"dx":0,"dy":2.54,"pins":["GND=G","gpio.43=TX","gpio.44=RX","gpio.1=1","gpio.2=2","gpio.42=42","gpio.41=41","gpio.40=40","gpio.39=39","gpio.38=38","gpio.37=37","gpio.36=36","gpio.35=35","gpio.0=0","gpio.45=45","gpio.48=48","gpio.47=47","gpio.21=21","gpio.20=20","gpio.19=19","GND=G","GND=G"]}
+    {"id":"j3","label":"J3","shape":"pad","side":"right","x":24.13,"y":8.6,"dx":0,"dy":2.54,"pins":["GND=G","gpio.43=TX","gpio.44=RX","gpio.1=1","gpio.2=2","gpio.42=42","gpio.41=41","gpio.40=40","gpio.39=39","gpio.38=38","gpio.37=37","gpio.36=36","gpio.35=35","gpio.0=0","gpio.45=45","gpio.48=48","gpio.47=47","gpio.21=21","gpio.20=20","gpio.19=19","GND=G","GND=G"]},
+    {"id":"usb","label":"USB","shape":"usb_micro","side":"bottom","x":19.2,"y":66.9,"dx":0,"dy":0,"pins":["usb"]},
+    {"id":"uart","label":"UART","shape":"usb_micro","side":"bottom","x":6.2,"y":66.9,"dx":0,"dy":0,"pins":["usb"]}
   ]
 }

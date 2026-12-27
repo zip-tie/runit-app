@@ -253,6 +253,7 @@ export class ServiceCatalog {
     const ctrlJson = obj(json.controller)
     const ctrlKind = str(ctrlJson?.kind)
     const ctrlPort = str(ctrlJson?.port_field)
+    const pinModes = arr(pinsJson?.pin_modes).map(obj).map((group) => ({ pins: arr(group?.pins).filter((n): n is number => typeof n === 'number'), modes: arr(group?.modes).filter((m): m is string => typeof m === 'string') }))
     const controller: DeviceControllerSpec | undefined =
       (ctrlKind === 'uart' || ctrlKind === 'i2c' || ctrlKind === 'spi') && ctrlPort ? { kind: ctrlKind, portField: ctrlPort } : undefined
     const entry: CatalogEntry = {
@@ -272,7 +273,7 @@ export class ServiceCatalog {
       ...(kind === 'device' && arr(json.lacks).length > 0 ? { lacks: arr(json.lacks).flatMap(lackOf) } : {}),
       ...(kind === 'device' && configJson ? { config: this.layout(configJson, `config`, problem, num(configJson.size)) } : {}),
       ...(kind === 'device' && pinCount !== undefined
-        ? { pins: { count: pinCount, ...(arr(pinsJson?.absent).length > 0 ? { absent: arr(pinsJson?.absent).filter((n): n is number => typeof n === 'number') } : {}), ...(pinLabels.length > 0 ? { labels: pinLabels } : {}), modes: arr(pinsJson?.modes).filter((m): m is string => typeof m === 'string'), ...(typeof pinsJson?.default_mode === 'string' ? { defaultMode: pinsJson.default_mode } : {}), ...(pinsJson?.fixed_modes === true ? { fixedModes: true } : {}), ...(byConfig ? { byConfig } : {}) } }
+        ? { pins: { count: pinCount, ...(arr(pinsJson?.absent).length > 0 ? { absent: arr(pinsJson?.absent).filter((n): n is number => typeof n === 'number') } : {}), ...(pinLabels.length > 0 ? { labels: pinLabels } : {}), modes: arr(pinsJson?.modes).filter((m): m is string => typeof m === 'string'), ...(pinModes.length > 0 ? { pinModes } : {}), ...(typeof pinsJson?.default_mode === 'string' ? { defaultMode: pinsJson.default_mode } : {}), ...(pinsJson?.fixed_modes === true ? { fixedModes: true } : {}), ...(byConfig ? { byConfig } : {}) } }
         : {}),
       ...(kind === 'device' && channelCount !== undefined ? { channels: { count: channelCount, ...(channelLabels.length > 0 ? { labels: channelLabels } : {}), ...(channelsByConfig ? { byConfig: channelsByConfig } : {}) } } : {}),
       ...(kind === 'device' && Object.keys(parseRanges(json.ranges)).length > 0 ? { ranges: parseRanges(json.ranges) } : {}),

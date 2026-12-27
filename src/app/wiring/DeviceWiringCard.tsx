@@ -2,8 +2,9 @@ import { ActionRow, Button, Card, ChoiceField, FormGrid, FormRow, NumberField, S
 import type { DeviceInfo } from '../devices/devices'
 import { usualWork } from './loads'
 import type { DeviceModel } from './projectWiring'
-import { amps, currentOf, modelOf, volts } from './supply'
+import { amps, currentOf, volts } from './supply'
 import type { WiringState } from './useWiring'
+import { modelOf } from './voltage'
 import { partKey } from './wiring'
 
 /** Stands in the list of models for the user's own currents. */
@@ -24,7 +25,7 @@ export function DeviceWiringCard({ state, device, blocks, onOpenBlock, onOpenSet
 }) {
   const part = state.parts.find((p) => p.key === partKey(device.id))
   if (!part) return null
-  const model = modelOf(state.part, part)
+  const model = modelOf(state.ctx.models, part)
   const kept = state.part.wiring?.models.find((m) => m.device === device.id)
   // A field set to undefined goes: the project keeps only what the user chose.
   const set = (change: Partial<DeviceModel>) => state.setModel({ device: device.id, ...Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined)) })

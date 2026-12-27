@@ -1,16 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import { seen, servo, withDevices, pinOf, role } from '../../test/wiringScene'
 import { placesOf } from './placement'
-import { choicesOn, connectorsOf, countNote, drawingOf, fitting, namesOf, partAt, pinNear, pinTitle, shareOf, turnOf } from './view'
-import { BOARD_PART, configOf, pinFit } from './wiring'
+import { choicesOn, connectorsOf, drawingOf, fitting, linkView, namesOf, partAt, pinNear, pinTitle, shareOf, turnOf } from './view'
+import { BOARD_PART, pinFit } from './wiring'
+import { dotSize } from './WireView'
 
 const strip = (count: number) => withDevices({ id: 20, type: 'led_strip', name: 'Strip', config: { count } })
 
 describe('a drawing', () => {
-  it('repeats the piece of a strip row under row, and says how many are not drawn', () => {
-    const drawn = (count: number) => { const part = seen('devkit', strip(count)).parts[1]!; return { lamps: drawingOf(part).split('part-lamp').length - 1, note: countNote(part, configOf(part.device!)) } }
-    expect(drawn(7)).toEqual({ lamps: 7, note: undefined })
-    expect(drawn(60)).toEqual({ lamps: 20, note: '20 of 60 drawn' })
+  it('repeats the piece of a strip for every LED, inside its size', () => {
+    for (const count of [7, 60]) {
+      const part = seen('devkit', strip(count)).parts[1]!
+      const at = [...drawingOf(part).matchAll(/<g transform="translate\(([\d.]+) (\d+)\)"><rect/g)].map((m) => [Number(m[1]), Number(m[2])] as const)
+      expect(drawingOf(part).split('part-lamp').length - 1).toBe(count)
+      expect(at).toHaveLength(count)
+      expect(Math.max(...at.map(([x]) => x)) + part.def.repeat!.width).toBeCloseTo(part.w, 6)
+      expect(Math.max(...at.map(([, y]) => y)) + part.def.size.h).toBe(part.h)
+    }
   })
 
   it('turns by what the part reads, half way while it reads nothing', () => {
@@ -80,6 +86,21 @@ describe('what is under a finger', () => {
     expect(grounds.size).toBeGreaterThan(5)
     const near = choicesOn(board, { x: 0, y: 0 }, { x: 10, y: 115 * 8 }, grounds)
     expect(near.map((p) => p.connector)).toEqual(['pwm0'])
+  })
+
+  it('is shown with the nearest pin it may go to', () => {
+    const [own, to] = linkView(parts, places, signal, fits)
+    const middle = (r: typeof own) => ({ x: r!.x + r!.width / 2, y: r!.y + r!.height / 2 })
+    expect(middle(own)).toEqual({ x: 1000 + signal.x * 8, y: signal.y * 8 })
+    expect(fits.has(pinNear(parts, places, middle(to), 0.1)!.key)).toBe(true)
+    expect(linkView(parts, places, signal, new Set())).toHaveLength(1)
+  })
+
+  it('has a dot as big as its neighbours let it, far away too', () => {
+    expect([2, 1, 0.25].map((zoom) => dotSize('wiring-pin is-fit', zoom))).toEqual([6.4, 7, 8.6])
+    expect([1, 0.25].map((zoom) => dotSize('wiring-pin is-off', zoom))).toEqual([5, 5])
+    // Two pins of a header are 2.54 mm apart.
+    expect(2 * dotSize('is-over', 0.1)).toBeLessThan(2.54 * 8)
   })
 
   it('is called by its connector where that says more', () => {

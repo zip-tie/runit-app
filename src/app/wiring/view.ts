@@ -1,4 +1,4 @@
-import type { Point } from '@ui/canvas/geometry'
+import type { Point, Rect } from '@ui/canvas/geometry'
 import { OUTWARDS } from './pieces'
 import { partRect, pinPoint, PX } from './placement'
 import type { CanvasPart, CanvasPin, PinFit, PinRole } from './wiring'
@@ -14,18 +14,12 @@ export type Places = ReadonlyMap<string, Point>
 
 /** A part's drawing in mm: its own, with its repeated piece as many times as it has, row under row. */
 export const drawingOf = (part: CanvasPart): string => {
-  const { def } = part
+  const { def, row } = part
   const { repeat } = def
   if (!repeat) return def.svg
   const pieces = Array.from({ length: part.pieces }, (_, i) =>
-    `<g transform="translate(${def.size.w + (i % repeat.row) * repeat.width} ${Math.floor(i / repeat.row) * def.size.h})">${repeat.svg}</g>`)
+    `<g transform="translate(${def.size.w + (i % row) * repeat.width} ${Math.floor(i / row) * def.size.h})">${repeat.svg}</g>`)
   return def.svg + pieces.join('')
-}
-
-/** What a part does not show of itself: how many pieces it has in all, when only some are drawn. */
-export const countNote = (part: CanvasPart, config: Readonly<Record<string, unknown>>): string | undefined => {
-  const count = Number(config[part.def.repeat?.field ?? ''])
-  return count > part.pieces ? `${part.pieces} of ${count} drawn` : undefined
 }
 
 /** `data-turn`'s "x y from to" as the element's transform; `share`: how far along its way it is, 0 to 1. */
@@ -58,7 +52,7 @@ export interface PinName {
 const NAME_GAP = 1.7
 const TAB_GAP = 2.6
 /** Where a connector with a body of its own has the names instead: on it, or past its end, level, this far from the pin into the part. */
-const ON_BODY: Partial<Record<CanvasPin['shape'], number>> = { screw: 3.8, terminal: 2.4, usb_c: 5.4, xt60: 5.6 }
+const ON_BODY: Partial<Record<CanvasPin['shape'], number>> = { screw: 3.8, terminal: 2.4, usb_c: 5.4, usb_micro: 4.6, xt60: 5.6 }
 /** A name needs this much room beside its pin, mm. */
 const NAME_ROOM = 4
 
@@ -129,9 +123,9 @@ export const partAt = (parts: readonly CanvasPart[], places: Places, at: Point):
     return at.x >= r.x && at.x <= r.x + r.width && at.y >= r.y && at.y <= r.y + r.height
   })
 
-/** The pins a wire from `from` may end on. */
-export const fitting = (parts: readonly CanvasPart[], from: CanvasPin, fit: (a: CanvasPin, b: CanvasPin) => PinFit): ReadonlySet<string> =>
-  new Set(parts.flatMap((p) => (p.key === from.part ? [] : p.pins)).filter((pin) => fit(from, pin).ok).map((pin) => pin.key))
+/** The pins a wire from `from` is offered: those it may end on, but for a supply of the wrong voltage (`suits`). */
+export const fitting = (parts: readonly CanvasPart[], from: CanvasPin, fit: (a: CanvasPin, b: CanvasPin) => PinFit, suits: (a: CanvasPin, b: CanvasPin) => boolean = () => true): ReadonlySet<string> =>
+  new Set(parts.flatMap((p) => (p.key === from.part ? [] : p.pins)).filter((pin) => fit(from, pin).ok && suits(from, pin)).map((pin) => pin.key))
 
 const sameRole = (a: PinRole, b: PinRole): boolean => JSON.stringify(a) === JSON.stringify(b)
 
@@ -142,10 +136,19 @@ export const choicesOn = (part: CanvasPart, corner: Point, at: Point, fits: Read
   return open.filter((pin) => !open.some((other) => other !== pin && sameRole(other.role, pin.role) && (far(other) < far(pin) || (far(other) === far(pin) && other.key < pin.key))))
 }
 
-/** How a pin is called on its own: with its connector's name when that says more. */
-export const pinTitle = (part: CanvasPart, pin: CanvasPin): string => {
+/** How a pin is called on its part: with its connector's name when that says more. */
+export const pinName = (part: CanvasPart, pin: CanvasPin): string => {
   const label = part.def.connectors.find((c) => c.id === pin.connector)?.label
-  return `${part.label}: ${label && label !== pin.label ? `${label}, ` : ''}${pin.label}`
+  return `${label && label !== pin.label ? `${label}, ` : ''}${pin.label}`
+}
+export const pinTitle = (part: CanvasPart, pin: CanvasPin): string => `${part.label}: ${pinName(part, pin)}`
+
+/** What to show to wire `pin`: it, and the nearest pin it may go to, each with room round it. */
+export const linkView = (parts: readonly CanvasPart[], places: Places, pin: CanvasPin, fits: ReadonlySet<string>): Rect[] => {
+  const at = pinPoint(pin, places.get(pin.part)!)
+  const to = pinNear(parts, places, at, Infinity, (p) => fits.has(p.key))
+  const room = 15 * PX
+  return [at, ...(to ? [pinPoint(to, places.get(to.part)!)] : [])].map((p) => ({ x: p.x - room, y: p.y - room, width: 2 * room, height: 2 * room }))
 }
 
 /** The size of a part on the canvas. */

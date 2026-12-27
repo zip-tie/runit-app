@@ -3,6 +3,7 @@
   "kind": "device-part",
   "id": "spi_lcd",
   "device": "spi_lcd",
+  "needs": ["cs", "reset", "backlight"],
   "label": "Display",
   "size": {"w":50,"h":86},
   "pcb": "red",

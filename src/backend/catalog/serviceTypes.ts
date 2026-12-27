@@ -80,6 +80,8 @@ export interface DevicePins {
   readonly absent?: readonly number[]
   readonly labels?: readonly string[]
   readonly modes: readonly string[]
+  /** The pins that do not have all of them, with those they have (`pin_modes`: the ESP32's inputs only); `pinCan` (app/devices) reads it. */
+  readonly pinModes?: readonly { readonly pins: readonly number[]; readonly modes: readonly string[] }[]
   /** The mode its pins are in after a reset, with no MODE write (`default_mode`); none: a pin has no mode until a MODE write gives it one. */
   readonly defaultMode?: string
   /** Its pins have their modes for good: the device has no MODE write (`fixed_modes`: the PCA9685's channels are PWM / output). */
