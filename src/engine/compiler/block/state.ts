@@ -1,5 +1,5 @@
-import { DEVICE_STATE } from '../../catalog/layouts'
-import type { BlockType, Field, Variant } from '../../catalog/types'
+import { DEVICE_OP_STATE, DEVICE_STATE } from '../../catalog/layouts'
+import type { BlockType, Field, Operation, OperationRow, Variant } from '../../catalog/types'
 import type { Diagnostic } from '../../model/program/diagnostics'
 import type { ConcretePins } from '../../model/program/pins'
 import type { BlockInstance } from '../../model/program/program'
@@ -14,9 +14,10 @@ import { floatBits, RAW, wireNumber, writeRaw } from './values'
  *
  *   core block      the fields of the descriptor at their offsets; a formula or cases by the block's codec; a loop's span;
  *                   a text constant with its NUL after them (`overrides_text`)
- *   device block    `vm_block_device_data_t` (80 bytes): the device id, the operation, the idle operation, and the constant of
+ *   device block    `vm_block_device_data_t`: the device id, the operation, the idle operation, and the constant of
  *                   each input of the operation for while the input is unwired (`k[]`); one without operations (LED colours) has a
- *                   state of its own: the device id at the same place, then its fields at their offsets
+ *                   state of its own: the device id at the same place, then its fields at their offsets. One of a device type's
+ *                   own commands (`integration: device`) has the command's row after it: how the board runs it
  */
 
 export interface StateContext {
@@ -73,6 +74,20 @@ const deviceId = ({ type, instance, report }: StateContext): number | null => {
   return instance.device
 }
 
+/** The command's row and how many of its arguments the idle operation takes too: what the board has no table for. */
+const encodeRow = (bytes: Uint8Array, { value }: Operation, row: OperationRow, idleArgs: number): void => {
+  const S = DEVICE_OP_STATE
+  writeRaw(bytes, S.op, 'u16', value)
+  writeRaw(bytes, S.act, 'u8', row.act)
+  writeRaw(bytes, S.count, 'u8', row.fields.length)
+  row.fields.forEach((type, i) => writeRaw(bytes, S.fields + i, 'u8', type))
+  row.scale.forEach((scale, i) => writeRaw(bytes, S.scale + 4 * i, 'i32', floatBits(scale)))
+  row.limit.forEach((limit, i) => writeRaw(bytes, S.limit + 4 * i, 'i32', limit))
+  row.results.forEach((type, i) => writeRaw(bytes, S.results + i, 'u8', type))
+  row.resultScale.forEach((scale, i) => writeRaw(bytes, S.resultScale + 4 * i, 'i32', floatBits(scale)))
+  writeRaw(bytes, S.address, 'u8', idleArgs)
+}
+
 /** `vm_block_device_data_t`: device id, op, idle op, the side of op, then `k[]` for the operation's input fields in the command's order. */
 const encodeDevice = (ctx: StateContext, wired: WiredFields): Uint8Array | null => {
   const { type, instance, variant } = ctx
@@ -108,6 +123,7 @@ const encodeDevice = (ctx: StateContext, wired: WiredFields): Uint8Array | null 
   writeRaw(bytes, DEVICE_STATE.dir, 'u8', operation.dir)
   // block-level fields with an offset: `idle` is the idle operation, written at its place in the state
   encodeFields(bytes, type.fields, ctx, wired)
+  if (operation.row) encodeRow(bytes, operation, operation.row, type.idleArgs ?? 0)
 
   variant.fields.forEach((field, slot) => {
     const given = instance.values?.[field.id]
@@ -122,7 +138,7 @@ const encodeDevice = (ctx: StateContext, wired: WiredFields): Uint8Array | null 
       return
     }
     // A scaled argument keeps its constant as a float in the block's own unit; the board multiplies it on the way out.
-    const scaled = field.scale !== undefined && field.scale !== 0 && field.scale !== 1
+    const scaled = operation.row ? operation.row.scale[slot] !== 0 : field.scale !== undefined && field.scale !== 0 && field.scale !== 1
     writeRaw(bytes, DEVICE_STATE.k + slot * 4, 'i32', scaled ? floatBits(result.number) : Math.round(result.number))
   })
   return bytes

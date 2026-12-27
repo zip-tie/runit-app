@@ -25,3 +25,26 @@ export const DEVICE_STATE = {
   /** `VM_DEV_FIELDS_MAX`: constants (and inputs) per operation. */
   fields: firmwareConst('VM_DEV_FIELDS_MAX'),
 } as const
+
+const row = (field: string): number => firmwareConst('VM_DEVICE_OP_ROW') + firmwareField('vm_dev_op_t', field).offset
+
+/**
+ * `vm_block_device_op_data_t`, the state of the one block that runs any device type's own command: the device block's state, then
+ * the command's row (`vm_dev_op_t`), then how many of its arguments the idle operation takes too.
+ */
+export const DEVICE_OP_STATE = {
+  /** The block's number and state size (`VM_BLOCK_TYPE_DEFINE` of `VM_BLK_DEVICE_OP`). */
+  wireId: firmwareConst('VM_BLK_DEVICE_OP'),
+  size: firmwareConst('VM_DEVICE_OP_STATE'),
+  op: row('op'),
+  act: row('act'),
+  count: row('nfield'),
+  results: row('rtype'),
+  fields: row('ftype'),
+  scale: row('scale'),
+  limit: row('lim'),
+  resultScale: row('rscale'),
+  address: firmwareConst('VM_DEVICE_OP_ADDRESS'),
+  /** `VM_DEV_RESULTS_MAX`: values of an answer. */
+  resultsMax: firmwareConst('VM_DEV_RESULTS_MAX'),
+} as const

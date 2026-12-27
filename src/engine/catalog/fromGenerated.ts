@@ -1,3 +1,4 @@
+import { DEVICE_OP_STATE } from './layouts'
 import { pinOfField } from './shape'
 import type { EnumTables } from '../generated/wire'
 import type {
@@ -11,6 +12,7 @@ import type {
   InputMode,
   Integration,
   Operation,
+  OperationRow,
   Pin,
   PinSpec,
   RawType,
@@ -303,6 +305,42 @@ interface Resolved {
 /** `SYS_DEVICE_CONTRACT_OWN`: the contract number of a device's own commands (enums.json, group `device_contract_own`). */
 const ownContractId = (enums: EnumTables): number | undefined => enums.device_contract_own?.members.find((m) => m.name === 'SYS_DEVICE_CONTRACT_OWN')?.value
 
+/** `vm_dev_ftype_e` of a value on the wire; undefined for one no block carries. A choice of 0 and 1 is a yes or no: a wired 0.4 is a no. */
+const wireType = (raw: Json, enums: EnumTables): number | undefined => {
+  const type = str(raw.raw_type) ?? str(raw.type)
+  const choices = list(raw.options).map((o) => num(obj(o)?.value))
+  const yesNo = type === 'bool' || (type === 'u8' && (raw.type === 'bool' || raw.type === 'boolean' || (choices.length === 2 && choices.every((c) => c === 0 || c === 1))))
+  const name = `VM_DEV_F_${yesNo ? 'B' : type === 'float' ? 'F32' : (type ?? '').toUpperCase()}`
+  return enums.vm_dev_ftype_e?.members.find((m) => m.name === name)?.value
+}
+
+/**
+ * How the board runs a device's own command (`vm_dev_op_t`), from the command and the variant: a read is a reading, a write that the
+ * variant runs once per enable (`enable-rising`) an action, any other a setting. A string: why it cannot.
+ */
+const operationRow = (side: Json, reads: boolean, rising: boolean, argOverrides: Json | undefined, returnOverrides: Json | undefined, enums: EnumTables): OperationRow | string => {
+  const act = enums.vm_dev_act_e?.members.find((m) => m.name === (reads ? 'VM_DEV_ACT_READ' : rising ? 'VM_DEV_ACT_EDGE' : 'VM_DEV_ACT_CHANGE'))?.value
+  if (act === undefined) return 'enums.json has no vm_dev_act_e'
+  const args = sideArgs(side)
+  const answer = reads ? obj(returnsWithoutKey(side)) : undefined
+  const listed = list(answer?.fields).flatMap((f) => (obj(f) ? [obj(f) as Json] : []))
+  const results = listed.length > 0 ? listed : answer ? [{ ...answer, id: 'result' } as Json] : []
+  if (results.length > DEVICE_OP_STATE.resultsMax) return `it answers ${results.length} values, a block shows ${DEVICE_OP_STATE.resultsMax}`
+  const types = [...args, ...results].map((f) => wireType(f, enums))
+  const odd = [...args, ...results].find((_, i) => types[i] === undefined)
+  if (odd) return `'${str(odd.id)}' is of a type (${str(odd.raw_type) ?? str(odd.type)}) that no pin carries`
+  const float = (f: Json) => (str(f.raw_type) ?? str(f.type)) === 'float'
+  const over = (overrides: Json | undefined, f: Json) => obj(overrides?.[str(f.id) ?? ''])
+  return {
+    act,
+    fields: types.slice(0, args.length) as number[],
+    scale: args.map((f) => (over(argOverrides, f)?.scale !== undefined ? num(over(argOverrides, f)?.scale) ?? 0 : float(f) ? 1 : 0)),
+    limit: args.map((f) => num(over(argOverrides, f)?.hold) ?? 0),
+    results: types.slice(args.length) as number[],
+    resultScale: results.map((f) => num(over(returnOverrides, f)?.scale) ?? 0),
+  }
+}
+
 /** A variant's command, its arguments as fields (with the variant's per-argument overrides) and its returned values as outputs. */
 const resolveOperation = (
   source: 'contract' | 'device',
@@ -314,6 +352,8 @@ const resolveOperation = (
   argOverrides: Json | undefined,
   returnOverrides: Json | undefined,
   enums: EnumTables,
+  /** For a block with no code of its own on the board: whether the variant runs once per enable. */
+  withRow?: { readonly rising: boolean },
 ): Resolved | string => {
   const command = commands.find((c) => c.id === commandId)
   if (!command) return `${source} '${of}' has no command '${commandId}'`
@@ -335,7 +375,9 @@ const resolveOperation = (
     const mode = inputMode(obj(argOverrides?.[base.id])?.input) ?? (base.fixed !== undefined ? 'none' : 'optional')
     return { ...base, input: mode } satisfies Field
   })
-  return { operation: { source, of, command: commandId, dir, value }, fields, outputs: outputsOfReturns(sideName === 'read' ? returnsWithoutKey(side) : side.returns, returnOverrides) }
+  const row = withRow && operationRow(side, sideName === 'read', withRow.rising, argOverrides, returnOverrides, enums)
+  if (typeof row === 'string') return row
+  return { operation: { source, of, command: commandId, dir, value, ...(row ? { row } : {}) }, fields, outputs: outputsOfReturns(sideName === 'read' ? returnsWithoutKey(side) : side.returns, returnOverrides) }
 }
 
 const category = (v: unknown): Category => {
@@ -343,7 +385,14 @@ const category = (v: unknown): Category => {
   return text === 'flow' || text === 'logic' || text === 'data' || text === 'time' || text === 'device' || text === 'system' ? text : 'system'
 }
 
-const integration = (v: unknown): Integration => (v === 'contract' || v === 'custom' ? v : 'core')
+const integration = (v: unknown): Integration => (v === 'contract' || v === 'custom' || v === 'device' ? v : 'core')
+
+/** How many arguments the operations of the `idle` setting take: the first ones of the block's operation, which the board repeats. */
+const idleArguments = (fields: readonly Field[], commands: readonly GeneratedCommand[]): number | undefined => {
+  const idle = fields.find((f) => f.id === 'idle')?.options?.map((o) => Number(o.value)).filter((value) => value !== 0) ?? []
+  const command = commands.find((c) => idle.some((value) => (value & 0xff) === c.op) && obj(c.write))
+  return command && sideArgs(obj(command.write)).length
+}
 
 const blockType = (raw: GeneratedBlock, input: GeneratedInput, warnings: string[]): BlockType => {
   const id = raw.id
@@ -351,6 +400,7 @@ const blockType = (raw: GeneratedBlock, input: GeneratedInput, warnings: string[
   const device = obj(raw.device)
   const fields = list(raw.fields).flatMap((f) => (obj(f) ? [field(obj(f) as Json, input.enums)] : []))
 
+  const act = activation(raw.activation) ?? { kind: 'enabled' as const, text: '' }
   const contractId = str(device?.contract)
   const deviceType = str(device?.device_type)
   const contract = contractId ? input.contracts.find((c) => c.id === contractId) : undefined
@@ -370,7 +420,8 @@ const blockType = (raw: GeneratedBlock, input: GeneratedInput, warnings: string[
       const result = contract
         ? resolveOperation('contract', contract.id, num(contract.contract_id), contract.commands ?? [], opId, str(rawVariant.dir), obj(rawVariant.args), obj(rawVariant.returns), input.enums)
         : deviceDescriptor
-          ? resolveOperation('device', deviceDescriptor.id, ownContractId(input.enums), deviceDescriptor.commands ?? [], opId, str(rawVariant.dir), obj(rawVariant.args), obj(rawVariant.returns), input.enums)
+          ? resolveOperation('device', deviceDescriptor.id, ownContractId(input.enums), deviceDescriptor.commands ?? [], opId, str(rawVariant.dir), obj(rawVariant.args), obj(rawVariant.returns), input.enums,
+            kind === 'device' ? { rising: (activation(rawVariant.activation) ?? act).kind === 'enable-rising' } : undefined)
           : `no contract or device to resolve '${opId}' in`
       if (typeof result === 'string') unsupported = result
       else resolved = result
@@ -395,11 +446,10 @@ const blockType = (raw: GeneratedBlock, input: GeneratedInput, warnings: string[
     ]
   })
 
-  const act = activation(raw.activation) ?? { kind: 'enabled' as const, text: '' }
   const header = obj(raw.header)
   return defined({
     id,
-    wireId: raw.wire_id,
+    wireId: kind === 'device' ? DEVICE_OP_STATE.wireId : raw.wire_id,
     alias: str(raw.alias) ?? id,
     description: str(raw.description) ?? '',
     category: category(raw.category),
@@ -416,11 +466,12 @@ const blockType = (raw: GeneratedBlock, input: GeneratedInput, warnings: string[
     eno: signal(raw.eno),
     span: obj(raw.span) ? { offset: num(obj(raw.span)?.offset) ?? 0 } : undefined,
     device: device ? defined({ contract: contractId, deviceType }) : undefined,
+    idleArgs: kind === 'device' ? idleArguments(fields, deviceDescriptor?.commands ?? []) : undefined,
     inputs: [...pinSpecs(raw.inputs), ...fields.filter((f) => f.input !== 'none').map(pinOfField)],
     outputs: pinSpecs(raw.outputs),
     fields,
     variants,
-    stateLength: raw.state_len,
+    stateLength: kind === 'device' ? DEVICE_OP_STATE.size : raw.state_len,
     stateVariable: bool(raw.state_variable) ?? false,
     guide: str(raw.guide),
   }) as BlockType
@@ -433,7 +484,7 @@ export const blocksFromGenerated = (input: GeneratedInput): CatalogResult => {
   const blocks = input.blocks.map((raw) => {
     const block = blockType(raw, input, warnings)
     const clash = seen.get(block.wireId)
-    if (clash) warnings.push(`${block.id}: wire_id ${block.wireId} is also ${clash}`)
+    if (clash && block.integration !== 'device') warnings.push(`${block.id}: wire_id ${block.wireId} is also ${clash}`)
     seen.set(block.wireId, block.id)
     return block
   })
