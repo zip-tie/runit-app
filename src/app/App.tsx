@@ -8,6 +8,8 @@ import { usePanels } from '@ui/layout/usePanels'
 import { ConnectionPanel } from './connection/ConnectionPanel'
 import type { LinkedRow } from './connection/ConnectionPanel'
 import { useLink } from './connection/useLink'
+import { FirmwareScreen } from './firmware/FirmwareScreen'
+import { useFirmware } from './firmware/useFirmware'
 import type { MqttSettings } from './connection/useLink'
 import { useVm } from './useVm'
 import { DebugPanel } from './run/DebugPanel'
@@ -40,7 +42,7 @@ import { useAppPrefs } from './appSettings/AppPrefs'
 import { READ_REPLACES, SettingsScreen, SettingsSection } from './settings/SettingsScreen'
 import { FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER } from './settings/gatt'
 import { MqttChannelsSection } from './settings/MqttChannelsCard'
-import { APP_TAB, BLUETOOTH_TAB, BOARDS_TAB, DISPLAY_TAB, I2C_TAB, interfaceTab, POWER_TAB, SPI_TAB, UART_TAB, WIFI_MQTT_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn } from './project/ProjectTabs'
+import { APP_TAB, BLUETOOTH_TAB, BOARDS_TAB, DISPLAY_TAB, FIRMWARE_TAB, I2C_TAB, interfaceTab, POWER_TAB, SPI_TAB, UART_TAB, WIFI_MQTT_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn } from './project/ProjectTabs'
 import { WifiMqttScreen } from './wifi/WifiMqttScreen'
 import { DisplayScreen } from './display/DisplayScreen'
 import { useLinkedBoards } from './linkedBoards/useLinkedBoards'
@@ -353,6 +355,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   /** What Run put on the board (`vm.sent`, below): the errors are read before the VM's state is made. */
   const [loadedProgram, setLoadedProgram] = useState<Project | undefined>()
   const devices = useDevices({ link, linkState: state, project, view: project.project, profile: boardProfile, remoteContext, routes, ...(direct ? { onWriting: remotes.setWriting } : {}), onError: showError, tag: projectTag, connection, loadedProgram })
+  const firmware = useFirmware(link, state, devices.board.platform ?? 'esp32s3')
   const pinWord = useCallback((device: number, pin: number) => pinAbout(devices.devices, device, pin), [devices.devices])
   // The simulated board's hardware beside the device or the pin it belongs to.
   const simulated = (device: number, pin?: number) => (direct && main.hardware
@@ -858,6 +861,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               ? <DisplayScreen devices={profileMode ? boardEditor : devices} owner={profileMode ? profilePart : project} profileMode={profileMode} locked={profileMode && boardProfile.current.locked} {...(simBoard ? { hardware: simBoard } : {})} />
             : view === 'Project' && projectTab.startsWith('settings:') && tabSettings[0]
               ? <SettingsScreen section={tabSettings[0]} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />
+            : view === 'Project' && projectTab === FIRMWARE_TAB
+              ? <FirmwareScreen state={firmware} connected={state === 'connected'} />
             : projectTab === BLUETOOTH_TAB
                 ? <BluetoothScreen registry={providers} routing={routing} inProject={ownChannels} onName={(id, name) => setProviderName(project, id, name)} channels={settingsCards} />
                 : projectTab === WIFI_MQTT_TAB

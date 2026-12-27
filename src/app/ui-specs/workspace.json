@@ -15,7 +15,8 @@
       { "id": "bluetooth", "icon": "bluetooth", "label": "Bluetooth", "title": "Who is connected to the board over Bluetooth, and your own channels for other apps", "profile": false },
       { "id": "wifi-mqtt", "icon": "wifi", "label": "Wi-Fi & MQTT", "title": "Connect the board to Wi-Fi, set the MQTT broker, open a session over MQTT and add your own MQTT channels", "profile": false },
       { "id": "power", "icon": "zap", "label": "Power", "title": "The power manager's settings and what the right panel shows of the board's power", "profile": false },
-      { "id": "display", "icon": "monitor", "label": "Display", "title": "SPI/colour displays, backlight, health and LVGL render engine", "profile": true }
+      { "id": "display", "icon": "monitor", "label": "Display", "title": "SPI/colour displays, backlight, health and LVGL render engine", "profile": true },
+      { "id": "firmware", "icon": "circuit-board", "label": "Firmware", "title": "What the board runs, and a new firmware over Bluetooth, USB or MQTT", "profile": false }
     ],
     "interfaces": [
       { "id": "interfaces:uart", "kind": "uart", "icon": "cable", "label": "UART", "title": "The USB cable and the UART controllers: a port with its terminal, or the link to another board" },

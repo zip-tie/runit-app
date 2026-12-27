@@ -1,0 +1,7 @@
+.ui-progress { display: flex; flex-direction: column; gap: 5px; }
+.ui-progress-head { display: flex; justify-content: space-between; gap: 8px; min-height: 1.4em; color: var(--active); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.ui-progress-bar { height: 8px; overflow: hidden; border: 1px solid var(--divider); border-radius: 999px; background: var(--background); }
+.ui-progress-bar > div { height: 100%; border-radius: 999px; background: var(--accent); transition: width 120ms ease; }
+.ui-progress-bar.is-open > div { width: 30%; animation: ui-progress-open 1.2s ease-in-out infinite alternate; }
+@keyframes ui-progress-open { from { transform: translateX(0); } to { transform: translateX(233%); } }
+@media (prefers-reduced-motion: reduce) { .ui-progress-bar.is-open > div { animation: none; } }

@@ -25,6 +25,7 @@ export const SPI_TAB = 'interfaces:spi'
 export const interfaceTab = (kind: ControllerKind): string => (kind === 'uart' ? UART_TAB : kind === 'i2c' ? I2C_TAB : SPI_TAB)
 export const POWER_TAB = 'power'
 export const DISPLAY_TAB = 'display'
+export const FIRMWARE_TAB = 'firmware'
 export const APP_TAB = 'app-settings'
 
 /** The tab a settings section is on: its descriptor's `ui.tab`, else its own `settings:<id>`. */

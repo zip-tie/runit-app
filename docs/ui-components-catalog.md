@@ -54,6 +54,7 @@ Aplikacja trzyma się dyscypliny braku surowych tagów HTML w `src/app/` (jedyny
 | `TypeBadge`, `TypeLead` | `src/ui/components/TypeBadge/TypeBadge.tsx` | Etykiety typów danych VM (`u8`, `f32`, `bool`, `str`, `ptr`) | 2 / 6 plików |
 | `RefPill` | `src/ui/components/ReferenceField/ReferenceField.tsx` | Pigułka referencji (urządzenie, pin, zmienna) | 5 plików |
 | `Sparkline` | `src/ui/components/Sparkline/Sparkline.tsx` | Mini-wykres trendu w czasie rzeczywistym | **1 plik** (`PinLive.tsx`) |
+| `ProgressBar` | `src/ui/components/ProgressBar/ProgressBar.tsx` | Postęp pracy: opis, pasek, procent | 2 pliki |
 | `ErrorEntry`, `ErrorToastProvider` | `src/ui/components/ErrorEntry/`, `ErrorToast/` | Prezentacja łańcucha błędów i toastów | 2 / 3 pliki |
 | `FieldError`, `FieldLabel` | `src/ui/components/FieldNote/FieldNote.tsx` | Komunikat błędu i etykieta pola | 5 / 0 (wewn. `FormRow`) |
 | `LogLine` | `src/ui/components/LogLine/LogLine.tsx` | Wiersz logu z poziomem i znacznikiem czasu | 2 pliki |
