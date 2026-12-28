@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { desktop } from '../desktop'
 
 /*
- * The pages of the web open in the app: a tab each in the window's bar (WindowControls.tsx), the app itself the first one, and the page over the main screen (PagesFrame.tsx). They are the
+ * The pages of the web open in the app: a tab each in the window's bar (WindowControls.tsx), after those of the boards, and the page over the main screen (PagesFrame.tsx). They are the
  * window's, whatever board is shown.
  */
 

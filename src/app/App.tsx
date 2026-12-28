@@ -96,6 +96,8 @@ import { PowerLive } from './power/PowerLive'
 import { SafeStateButton, SafeStateNotice } from './SafeState'
 import { PowerDisplayScreen } from './power/PowerDisplayScreen'
 import { OtherProject } from './boards/OtherProject'
+import { boardTabs, renumberOpened, withOpened, withoutOpened } from './boards/boardTabs'
+import type { OpenedBoards } from './boards/boardTabs'
 import { BoardIdQuestion } from './boards/BoardIdQuestion'
 import { defaultReadings, readablePower } from './power/powerDisplay'
 import type { CodeState } from './code/useCode'
@@ -178,6 +180,7 @@ function AppContent() {
   const { edit, editReported, current } = project
   const { boards, mqtt } = project.project
   const [picked, setPicked] = useState<number | undefined>()
+  const [openedBoards, setOpenedBoards] = useState<OpenedBoards>({ project: current, boards: [] })
   const shownBoard = boards.find((b) => b.id === picked) ?? boards[0]!
   const shown = shownBoard.id
   // The MQTT broker and its login are the project's, and the shown board's address names the topics of the session
@@ -210,6 +213,7 @@ function AppContent() {
     renumberInProject(from, to)
     renumbered(from, to)
     setPicked((p) => (p === from ? to : p))
+    setOpenedBoards((o) => renumberOpened(o, from, to))
   }, [renumberInProject, renumbered])
   const [boardsRefresh, setBoardsRefresh] = useState(0)
   const refreshBoards = useCallback(() => setBoardsRefresh((n) => n + 1), [])
@@ -217,8 +221,10 @@ function AppContent() {
   const { board: own, last } = connected
   const show = useCallback((id: number) => {
     setPicked(id)
+    setOpenedBoards((o) => withOpened(o, current, id))
+    pages.show(undefined) // a page of the web is not over it
     if (id === own) refreshBoards()
-  }, [own, refreshBoards])
+  }, [own, current, refreshBoards])
   // What the view of a board opens on when another view leads there: a device of it, or the choice of one to add.
   const [opened, setOpened] = useState<{ readonly board: number; readonly selection: DeviceSelection } | undefined>()
   const openOn = useCallback((board: number, selection: DeviceSelection) => { setOpened({ board, selection }); show(board) }, [show])
@@ -227,6 +233,7 @@ function AppContent() {
   // The others work on their part of the project alone, over a link that never opens: a Write needs the board.
   const away = useMemo(() => new RunitLink(AWAY_PLATFORM, { defs: main.link.defs }), [main.link])
   const place = last ?? shown
+  const tabs = boardTabs(openedBoards, current, boards.map((b) => b.id), last ?? boards[0]!.id, shown)
   const connOf = (id: number): Conn => {
     if (id === place) return { link: main.link, state: mainState }
     const remote = remotes.boards.find((r) => r.board === id)
@@ -246,7 +253,9 @@ function AppContent() {
   }
   return (
     <>
-      <WindowControls />
+      <WindowControls board={shown} onBoard={show}
+        boards={tabs.map((id) => ({ id, name: boards.length > 1 ? boards.find((b) => b.id === id)!.name : 'runIT', behind: own !== undefined && id !== own }))}
+        onCloseBoard={(id) => { setOpenedBoards((o) => withoutOpened(o, id)); if (id === shown) setPicked(tabs[0]) }} />
       {boards.map((b) => (
         <Workspace key={keys.current!.keys.get(b.id)} id={b.id} conn={connOf(b.id)} active={b.id === shown} {...(opened?.board === b.id ? { opened: opened.selection } : {})} {...common} />
       ))}
