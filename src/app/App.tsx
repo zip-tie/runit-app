@@ -828,6 +828,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
       )}
 
       <div className="center-column">
+        <PagesFrame active={active} place={`${view} ${projectTab} ${JSON.stringify(elements.page)}`}>
         <MainScreen
           label="Main screen"
           toolbar={
@@ -884,7 +885,6 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
             </>
           }
         >
-          <PagesFrame active={active} place={`${view} ${projectTab} ${JSON.stringify(elements.page)}`}>
           {view === 'Console'
             ? <ConsoleScreen state={board} jumps={jumps} show={consoleShow} subject={consoleSubject} onSubject={setConsoleSubject} />
             : view === 'Library'
@@ -964,8 +964,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                 : profileMode
                 ? <BoardProfileScreen profile={boardProfile} notice={<>{mismatchNotice}{problemsCard}</>} />
                 : <ProjectScreen project={project} onOpenBoard={onShow} notice={<>{storageProblem && <ScreenNote>{storageProblem}</ScreenNote>}{mismatchNotice}{problemsCard}</>} />}
-          </PagesFrame>
         </MainScreen>
+        </PagesFrame>
       </div>
 
       {panels.rightOpen && (

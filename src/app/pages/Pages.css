@@ -1,11 +1,10 @@
 /* The open pages over the main screen (PagesFrame.tsx). What is not shown keeps its size, so nothing in it is laid out again. */
-.pages-frame { position: relative; height: 100%; }
-.pages-app { height: 100%; }
-.web-page { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--background); }
+.pages-frame, .pages-app { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.web-page { position: absolute; inset: 0; }
 .pages-app.is-away, .web-page.is-away { visibility: hidden; }
-.web-page-bar { display: flex; align-items: center; gap: 4px; padding: 6px 8px; }
-.web-page-address { flex: 1; min-width: 0; margin: 0 6px; padding: 4px 10px; overflow: hidden; border-radius: 6px; background: var(--panel); color: var(--muted); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; user-select: text; }
-.web-page-load { height: 2px; background: var(--divider); }
+.web-page-address { flex: 1; min-width: 0; padding: 8px 12px; overflow: hidden; border-radius: 6px; background: var(--panel); color: var(--muted); font-size: var(--text-md); text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+/* Over the bar's lower line, so that nothing moves. */
+.web-page-load { position: relative; z-index: 1; height: 2px; margin-bottom: -2px; }
 .web-page-load.is-loading { background: linear-gradient(90deg, var(--divider), var(--accent), var(--divider)) 0 0 / 200% 100%; animation: web-page-load 1.2s linear infinite; }
 @keyframes web-page-load { from { background-position: 200% 0; } to { background-position: 0 0; } }
 .web-page-body { position: relative; flex: 1; min-height: 0; }

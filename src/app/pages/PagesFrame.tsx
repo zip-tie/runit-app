@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, ExternalLink, RotateCw } from 'lucide-react'
-import { Button, ScreenNote } from '@ui/components'
+import { ScreenNote } from '@ui/components'
 import { desktop } from '../desktop'
+import { ToolbarButton } from '../shell/ToolbarButton'
 import { hostOf, pages, usePages } from './pages'
 import type { WebPage } from './pages'
 import './Pages.css'
 
-/* The main screen with the open pages of the web over it, the one whose tab is on (WindowControls.tsx) in sight. */
+/* The main screen with the open pages of the web over it, the one whose tab is on (WindowControls.tsx) in sight. A page takes the whole of it: its
+ * own bar is in the place of the screen's. */
 
 /** What the app uses of Electron's <webview>. */
 interface WebView extends HTMLElement {
@@ -47,13 +49,13 @@ function PageView({ page, shown }: { page: WebPage; shown: boolean }) {
   }, [page.id])
 
   return (
-    <div className={`web-page ${shown ? '' : 'is-away'}`.trim()}>
-      <div className="web-page-bar">
-        <Button size="icon-sm" aria-label="Back" title="Back" disabled={!at.back} onClick={() => view.current?.goBack()}><ArrowLeft aria-hidden="true" /></Button>
-        <Button size="icon-sm" aria-label="Forward" title="Forward" disabled={!at.forward} onClick={() => view.current?.goForward()}><ArrowRight aria-hidden="true" /></Button>
-        <Button size="icon-sm" aria-label="Load again" title="Load again" onClick={() => view.current?.reload()}><RotateCw aria-hidden="true" /></Button>
+    <div className={`main-panel web-page ${shown ? '' : 'is-away'}`.trim()}>
+      <div className="main-action-bar" role="toolbar" aria-label="Page actions">
+        <ToolbarButton label="Back" title="Back" disabled={!at.back} onClick={() => view.current?.goBack()}><ArrowLeft aria-hidden="true" /></ToolbarButton>
+        <ToolbarButton label="Forward" title="Forward" disabled={!at.forward} onClick={() => view.current?.goForward()}><ArrowRight aria-hidden="true" /></ToolbarButton>
+        <ToolbarButton label="Load again" title="Load again" onClick={() => view.current?.reload()}><RotateCw aria-hidden="true" /></ToolbarButton>
         <span className="web-page-address" title={at.url}>{at.url}</span>
-        <Button size="icon-sm" aria-label="Open in the browser" title="Open in your browser" onClick={() => desktop?.pages?.outside(at.url)}><ExternalLink aria-hidden="true" /></Button>
+        <ToolbarButton label="Open in the browser" title="Open in your browser" onClick={() => desktop?.pages?.outside(at.url)}><ExternalLink aria-hidden="true" /></ToolbarButton>
       </div>
       <div className={`web-page-load ${loading ? 'is-loading' : ''}`.trim()} />
       <div className="web-page-body">
