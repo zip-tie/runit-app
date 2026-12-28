@@ -1,22 +1,24 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Download, ExternalLink, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Download, FileText, FolderGit2, Plus, Trash2 } from 'lucide-react'
 import type { BlockType } from '@engine'
 import type { PackageFile } from '@backend'
-import { ActionRow, Badge, Button, buttonClass, Card, deviceIcon, FormGrid, FormRow, PanelHeader, ProgressBar, RefPill, ScreenNote } from '@ui/components'
+import { ActionRow, Badge, Button, Card, deviceIcon, FormGrid, FormRow, PanelHeader, ProgressBar, RefPill, ScreenNote, SegmentedSwitch } from '@ui/components'
 import { NEEDS_BOARD } from '../connection/needsBoard'
+import { openPage } from '../pages/pages'
 import { ElementPicture } from './ElementPicture'
 import { connectionOf, supplyOf } from './elements'
 import type { LibraryElement } from './elements'
 import { showsPart } from './guideDocument'
 import { GuideView } from './GuideView'
 import { library, useLibraryState } from './libraryStore'
+import { PackageCode } from './PackageCode'
 import { partWithPins } from './partDrawing'
 import { StateBadge } from './StateBadge'
 import type { LibraryScreenProps } from './LibraryScreen'
 import { stateOf } from './useLibrary'
 import type { ElementState } from './useLibrary'
 
-/* The page of an element: how it looks, what to do with it, what it is, and its package's guide. */
+/* The page of an element: how it looks, what to do with it, what it is, and its package's guide or code. */
 
 export const kilobytes = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KB`
 
@@ -36,6 +38,9 @@ const INSTALL: Readonly<Record<ElementState, string>> = { 'built-in': 'Built in'
 
 export const removeTitle = (connected: boolean, inUse: boolean): string => (!connected ? NEEDS_BOARD : inUse ? 'Devices on the board are made of it' : 'Remove from the board')
 
+type View = 'guide' | 'code'
+const VIEWS: readonly (readonly [View, string])[] = [['guide', 'Guide'], ['code', 'Code']]
+
 const blocksOf = (element: LibraryElement, blocks: readonly BlockType[]): readonly BlockType[] =>
   blocks.filter(({ device }) => device?.deviceType === element.id || (device?.contract !== undefined && element.type.contracts.includes(device.contract)))
 
@@ -43,6 +48,7 @@ export function ElementPage({ element, state, board, connected, blocks, onAdd, o
   const { type, pack } = element
   const { own } = useLibraryState()
   const file = usePackageFile(pack?.name, pack?.version)
+  const [view, setView] = useState<View>('guide')
   const at = stateOf(element, board.on)
   const devices = state.devicesOf(element.id)
   const busy = board.work !== undefined
@@ -100,14 +106,17 @@ export function ElementPage({ element, state, board, connected, blocks, onAdd, o
               {pack?.license && <FormRow className="is-wide" label="Licence"><span className="ui-kv-value">{pack.license}</span></FormRow>}
             </FormGrid>
             <ActionRow>
-              {type.datasheet && <a className={buttonClass({ size: 'sm' })} href={type.datasheet} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" />Datasheet</a>}
-              {pack?.url && <a className={buttonClass({ size: 'sm' })} href={pack.url} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" />Author's page</a>}
+              {type.datasheet && <Button size="sm" title={type.datasheet} onClick={() => openPage(type.datasheet!, `Datasheet: ${element.name}`)}><FileText aria-hidden="true" />Datasheet</Button>}
+              {pack?.url && <Button size="sm" title={pack.url} onClick={() => openPage(pack.url!, `Repository: ${pack.name}`)}><FolderGit2 aria-hidden="true" />Repository</Button>}
               {mine && <Button size="sm" variant="danger" title="The file goes out of this app; the board keeps what it has" onClick={() => { state.open({ kind: 'shelf' }); void library.remove(pack.name) }}><Trash2 aria-hidden="true" />Remove my file</Button>}
             </ActionRow>
           </Card>
         </div>
         <Card className="library-text">
-          {element.guide !== undefined ? <GuideView key={element.id} title={`Guide of ${element.name}`} html={element.guide} pictures={file?.pictures} drawing={drawing} /> : <ScreenNote>{type.description ?? element.summary}</ScreenNote>}
+          {pack && <SegmentedSwitch className="library-views" label="What of the package is shown" value={view} options={VIEWS} onChange={setView} />}
+          {pack && view === 'code'
+            ? (file ? <PackageCode key={`${pack.name} ${pack.version}`} file={file} type={type} catalog={state.catalog} /> : <ScreenNote>Reading the package…</ScreenNote>)
+            : element.guide !== undefined ? <GuideView key={element.id} title={`Guide of ${element.name}`} html={element.guide} pictures={file?.pictures} drawing={drawing} /> : <ScreenNote>{type.description ?? element.summary}</ScreenNote>}
         </Card>
       </div>
     </>

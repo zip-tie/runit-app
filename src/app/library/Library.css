@@ -64,3 +64,26 @@
 .shell button.library-place-name:hover { background: none; color: var(--color-blue); }
 .library-place-about { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .library-place-state { justify-self: end; }
+
+/* The code of a package: its operations, then the C, which scrolls by itself so that both stay in reach. */
+.library-views { width: 220px; margin-bottom: 18px; }
+.library-text .package-code-title { margin: 20px 0 8px; font-size: var(--text-lg); font-weight: 600; color: var(--active); }
+.library-text .library-views + .package-code-title { margin-top: 0; }
+.package-operations { width: 100%; border-collapse: collapse; color: var(--active); font-size: var(--text-md); }
+.package-operations :is(th, td) { height: 38px; padding: 4px 10px; border-bottom: 1px solid var(--divider); text-align: left; font-weight: 400; }
+.package-operations thead th, .package-operations .package-operation-group { height: 28px; color: var(--muted); font-size: var(--text-sm); }
+.package-operations .package-operation-group { padding-top: 12px; font-weight: 600; }
+.package-operations tbody th[scope="row"] { font-weight: 600; }
+.package-operations .package-operation-line { width: 96px; text-align: right; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
+.package-files { width: fit-content; max-width: 100%; margin-bottom: 8px; }
+.package-code { position: relative; height: 60vh; overflow: auto; padding: 10px 0; border: 1px solid var(--divider); border-radius: 8px; background: var(--background); color: var(--active); font: var(--text-sm)/1.55 var(--font-mono); tab-size: 2; user-select: text; }
+.code-line { width: max-content; min-width: 100%; min-height: 1.55em; padding-right: 16px; white-space: pre; }
+.code-line::before { content: attr(data-line); position: sticky; left: 0; display: inline-block; width: 46px; margin-right: 14px; padding-right: 8px; background: var(--background); color: var(--muted); text-align: right; user-select: none; }
+.code-line.is-marked, .code-line.is-marked::before { background: color-mix(in srgb, var(--accent) 24%, var(--background)); }
+.c-comment { color: var(--syntax-comment); }
+.c-string { color: var(--syntax-string); }
+.c-macro { color: var(--syntax-macro); }
+.c-number { color: var(--syntax-number); }
+.c-keyword { color: var(--syntax-keyword); }
+.c-type { color: var(--syntax-type); }
+.c-call { color: var(--syntax-function); }

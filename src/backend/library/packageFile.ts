@@ -24,6 +24,8 @@ export interface PackageFile {
   readonly blocks: readonly DescriptorFile[]
   readonly parts: readonly DescriptorFile[]
   readonly simulations: readonly DescriptorFile[]
+  /** The C it is built from, by file name: the drivers before the chips' models. */
+  readonly sources: Readonly<Record<string, string>>
   /** The guide's HTML as the author wrote it: shown only cleaned. */
   readonly guide?: string
   /** The pictures of the guide by file name. */
@@ -36,6 +38,7 @@ const IMAGE_MAGIC = 0x474b5052 // package.h, PACKAGE_MAGIC
 const IMAGE_HEAD = 64
 const CRC_AT = 60
 const SIMULATED = 'simulated'
+const SOURCE = /^[^/]+\.[ch]$/
 const PICTURE = /\.(png|jpg|webp|svg)$/
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -99,6 +102,8 @@ export const readPackage = async (file: Uint8Array): Promise<PackageFile> => {
     about, drivers, devices, blocks: documents('block'), parts: documents('part'), simulations: documents('sim'),
     ...(simulation ? { simulation } : {}),
     ...(guide ? { guide: text(guide) } : {}),
+    sources: Object.fromEntries([...files.keys()].filter((name) => SOURCE.test(name))
+      .sort((a, b) => Number(a.startsWith('sim_')) - Number(b.startsWith('sim_')) || a.localeCompare(b)).map((name) => [name, text(files.get(name)!)])),
     pictures: Object.fromEntries([...files].filter(([name]) => PICTURE.test(name) && !name.includes('/'))),
   }
 }

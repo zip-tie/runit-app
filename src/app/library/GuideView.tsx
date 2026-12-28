@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { openPage } from '../pages/pages'
 import { guideDocument, readGuideMessage } from './guideDocument'
 
 /* A package's guide in its frame (guideDocument.ts): as tall as its page, so the app's page scrolls and the frame does not. */
@@ -17,7 +18,7 @@ export function GuideView({ title, html, pictures, drawing }: { title: string; h
       if (!message) return
       if ('height' in message) setHeight(message.height)
       // Only for a click of the user: a script cannot open a page by itself.
-      else if (navigator.userActivation?.isActive !== false) window.open(message.open, '_blank', 'noopener,noreferrer')
+      else if (navigator.userActivation?.isActive !== false) openPage(message.open)
     }
     const theme = new MutationObserver(() => frame.current?.contentWindow?.postMessage({ light: isLight() }, '*'))
     window.addEventListener('message', told)

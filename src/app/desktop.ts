@@ -42,6 +42,24 @@ export interface DesktopRestBridge {
   onAsk(handler: (op: string, args: unknown) => Promise<RestAnswer>): () => void
 }
 
+export interface DesktopPagesBridge {
+  /** Opens the address in the computer's own browser. */
+  outside(url: string): void
+  /** A page in a tab opens another one. */
+  onOpen(handler: (url: string) => void): () => void
+  /** Ctrl+W in a page. */
+  onClose(handler: () => void): () => void
+}
+
+export interface DesktopWindowBridge {
+  isMaximized(): Promise<boolean>
+  minimize(): void
+  /** To the whole screen, and back. */
+  maximize(): void
+  close(): void
+  onMaximized(handler: (maximized: boolean) => void): () => void
+}
+
 export interface Desktop {
   /** The board to pick as soon as the scan sees it; `null`: the scan goes to `onDevices` for the user to choose. */
   want(id: string | null): void
@@ -67,6 +85,10 @@ export interface Desktop {
   readonly remoteWidgets?: { load(): Promise<readonly { readonly source: string; readonly json: unknown }[]> }
   /** The REST API (electron/restApi.mjs): the desktop app serves it, the page answers. */
   readonly rest?: DesktopRestBridge
+  /** Pages of the web in the app's tabs (electron/pages.mjs). */
+  readonly pages?: DesktopPagesBridge
+  /** The window's own buttons: it has no title bar. */
+  readonly window?: DesktopWindowBridge
   /** USB serial port chooser bridge for Web Serial (`First flash`). */
   readonly serial?: DesktopSerialBridge
 }

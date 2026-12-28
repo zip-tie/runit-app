@@ -27,6 +27,7 @@ export const stateOf = ({ pack }: Pick<LibraryElement, 'pack'>, on: BoardPackage
 }
 
 export interface LibraryState {
+  readonly catalog: ServiceCatalog
   readonly elements: readonly LibraryElement[]
   readonly categories: readonly { readonly id: string; readonly count: number }[]
   readonly shelf: Shelf
@@ -61,6 +62,7 @@ export function useLibrary(catalog: ServiceCatalog, devices: readonly DeviceInfo
   const result = useMemo(() => search(index, query), [index, query])
 
   return {
+    catalog,
     elements,
     categories: [...new Set(elements.map((e) => e.category))].map((id) => ({ id, count: elements.filter((e) => e.category === id).length })),
     shelf, page, query,

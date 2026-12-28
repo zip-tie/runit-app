@@ -60,10 +60,15 @@
   --error: var(--color-red);
   --error-bg: color-mix(in srgb, var(--color-red) 14%, var(--panel));
 
-  /* Syntax highlighting (expressions) */
+  /* Syntax highlighting (expressions, C) */
   --syntax-number: #b5cea8;
   --syntax-function: #dcdcaa;
   --syntax-operator: #d4d4d4;
+  --syntax-comment: #7fae6b;
+  --syntax-keyword: #6cb2eb;
+  --syntax-type: #4ec9b0;
+  --syntax-string: #ce9178;
+  --syntax-macro: #c586c0;
 
   /* Variable value types */
   --type-number: var(--color-blue);
@@ -159,6 +164,11 @@
   --syntax-number: #098658;
   --syntax-function: #795e26;
   --syntax-operator: #444444;
+  --syntax-comment: #3b7a2a;
+  --syntax-keyword: #1f4fd1;
+  --syntax-type: #20748c;
+  --syntax-string: #a3301b;
+  --syntax-macro: #9a2f9a;
 
   --wire-signal: #e0a800;
   --wire-bus: #2f86d6;

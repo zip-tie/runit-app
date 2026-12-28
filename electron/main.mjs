@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { hostPages } from './pages.mjs'
 import { createRestApi } from './restApi.mjs'
 import { createSimBoard } from './simBoard.mjs'
 import { minimumSize } from './windowSize.mjs'
@@ -44,7 +45,9 @@ const createWindow = () => {
     backgroundColor: '#1f1f1f',
     icon: at('./icon.png'),
     autoHideMenuBar: true,
-    webPreferences: { preload: at('./preload.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false, zoomFactor: START_ZOOM },
+    // No title bar: the page has one that comes when the pointer is at the top edge (src/ui/layout/WindowBar.tsx).
+    titleBarStyle: 'hidden',
+    webPreferences: { webviewTag: true, preload: at('./preload.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false, zoomFactor: START_ZOOM },
   })
 
   // Ctrl + / Ctrl = zoom in, Ctrl - out, Ctrl 0 back to the start scale (the default menu's zoom needs Shift for the plus).
@@ -125,6 +128,13 @@ const createWindow = () => {
   ipcMain.handle('ble:gesture', async (event) => {
     if (own(event)) await window.webContents.executeJavaScript('globalThis.__runitGesture?.()', true)
   })
+  // The buttons of the page's window bar.
+  ipcMain.handle('window:is-maximized', (event) => own(event) && window.isMaximized())
+  ipcMain.on('window:minimize', (event) => { if (own(event)) window.minimize() })
+  ipcMain.on('window:maximize', (event) => { if (own(event)) window.isMaximized() ? window.unmaximize() : window.maximize() })
+  ipcMain.on('window:close', (event) => { if (own(event)) window.close() })
+  window.on('maximize', () => sendToWindow('window:maximized', true))
+  window.on('unmaximize', () => sendToWindow('window:maximized', false))
   // Raw TCP socket bridge for MQTT brokers (browsers only have WebSocket; the desktop app talks directly to port 1883).
   const mqttSockets = new Map()
   let nextMqttId = 1
@@ -324,11 +334,12 @@ const createWindow = () => {
     restApi.stop()
     ipcMain.removeHandler('rest:start')
     for (const channel of ['rest:stop', 'rest:changed', 'rest:answer']) ipcMain.removeAllListeners(channel)
-    for (const channel of ['sim:start', 'sim:stop', 'sim:write']) ipcMain.removeHandler(channel)
+    for (const channel of ['sim:start', 'sim:stop', 'sim:write', 'window:is-maximized']) ipcMain.removeHandler(channel)
+    for (const channel of ['window:minimize', 'window:maximize', 'window:close']) ipcMain.removeAllListeners(channel)
   })
 
   // The window shows the app's own page only: the preload's bridge (the board chooser, raw TCP for MQTT) must never reach
-  // another page. The page opens no links and no windows, so every navigation away and every new window is refused.
+  // another page. A link opens in a tab (pages.mjs), so every navigation away and every new window is refused.
   window.webContents.on('will-navigate', (event, url) => {
     if (url !== window.webContents.getURL()) event.preventDefault()
   })
@@ -337,6 +348,8 @@ const createWindow = () => {
   window.webContents.on('will-frame-navigate', (event) => {
     if (!event.isMainFrame && event.url !== 'about:srcdoc') event.preventDefault()
   })
+
+  hostPages(window, sendToWindow)
 
   // `npm run app` serves the page with Vite; the packaged app loads the built page.
   if (process.env.RUNIT_DEV_URL) void window.loadURL(process.env.RUNIT_DEV_URL)

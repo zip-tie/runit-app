@@ -10,6 +10,9 @@ import type { LinkedRow } from './connection/ConnectionPanel'
 import { useLink } from './connection/useLink'
 import { FirmwareScreen } from './firmware/FirmwareScreen'
 import { useFirmware } from './firmware/useFirmware'
+import { PagesFrame } from './pages/PagesFrame'
+import { pages } from './pages/pages'
+import { WindowControls } from './WindowControls'
 import { LibraryExplorer } from './library/LibraryExplorer'
 import { LibraryScreen } from './library/LibraryScreen'
 import { useLibraryState } from './library/libraryStore'
@@ -243,6 +246,7 @@ function AppContent() {
   }
   return (
     <>
+      <WindowControls />
       {boards.map((b) => (
         <Workspace key={keys.current!.keys.get(b.id)} id={b.id} conn={connOf(b.id)} active={b.id === shown} {...(opened?.board === b.id ? { opened: opened.selection } : {})} {...common} />
       ))}
@@ -737,7 +741,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
         </div>
         {frame.leftShown
           ? (
-            <div className="side-panel-body" onPointerDownCapture={() => setCentre(undefined)}>
+            // What is chosen here shows in the centre, also when a page of the web is over it.
+            <div className="side-panel-body" onPointerDownCapture={() => setCentre(undefined)} onClick={() => pages.show(undefined)}>
               {leftView === 'Project'
                 ? (
                   <>
@@ -850,6 +855,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
             </>
           }
         >
+          <PagesFrame active={active} place={`${view} ${projectTab} ${JSON.stringify(elements.page)}`}>
           {view === 'Console'
             ? <ConsoleScreen state={board} jumps={jumps} show={consoleShow} subject={consoleSubject} onSubject={setConsoleSubject} />
             : view === 'Library'
@@ -929,6 +935,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                 : profileMode
                 ? <BoardProfileScreen profile={boardProfile} notice={<>{mismatchNotice}{problemsCard}</>} />
                 : <ProjectScreen project={project} onOpenBoard={onShow} notice={<>{storageProblem && <ScreenNote>{storageProblem}</ScreenNote>}{mismatchNotice}{problemsCard}</>} />}
+          </PagesFrame>
         </MainScreen>
       </div>
 

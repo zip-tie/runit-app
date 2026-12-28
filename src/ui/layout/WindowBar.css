@@ -1,0 +1,12 @@
+/* Over everything, dialogs too: the window can always be moved and closed. While hidden it takes no pointer and moves no window. */
+.window-bar { position: fixed; inset: 0 0 auto; z-index: 10000; box-sizing: border-box; display: flex; align-items: stretch; height: 34px; border-bottom: 1px solid var(--divider); background: var(--frame); color: var(--active); font-size: var(--text-sm); transform: translateY(-100%); visibility: hidden; transition: transform 120ms ease, visibility 120ms; user-select: none; }
+.window-bar.is-shown { transform: none; visibility: visible; -webkit-app-region: drag; }
+/* With tabs in it the bar stays, and the frame is under it. */
+.window-bar.is-pinned { position: relative; }
+.window-bar.is-pinned ~ .shell { height: calc(100vh - 34px); }
+/* What is left of the bar beside the tabs is there to move the window by. */
+.window-bar-title { flex: 1 0 80px; align-self: center; padding-left: 14px; }
+.window-bar-button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 46px; padding: 0; border: 0; background: none; color: inherit; -webkit-app-region: no-drag; }
+.window-bar-button:hover { background: var(--hover); }
+.window-bar-button.is-close:hover { background: var(--color-red); color: var(--on-accent); }
+.window-bar-button svg { width: 15px; height: 15px; stroke-width: 1.6; }

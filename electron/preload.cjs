@@ -75,6 +75,30 @@ contextBridge.exposeInMainWorld('runitDesktop', {
       return () => ipcRenderer.removeListener('rest:ask', listener)
     },
   },
+  pages: {
+    outside: (url) => ipcRenderer.send('pages:outside', url),
+    onOpen: (handler) => {
+      const listener = (_event, url) => handler(url)
+      ipcRenderer.on('pages:open', listener)
+      return () => ipcRenderer.removeListener('pages:open', listener)
+    },
+    onClose: (handler) => {
+      const listener = () => handler()
+      ipcRenderer.on('pages:close', listener)
+      return () => ipcRenderer.removeListener('pages:close', listener)
+    },
+  },
+  window: {
+    isMaximized: () => ipcRenderer.invoke('window:is-maximized'),
+    minimize: () => ipcRenderer.send('window:minimize'),
+    maximize: () => ipcRenderer.send('window:maximize'),
+    close: () => ipcRenderer.send('window:close'),
+    onMaximized: (handler) => {
+      const listener = (_event, maximized) => handler(maximized)
+      ipcRenderer.on('window:maximized', listener)
+      return () => ipcRenderer.removeListener('window:maximized', listener)
+    },
+  },
   serial: {
     select: (portId) => ipcRenderer.send('serial:select', portId ?? ''),
     onPorts: (handler) => {

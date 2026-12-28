@@ -23,7 +23,7 @@ describe('readZip', () => {
 describe('readPackage', () => {
   it('reads who made it, its descriptors, its images and its guide', async () => {
     const file = await readPackage(packageOf({ files: {
-      'part_fan.json': '{"id":"fan"}', 'block_fan.json': '{"id":"fan"}', 'sim_fan.json': '{"id":"fan"}', 'sim_fan.c': 'code',
+      'part_fan.json': '{"id":"fan"}', 'block_fan.json': '{"id":"fan"}', 'sim_fan.json': '{"id":"fan"}', 'sim_fan.c': 'code', 'z_fan.c': 'driver', 'fan.h': 'head',
       'guide.html': '<h1>Fan</h1>', 'fan.png': Uint8Array.of(1, 2), 'bin/simulated.bin': imageOf(0x52), 'bin/esp32.bin': imageOf(0x53),
     } }))
     expect(file.about).toEqual({ name: 'anna/fan', version: '1.2.3', license: 'MIT', summary: 'A fan.', tags: ['air'], devices: ['fan'] })
@@ -31,6 +31,7 @@ describe('readPackage', () => {
     expect(file.simulation?.crc).toBe(0x52)
     expect([file.devices, file.parts, file.blocks, file.simulations].map((list) => list.map((d) => d.source))).toEqual([['device_fan.json'], ['part_fan.json'], ['block_fan.json'], ['sim_fan.json']])
     expect(file.guide).toBe('<h1>Fan</h1>')
+    expect(Object.entries(file.sources)).toEqual([['fan.h', 'head'], ['z_fan.c', 'driver'], ['sim_fan.c', 'code']])
     expect(Object.keys(file.pictures)).toEqual(['fan.png'])
   })
 

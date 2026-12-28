@@ -383,6 +383,7 @@ export class ServiceCatalog {
     return {
       id,
       op,
+      ...(str(json.symbol) ? { symbol: str(json.symbol) } : {}),
       label: str(json.label) ?? id,
       ...(str(json.description) ? { description: str(json.description) } : {}),
       urgent: json.urgent === true,

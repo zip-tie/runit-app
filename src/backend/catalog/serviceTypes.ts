@@ -32,6 +32,8 @@ export interface CommandSide {
 export interface CommandDef {
   readonly id: string
   readonly op: number
+  /** Its name in the firmware's C (`CONTRACT_SENSOR_OP_VALUE`). */
+  readonly symbol?: string
   readonly label: string
   readonly description?: string
   readonly urgent: boolean
