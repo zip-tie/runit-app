@@ -1,4 +1,4 @@
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, RefObject } from 'react'
 import { CornerDownLeft } from 'lucide-react'
 import { Button, PaletteSearch, ScreenNote } from '@ui/components'
@@ -95,6 +95,8 @@ export const FindPanel = memo(function FindPanel({ sources, kept, asked }: {
   const chosen = hits.find((h) => hitKey(h) === picked) ?? hits[0]
   useEffect(() => { input.current?.focus(); input.current?.select() }, [asked])
   const looking = query.trim() !== ''
+  // Other letters find other things: the best of them is at the top.
+  useLayoutEffect(() => { panel.current?.closest('.side-panel-body')?.scrollTo(0, 0) }, [query])
 
   const go = (place: Place, thing?: Thing) => {
     const shell = panel.current?.closest('.shell')
