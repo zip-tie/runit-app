@@ -2,7 +2,7 @@ import { resolveIcon } from '@ui/framework'
 import { useHold } from '@ui/hooks/useHold'
 import workspaceSpec from '../ui-specs/workspace.json'
 
-/** The screens, as tabs along the top of the left panel (the Console's on the right), loaded from `ui-specs/workspace.json`. */
+/** The screens, as tabs along the top of the left panel (the Console's and the Remote's on the right), loaded from `ui-specs/workspace.json`. */
 export type ViewName = 'Project' | 'Devices' | 'Library' | 'Code' | 'Screens' | 'Remote' | 'Docs' | 'Console'
 export const VIEW_NAMES: readonly ViewName[] = ['Project', 'Devices', 'Library', 'Code', 'Screens', 'Remote', 'Docs', 'Console']
 const VIEWS = workspaceSpec.views.map((v) => ({
@@ -11,8 +11,8 @@ const VIEWS = workspaceSpec.views.map((v) => ({
   title: v.title,
 }))
 
-/** The left panel's tabs. The Console is not among them: its tab is on the right of the frame (`ViewButton`), with its red dot. */
-const LEFT_VIEWS = VIEWS.filter((v) => v.name !== 'Console')
+/** The left panel's tabs. The Console and the Remote have theirs on the right of the frame (`ViewButton`). */
+const LEFT_VIEWS = VIEWS.filter((v) => !['Console', 'Remote'].includes(v.name))
 
 /** A view's name and icon, for its tab in the window's bar. */
 export const viewLook = (name: ViewName) => VIEWS.find((v) => v.name === name)!
@@ -34,8 +34,8 @@ export function ViewButton({ name, selected, unread = 0, onSelect, onOpenTab }: 
   )
 }
 
-/** The views the left panel's tabs offer: the board profile mode has no program, so no Library, Code, Screens or Remote. */
-export const leftViews = (profile: boolean) => LEFT_VIEWS.filter(({ name }) => !profile || !['Library', 'Code', 'Screens', 'Remote'].includes(name))
+/** The views the left panel's tabs offer: the board profile mode has no program, so no Library, Code or Screens. */
+export const leftViews = (profile: boolean) => LEFT_VIEWS.filter(({ name }) => !profile || !['Library', 'Code', 'Screens'].includes(name))
 
 export function ViewTabs({ view, onView, onOpenTab, profile }: { view: ViewName; onView: (view: ViewName) => void; onOpenTab?: ((view: ViewName) => void) | undefined; profile: boolean }) {
   return (

@@ -354,7 +354,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // The bug button's panel (debug) takes the right panel the way the connection does; one covers the other.
   const [debugOpen, setDebugOpen] = useState(false)
   const covered = connectionOpen || debugOpen
-  // Help mode for this session: numbered notes over the fields and buttons of the screen (HelpOverlay).
+  // Help mode for this session: notes over the fields and buttons of the screen (HelpOverlay).
   const [help, setHelp] = useState(false)
   const boardProfile = useBoardProfile(project, showError)
   // The aliases of other boards' devices get their board's profile and pin setup, so Code filters pins accurately.
@@ -724,15 +724,15 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const connectedName = boardNameOf(whole.project, connected.board)
   const boardsButton = choices.length > 0 && <BoardSwitch choices={choices} shown={id} name={shownName} {...(connected.board !== undefined ? { connected: connected.board } : {})} state={state} onShow={onShow} />
 
-  // The right toolbar. Open header: the safe stop, the program's buttons and Write (RunButtons), the console and the connection.
+  // The right toolbar. Open header: the safe stop, the program's buttons and Write (RunButtons), the console, the Remote and the connection.
   // Collapsed: the corner of the header is always the connection; the column under it is the rest, and the safe stop at its foot.
   // The safe stop is always there: a device moves without a program too, driven from its panel.
   const runButtons = <RunButtons vm={vm} ed={ed} view={view} profileMode={profileMode} connected={state === 'connected'} debugShown={debugOpen && panels.rightOpen} onDebug={openDebug} />
-  // The right header's buttons in a row: the collapse toggle, the safe stop, runButtons, the console, the boards, the link.
+  // The right header's buttons in a row: the collapse toggle, the safe stop, runButtons, the console, the Remote, the boards, the link.
   const shownRunButtons = profileMode ? (view === 'Devices' || view === 'Project' ? 2 : 1) : view === 'Code' ? 4 : 2
   const frame = panels.fit({
     leftButtons: leftViews(profileMode).length + 1,
-    rightButtons: 4 + shownRunButtons + (choices.length > 0 ? 1 : 0),
+    rightButtons: 4 + shownRunButtons + (profileMode ? 0 : 1) + (choices.length > 0 ? 1 : 0),
     pills: (behind ? 1 : 0) + (profileMode ? 1 : 0),
   })
   // The button that switches a view between its lists and its drawing: Code's and Devices' own.
@@ -768,6 +768,10 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // The Console's tab, on the right beside Run: its red dot blinks while an error is not read.
   const consoleButton = (
     <ViewButton name="Console" selected={leftView === 'Console'} unread={board.unread()} onSelect={() => { setView('Console'); openLeft() }} onOpenTab={openInTab && (() => openInTab('Console'))} />
+  )
+  // Beside it the Remote's: what runs the board is on the right. The board profile mode has no program to drive.
+  const remoteButton = !profileMode && (
+    <ViewButton name="Remote" selected={leftView === 'Remote'} onSelect={() => { setView('Remote'); openLeft() }} onOpenTab={openInTab && (() => openInTab('Remote'))} />
   )
 
   return (
@@ -999,7 +1003,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                 <PanelToggle label="Collapse right panel" onToggle={closeDetails} onDrag={frame.dragRight} onStart={() => panels.setResizing(true)} onEnd={() => panels.setResizing(false)}>
                   <PanelRight aria-hidden="true" />
                 </PanelToggle>
-                <div className="header-icons">{safeStopButton}{runButtons}{consoleButton}{boardsButton}{linkButton}</div>
+                <div className="header-icons">{safeStopButton}{runButtons}{consoleButton}{remoteButton}{boardsButton}{linkButton}</div>
               </>
             )
             : linkButton}
@@ -1026,7 +1030,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               {connectionOpen && <ConnectionPanel main={main} {...(connected.board !== undefined && connectedName ? { own: { board: connected.board, name: connectedName } } : {})} linked={linkedRows} shown={id} onShow={onShow} auto={auto} onAuto={onAuto} nameOf={direct ? devices.nameOf : () => undefined} pinAbout={direct ? pinWord : () => undefined} />}
             </div>
           )
-          : <div className="side-panel-icons">{boardsButton}{runButtons}{consoleButton}<PowerLive onBoard={onBoard} layout="column" services={devices.services} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} /><div className="safe-stop-dock">{vm.safe && <SafeStateButton safe={vm.safe} onOpen={() => { setDebugOpen(false); setConnectionOpen(true); panels.setRightOpen(true) }} />}{safeStopButton}</div></div>}
+          : <div className="side-panel-icons">{boardsButton}{runButtons}{consoleButton}{remoteButton}<PowerLive onBoard={onBoard} layout="column" services={devices.services} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} /><div className="safe-stop-dock">{vm.safe && <SafeStateButton safe={vm.safe} onOpen={() => { setDebugOpen(false); setConnectionOpen(true); panels.setRightOpen(true) }} />}{safeStopButton}</div></div>}
       </DetailsPanel>
       <HelpOverlay on={help} />
     </WorkspaceShell>
