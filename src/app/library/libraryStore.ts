@@ -124,4 +124,4 @@ export const libraryStore = (files: OwnFiles = ownFiles, load: (path: string) =>
 }
 
 export const library = libraryStore()
-export const useLibraryState = (): LibraryState => useSyncExternalStore(library.subscribe, library.state)
+export const useLibraryState = (): LibraryState => useSyncExternalStore(library.subscribe, library.state, library.state)

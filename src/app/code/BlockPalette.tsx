@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { BlockType, Category, Variant } from '@engine'
 import { bestMatch, matchesSearch, PaletteSearch, PaletteSectionHeader, TreeSlab } from '@ui/components'
@@ -26,6 +26,16 @@ const blockMatches = (query: string, block: BlockType): boolean =>
 const variantsShown = (query: string, block: BlockType): readonly Variant[] =>
   !query.trim() || matchesSearch(block.alias, query) || block.tags.some((t) => matchesSearch(t, query)) ? block.variants : block.variants.filter((v) => matchesSearch(v.alias, query))
 
+const categoriesOf = (blocks: Pick<BlocksState, 'catalog'>): Category[] => { const groups = blocks.catalog.categories(); return CATEGORY_ORDER.filter((c) => groups.has(c)) }
+/** The blocks of a category a device of the project runs, in their order. */
+const paletteOf = ({ catalog, devices }: Pick<BlocksState, 'catalog' | 'devices'>, category: Category): BlockType[] => [...(catalog.categories().get(category) ?? [])]
+  .filter((b) => hasMatchingDevice(devices, b))
+  .sort((a, b) => a.order - b.order || a.alias.localeCompare(b.alias))
+
+/** The palette as a list: each block, with its operations where it is a folder of them. */
+export const paletteBlocks = (blocks: BlocksState): { readonly block: BlockType; readonly operations: readonly Variant[] }[] =>
+  categoriesOf(blocks).flatMap((c) => paletteOf(blocks, c)).map((block) => ({ block, operations: block.integration === 'core' ? [] : operationsShown(blocks, '', block) }))
+
 /** The operations of a device block that fit the search and that a device of the project runs. */
 const operationsShown = (blocks: BlocksState, query: string, block: BlockType): readonly Variant[] =>
   variantsShown(query, block).filter((v) => hasMatchingDevice(blocks.devices, block, v.id))
@@ -35,21 +45,29 @@ const operationsShown = (blocks: BlocksState, query: string, block: BlockType): 
  * block (a second click on it puts it back): the next click on the canvas places it there. A drag onto the canvas places it where
  * it is let go.
  */
-export function BlockPalette({ blocks }: { blocks: BlocksState }) {
+export function BlockPalette({ blocks, unfolded = false, shows }: {
+  blocks: BlocksState
+  /** Every folder starts open. */
+  unfolded?: boolean
+  /** A block that was asked for from elsewhere, anew with every object: its category and its folder open. */
+  shows?: { readonly block: string } | undefined
+}) {
   const [query, setQuery] = useState('')
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(unfolded ? blocks.catalog.blocks.map((b) => b.id) : []))
+  useEffect(() => {
+    if (!shows) return
+    setQuery('')
+    setCollapsed(new Set())
+    setOpen((o) => new Set(o).add(shows.block))
+  }, [shows])
   const flip = (set: ReadonlySet<string>, key: string) => {
     const next = new Set(set)
     if (!next.delete(key)) next.add(key)
     return next
   }
-  const groups = blocks.catalog.categories()
-  const categories = CATEGORY_ORDER.filter((c) => groups.has(c))
-  const listed = (category: Category) => [...(groups.get(category) ?? [])]
-    .filter((b) => hasMatchingDevice(blocks.devices, b))
-    .sort((a, b) => a.order - b.order || a.alias.localeCompare(b.alias))
-    .filter((b) => blockMatches(query, b))
+  const categories = categoriesOf(blocks)
+  const listed = (category: Category) => paletteOf(blocks, category).filter((b) => blockMatches(query, b))
 
   // Every entry a search can pick, in the order shown: the best one is marked and Enter adds it.
   const entries = categories.flatMap((c) => listed(c).flatMap((b) => (b.variants.length && b.integration !== 'core'

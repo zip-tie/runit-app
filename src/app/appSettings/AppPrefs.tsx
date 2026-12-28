@@ -28,7 +28,8 @@ export interface AppPrefs {
   setBuiltInEdits(on: boolean): void
 }
 
-const Prefs = createContext<AppPrefs>({ theme: 'dark', setTheme: () => undefined, accent: 'orange', setAccent: () => undefined, zoom: { zoom: undefined, setZoom: () => undefined }, sliders: true, switches: true, builtInEdits: false, setSliders: () => undefined, setSwitches: () => undefined, setBuiltInEdits: () => undefined })
+/** For a screen drawn outside the app's tree (find/picture.tsx). */
+export const Prefs = createContext<AppPrefs>({ theme: 'dark', setTheme: () => undefined, accent: 'orange', setAccent: () => undefined, zoom: { zoom: undefined, setZoom: () => undefined }, sliders: true, switches: true, builtInEdits: false, setSliders: () => undefined, setSwitches: () => undefined, setBuiltInEdits: () => undefined })
 
 export const useAppPrefs = (): AppPrefs => useContext(Prefs)
 

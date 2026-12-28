@@ -10,13 +10,21 @@ export interface SearchField {
 }
 
 interface IndexedField {
-  readonly words: readonly string[]
+  /** By their place in the index's words. */
+  readonly words: readonly number[]
   readonly weight: number
 }
 
 export interface SearchIndex<T> {
   readonly entries: readonly { readonly item: T; readonly fields: readonly IndexedField[] }[]
+  /** Every word once, in however many texts it is: a word of a query is held against each a single time. */
+  readonly words: readonly string[]
+  /** How well the words asked for lately fit each of them. */
+  readonly fits: Map<string, Float32Array>
 }
+
+/** So many words are remembered: a query while it is typed, letter by letter. */
+const FITS_KEPT = 64
 
 /** What people say, and the words the elements have for it. */
 const MEANS: Readonly<Record<string, readonly string[]>> = {
@@ -71,19 +79,36 @@ const fit = (query: string, word: string): number => {
   return word.length > query.length && nearly(query, word.slice(0, query.length), 1) ? 0.3 : 0
 }
 
-export const searchIndex = <T>(items: readonly T[], fields: (item: T) => readonly SearchField[]): SearchIndex<T> => ({
-  entries: items.map((item) => ({ item, fields: fields(item).map(({ text, weight }) => ({ words: wordsOf(text), weight })) })),
-})
+export const searchIndex = <T>(items: readonly T[], fields: (item: T) => readonly SearchField[]): SearchIndex<T> => {
+  const places = new Map<string, number>()
+  const placeOf = (word: string): number => {
+    const known = places.get(word)
+    if (known !== undefined) return known
+    places.set(word, places.size)
+    return places.size - 1
+  }
+  const entries = items.map((item) => ({ item, fields: fields(item).map(({ text, weight }) => ({ words: wordsOf(text).map(placeOf), weight })) }))
+  return { entries, words: [...places.keys()], fits: new Map() }
+}
 
-const scoreOf = (query: string, fields: readonly IndexedField[]): number => {
+const fitsOf = ({ words, fits }: Pick<SearchIndex<unknown>, 'words' | 'fits'>, query: string): Float32Array => {
+  const known = fits.get(query)
+  if (known) return known
+  const made = Float32Array.from(words, (word) => fit(query, word))
+  if (fits.size >= FITS_KEPT) fits.delete(fits.keys().next().value!)
+  fits.set(query, made)
+  return made
+}
+
+const scoreOf = (fits: Float32Array, fields: readonly IndexedField[]): number => {
   let best = 0
   for (const { words, weight } of fields) {
-    for (const word of words) best = Math.max(best, fit(query, word) * weight)
+    for (const word of words) best = Math.max(best, fits[word]! * weight)
   }
   return best
 }
 
-/** An item is found with this share of the best one's score. */
+/** An item is found with this share of the best one's score, where nobody says another. */
 const LEAST_SHARE = 0.25
 
 export interface SearchResult<T> {
@@ -92,13 +117,18 @@ export interface SearchResult<T> {
   readonly words: readonly string[]
 }
 
-/** The items for `query`, the best first; those that fit equally stay in their order. A query that says nothing: all of them. */
-export const search = <T>({ entries }: SearchIndex<T>, query: string): SearchResult<T> => {
+/** `index`: one, or several searched as one. `share`: what an item needs of the best one's score. The items for `query`, the best first; those that fit equally stay in their order. A query that says nothing: all of them. */
+export const search = <T>(index: SearchIndex<T> | readonly SearchIndex<T>[], query: string, share = LEAST_SHARE): SearchResult<T> => {
+  const parts = 'fits' in index ? [index] : index
+  const entries = parts.flatMap((part) => part.entries)
   const telling = [...new Set(plain(query).split(/[^\p{L}\p{N}-]+/u).filter((w) => w !== '' && !EMPTY.has(w)))]
   if (telling.length === 0) return { items: entries.map((e) => e.item), words: [] }
   const table = telling.map((word) => {
     const said = MEANS[word] ?? []
-    const scores = entries.map(({ fields }) => Math.max(scoreOf(word, fields), ...said.map((w) => 0.8 * scoreOf(w, fields))))
+    const scores = parts.flatMap((part) => {
+      const [own, ...others] = [word, ...said].map((w) => fitsOf(part, w)) as [Float32Array, ...Float32Array[]]
+      return part.entries.map(({ fields }) => others.reduce((best, fits) => Math.max(best, 0.8 * scoreOf(fits, fields)), scoreOf(own, fields)))
+    })
     return { word, said, scores, known: scores.some((s) => s > 0) }
   })
   const known = table.filter((row) => row.known)
@@ -109,7 +139,7 @@ export const search = <T>({ entries }: SearchIndex<T>, query: string): SearchRes
     .map(({ item, scores }) => ({ item, score: scores.reduce((a, b) => a + b, 0) }))
     .sort((a, b) => b.score - a.score)
   // One that only mentions the words somewhere is no answer beside one that is about them.
-  const least = (found[0]?.score ?? 0) * LEAST_SHARE
+  const least = (found[0]?.score ?? 0) * share
   return { items: found.filter((f) => f.score >= least).map((f) => f.item), words: known.flatMap((row) => [row.word, ...row.said]) }
 }
 

@@ -19,14 +19,14 @@ import type { CanvasPart } from './wiring'
 export const Drawing = memo(function Drawing({ svg, share = 0, lamps }: { svg: string; share?: number; lamps?: readonly string[] | undefined }) {
   const host = useRef<SVGGElement>(null)
   // The markup is a package's own, held to an allow-list (partLibrary.ts), and the app's pieces.
-  useLayoutEffect(() => { host.current!.innerHTML = svg }, [svg])
+  const markup = useMemo(() => ({ __html: svg }), [svg])
   useLayoutEffect(() => {
     for (const el of host.current!.querySelectorAll<SVGElement>('[data-turn]')) el.style.transform = turnOf(el.getAttribute('data-turn')!, share)
   }, [svg, share])
   useLayoutEffect(() => {
     host.current!.querySelectorAll<SVGElement>('.part-lamp').forEach((el, i) => { el.style.fill = lamps?.[i] ?? '' })
   }, [svg, lamps])
-  return <g ref={host} className="wiring-drawing" />
+  return <g ref={host} className="wiring-drawing" dangerouslySetInnerHTML={markup} />
 })
 
 /** The drawing's own corner once it is turned, and its turn. */

@@ -8,18 +8,16 @@ const GAMMA = 2.2
 const noChange = () => () => undefined
 
 /** The picture of a device of the simulated board that is a display; undefined when it is none, or not on the board. */
-export const useSimDisplay = (hardware: SimHardware | undefined, device: number | undefined): SimControl | undefined =>
-  useSyncExternalStore(
-    useCallback((changed: () => void) => hardware?.subscribe(changed) ?? noChange(), [hardware]),
-    () => (hardware && device !== undefined ? simDisplay(hardware.controls, device) : undefined),
-  )
+export const useSimDisplay = (hardware: SimHardware | undefined, device: number | undefined): SimControl | undefined => {
+  const now = () => (hardware && device !== undefined ? simDisplay(hardware.controls, device) : undefined)
+  return useSyncExternalStore(useCallback((changed: () => void) => hardware?.subscribe(changed) ?? noChange(), [hardware]), now, now)
+}
 
 /** What a display shows now; a new object for each change. */
-export const useSimPicture = (hardware: SimHardware | undefined, control: SimControl | undefined): SimPicture | undefined =>
-  useSyncExternalStore(
-    useCallback((changed: () => void) => hardware?.subscribePictures(changed) ?? noChange(), [hardware]),
-    () => (control ? hardware?.picture(control.id) : undefined),
-  )
+export const useSimPicture = (hardware: SimHardware | undefined, control: SimControl | undefined): SimPicture | undefined => {
+  const now = () => (control ? hardware?.picture(control.id) : undefined)
+  return useSyncExternalStore(useCallback((changed: () => void) => hardware?.subscribePictures(changed) ?? noChange(), [hardware]), now, now)
+}
 
 /** What a simulated display shows: the pixels the board sent, as bright as its backlight. One pixel high it is an LED strip: a pixel an LED. */
 export function DisplayPicture({ hardware, control }: { hardware: SimHardware; control: SimControl }) {

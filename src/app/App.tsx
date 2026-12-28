@@ -1,4 +1,4 @@
-import { ArrowLeftRight, CircleHelp, PanelLeft, PanelRight, Redo2, SlidersHorizontal, Trash2, Undo2, Workflow, RefreshCw } from 'lucide-react'
+import { ArrowLeftRight, CircleHelp, Search, PanelLeft, PanelRight, Redo2, SlidersHorizontal, Trash2, Undo2, Workflow, RefreshCw } from 'lucide-react'
 import { bundledServiceCatalog, getRuntimeBundle, mqttMac, RunitLink } from '@backend'
 import type { CatalogEntry, LinkState } from '@backend'
 import { ErrorToastProvider, HelpOverlay, ScreenNote, SegmentedSwitch, useErrorToast } from '@ui/components'
@@ -20,6 +20,7 @@ import { DocsScreen } from './docs/DocsScreen'
 import { useDocs } from './docs/useDocs'
 import { LibraryExplorer } from './library/LibraryExplorer'
 import { LibraryScreen } from './library/LibraryScreen'
+import type { LibraryScreenProps } from './library/LibraryScreen'
 import { useLibraryState } from './library/libraryStore'
 import { withPackagesUsed } from './library/projectPackages'
 import { useBoardPackages } from './library/useBoardPackages'
@@ -52,11 +53,11 @@ import { BoardProfileScreen } from './devices/BoardProfileScreen'
 import { powerSettingsOf } from './settings/settings'
 import { setProviderName, useBoardSettings } from './settings/useBoardSettings'
 import { AppSettingsScreen } from './appSettings/AppSettingsScreen'
-import { useAppPrefs } from './appSettings/AppPrefs'
+import { Prefs, useAppPrefs } from './appSettings/AppPrefs'
 import { READ_REPLACES, SettingsScreen, SettingsSection } from './settings/SettingsScreen'
 import { FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER } from './settings/gatt'
 import { MqttChannelsSection } from './settings/MqttChannelsCard'
-import { APP_TAB, BLUETOOTH_TAB, BOARDS_TAB, DISPLAY_TAB, FIRMWARE_TAB, I2C_TAB, interfaceTab, POWER_TAB, SPI_TAB, UART_TAB, WIFI_MQTT_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn } from './project/ProjectTabs'
+import { APP_TAB, BLUETOOTH_TAB, BOARDS_TAB, DISPLAY_TAB, FIRMWARE_TAB, I2C_TAB, interfaceTab, POWER_TAB, SPI_TAB, UART_TAB, WIFI_MQTT_TAB, PROJECT_TAB, ProjectTabs, projectSections, projectTabs, sectionsOn } from './project/ProjectTabs'
 import { WifiMqttScreen } from './wifi/WifiMqttScreen'
 import { DisplayScreen } from './display/DisplayScreen'
 import { useLinkedBoards } from './linkedBoards/useLinkedBoards'
@@ -121,6 +122,9 @@ import { RemotePalette } from './remote/RemotePalette'
 import { useRemoteDrive, useRemotePanel, useRemoteWriter, useWidgetLibrary } from './remote/useRemote'
 import { useFullscreen } from './remote/useFullscreen'
 import { useRestBoard, useRestRequest } from './remote/useRestBoard'
+import { FindPanel } from './find/FindPanel'
+import type { FindKept } from './find/FindPanel'
+import type { FindSources, Lists } from './find/places'
 import { ScreensExplorer } from './screens/ScreensExplorer'
 import { WidgetPalette } from './screens/WidgetPalette'
 import { BoardPicture } from './screens/BoardPicture'
@@ -356,7 +360,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const behind = connected.board !== undefined && !direct
   /** It runs a power manager: read from the connected board; a linked one is taken to. */
   const powerRuns = !direct || connected.read?.power === true
-  const { theme } = useAppPrefs()
+  const prefs = useAppPrefs()
+  const { theme } = prefs
   const runSettings = useRunSettings()
   const [usedIds] = useState(() => new UsedIds())
   useEffect(() => usedIds.add(project.project.program), [usedIds, project.project.program])
@@ -378,7 +383,16 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const [codeMode, setCodeMode] = usePersistedChoice<ScreenMode>('runit.code.mode', SCREEN_MODES, 'details')
   // The bug button's panel (debug) takes the right panel the way the connection does; one covers the other.
   const [debugOpen, setDebugOpen] = useState(false)
-  const covered = connectionOpen || debugOpen
+  // So does the search over the app (find/).
+  const [findOpen, setFindOpen] = useState(false)
+  const findKept = useRef<FindKept>({ query: '', read: new Map(), indexes: new Map() })
+  /** Ctrl+K while it is open: the letters go to it again. */
+  const [findAsked, setFindAsked] = useState(0)
+  /** The block the search leads to in the palette. */
+  const [shownBlock, setShownBlock] = useState<{ readonly block: string }>()
+  const covered = connectionOpen || debugOpen || findOpen
+  /** Shows the details again in the right panel. */
+  const uncover = () => { setConnectionOpen(false); setDebugOpen(false); setFindOpen(false) }
   // Help mode for this session: notes over the fields and buttons of the screen (HelpOverlay).
   const [help, setHelp] = useState(false)
   const boardProfile = useBoardProfile(project, showError)
@@ -575,11 +589,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return
       if (event.key.toLowerCase() === 'k' && !event.shiftKey) {
         event.preventDefault()
-        if (view !== 'Library') { setProfileMode(false); showView('Library') }
-        elements.show('all')
-        // The field focuses itself when it comes up; one that is there already is focused here.
-        elementSearch.current?.focus()
-        elementSearch.current?.select()
+        openFind(true)
         return
       }
       if (isTyping(event)) return
@@ -660,7 +670,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   })
   const pinContext = { devices: devices.devices, board: devices.board }
   const nameOf = (id: number) => devices.devices.find((d) => d.id === id)?.name ?? 'Board'
-  const settingsCards = tabSettings.map((s) => <SettingsSection key={s.service.id} {...(projectTab === POWER_TAB ? {} : { title: projectTab === BLUETOOTH_TAB ? 'Your own Bluetooth channels' : s.title })} section={s} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} routing={routing} />)
+  const settingsCardsOn = (tab: string) => sectionsOn(settingTabs, tab).map((s) => <SettingsSection key={s.service.id} {...(tab === POWER_TAB ? {} : { title: tab === BLUETOOTH_TAB ? 'Your own Bluetooth channels' : s.title })} section={s} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} routing={routing} />)
   // The Devices view's test panel: the selected device's operations, in the details panel while the connection is not open there.
   const testDevice = view === 'Devices' ? ed.selectedDevice : undefined
   /** Whether the selected device may go: not the board's own, nor one known elsewhere, nor one of a locked profile. */
@@ -691,18 +701,18 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const onCanvas = onCodeCanvas || onDevicesCanvas || view === 'Screens' || view === 'Remote'
   const toggleDetails = (block?: string) => {
     const showing = panels.rightOpen && !covered && detailsKey !== undefined && (block === undefined || codeBlock === block)
-    setConnectionOpen(false); setDebugOpen(false)
+    uncover()
     panels.setRightOpen(!showing)
   }
   const details = { any: detailsKey !== undefined, shown: panels.rightOpen && !covered && detailsKey !== undefined, toggle: () => toggleDetails() }
   // A double-click on a screen's object opens its details: the press before it has selected it already, so a toggle would hide them.
   const openDetails = () => {
-    setConnectionOpen(false); setDebugOpen(false)
+    uncover()
     panels.setRightOpen(true)
   }
   useEffect(() => {
     if (detailsKey === undefined || onCanvas) return
-    setConnectionOpen(false); setDebugOpen(false)
+    uncover()
     panels.setRightOpen(true)
   }, [detailsKey])
   useEffect(() => {
@@ -716,7 +726,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // or the debug panel (a new selection does it by itself, above).
   const showDeviceTest = () => {
     if (testDevice === undefined || (panels.rightOpen && !covered)) return
-    setConnectionOpen(false); setDebugOpen(false)
+    uncover()
     panels.setRightOpen(true)
   }
 
@@ -724,7 +734,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const { tone, Icon: LinkIcon, title: linkTitle } = linkView(main)
   // The details panel is open only while it has something to show (so far the connection panel); closing that collapses it.
   const closeDetails = () => {
-    setConnectionOpen(false); setDebugOpen(false)
+    uncover()
     panels.setRightOpen(false)
   }
   // A click outside the open right panel closes it, except in Devices and the board profile (the chosen device's test stays beside it); a menu,
@@ -742,7 +752,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const openConnection = () => {
     // Open over the test panel: closing it goes back to the test panel.
     if (connectionOpen && panels.rightOpen) return detailsKey !== undefined ? setConnectionOpen(false) : closeDetails()
-    setDebugOpen(false)
+    uncover()
     setConnectionOpen(true)
     panels.setRightOpen(true)
     frame.widenRight()
@@ -750,8 +760,16 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // The bug button: its panel opens in the right panel (a second press closes it, back to what was there).
   const openDebug = () => {
     if (debugOpen && panels.rightOpen) return detailsKey !== undefined ? setDebugOpen(false) : closeDetails()
-    setConnectionOpen(false)
+    uncover()
     setDebugOpen(true)
+    panels.setRightOpen(true)
+    frame.widenRight()
+  }
+  /** The search over the app: with its button it opens and closes, with Ctrl+K it opens, or takes the letters again. */
+  const openFind = (stays = false) => {
+    if (findOpen && panels.rightOpen) return stays ? setFindAsked((n) => n + 1) : detailsKey !== undefined ? setFindOpen(false) : closeDetails()
+    uncover()
+    setFindOpen(true)
     panels.setRightOpen(true)
     frame.widenRight()
   }
@@ -767,7 +785,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const shownRunButtons = profileMode ? (view === 'Devices' || view === 'Project' ? 2 : 1) : view === 'Code' ? 4 : 2
   const frame = panels.fit({
     leftButtons: leftViews(profileMode).length + 1,
-    rightButtons: 4 + shownRunButtons + (profileMode ? 0 : 1) + (choices.length > 0 ? 1 : 0),
+    rightButtons: 5 + shownRunButtons + (profileMode ? 0 : 1) + (choices.length > 0 ? 1 : 0),
     pills: (behind ? 1 : 0) + (profileMode ? 1 : 0),
   })
   // The button that switches a view between its lists and its drawing: Code's and Devices' own.
@@ -800,6 +818,11 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   )
   // Every mistake that keeps a Write off the board, before it is pressed (the same two pages).
   const problemsCard = ed.problems.length > 0 && <WriteProblems problems={ed.problems} />
+  const findButton = (
+    <ToolbarButton selected={findOpen && panels.rightOpen} label="Search the app" help="Finds anything in the app: a block, a setting, a device, a page of the docs. It shows where each is, and a click goes there (Ctrl+K)." title="Search the app (Ctrl+K)" pressed={findOpen && panels.rightOpen} onClick={() => openFind()}>
+      <Search aria-hidden="true" />
+    </ToolbarButton>
+  )
   // The Console's tab, on the right beside Run: its red dot blinks while an error is not read.
   const consoleButton = (
     <ViewButton name="Console" selected={leftView === 'Console'} unread={unread} onSelect={() => { setView('Console'); openLeft() }} onOpenTab={openInTab && (() => openInTab('Console'))} />
@@ -808,6 +831,191 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const remoteButton = !profileMode && (
     <ViewButton name="Remote" selected={leftView === 'Remote'} onSelect={() => { setView('Remote'); openLeft() }} onOpenTab={openInTab && (() => openInTab('Remote'))} />
   )
+
+  const libraryProps: LibraryScreenProps = {
+    state: elements, docs, board: boardPackages, connected: state === 'connected', blocks: code.engine.catalog.blocks, search: elementSearch,
+    onAdd: addElement, onOpenDevice: (device) => openDevice({ kind: 'device', id: device.id }), onError: showError,
+  }
+  const debugPanel = (
+    <DebugPanel settings={runSettings} canStart={vm.canWatch} stale={vm.stale} running={vm.running} stepping={vm.stepping} watching={vm.live.mode === 'debug'} {...(vm.progress ? { progress: vm.progress } : {})}
+                {...(state !== 'connected' ? { why: 'Connect the board to debug the program.' } : {})}
+                onStart={() => void vm.run('debug', runSettings.slow, runSettings.stepping, runSettings.stepMs)} onStepping={(how) => void vm.control(how === 'continuous' ? 'normal' : how === 'loop' ? 'scan' : 'block')}
+                onNext={() => void vm.control(vm.stepping === 'step' ? 'next' : 'once')} onRewind={() => void vm.control('restart')} onSlow={(f) => void vm.slowTo(f, runSettings.stepMs)} onStepMs={(ms) => void vm.slowTo(runSettings.slow, ms)} />
+  )
+  const connectionPanel = <ConnectionPanel main={main} {...(connected.board !== undefined && connectedName ? { own: { board: connected.board, name: connectedName } } : {})} linked={linkedRows} shown={id} onShow={onShow} auto={auto} onAuto={onAuto} nameOf={direct ? devices.nameOf : () => undefined} pinAbout={direct ? pinWord : () => undefined} />
+
+  /** What the left panel lists in a view, `tab`: of a Project page. The search draws the same in its pictures (find/). */
+  const shownLists: Lists = { code: codePalette, screens: screenPalette }
+  const leftOf = (of: ViewName, tab: string, lists = shownLists) => (
+    of === 'Project'
+    ? (
+      <>
+        <div className="project-cards">
+          <SummaryCard kind="project" name={projectName} {...(choices.length > 0 ? { board: shownName } : {})} selected={!profileMode && tab === PROJECT_TAB} onOpen={() => openSummary(false)} />
+          <SummaryCard kind="profile" name={boardProfile.project.name} selected={profileMode && tab === PROJECT_TAB} onOpen={() => openSummary(true)} />
+        </div>
+        <ProjectTabs sections={settingTabs} state={boardSettings} free={interfaceFree} tab={tab} onTab={setProjectTab} profile={profileMode} />
+      </>
+    )
+    : of === 'Code'
+    ? (
+      <div className="code-left">
+        <div className="code-palette-switch"><SegmentedSwitch label="The left panel lists" value={lists.code} options={CODE_PALETTES} onChange={setCodePalette} /></div>
+        <div className="code-left-list">{lists.code === 'blocks' ? <BlockPalette blocks={blocks} unfolded={lists.unfolded === true} shows={lists.unfolded ? undefined : shownBlock} /> : <VariablesExplorer code={code} />}</div>
+      </div>
+    )
+    : of === 'Screens'
+    ? (
+      <div className="code-left">
+        <div className="code-palette-switch"><SegmentedSwitch label="The left panel lists" value={lists.screens} options={SCREEN_PALETTES} onChange={setScreenPalette} /></div>
+        <div className="code-left-list">
+          {lists.screens === 'vm'
+            ? <ScreenDataExplorer code={code} program={project.project.program} others={others} catalog={code.engine.catalog} picked={pickedScreenSource} onPick={setPickedScreenSource} />
+            : lists.screens === 'widgets' ? <WidgetPalette state={screens} /> : <ScreensExplorer state={screens} />}
+        </div>
+      </div>
+    )
+    : of === 'Remote'
+    ? <RemotePalette state={remotePanel} />
+    : of === 'Library'
+    ? <LibraryExplorer state={elements} board={boardPackages} connected={state === 'connected'} onError={showError} />
+    : of === 'Docs'
+    ? <DocsExplorer state={docs} />
+    : of === 'Devices' && profileMode
+    ? <DevicesExplorer key="board-profile" state={boardEditor} {...deviceRows} />
+    : of === 'Devices'
+    ? <DevicesExplorer state={devices} onOpenRemoteDevice={openRemoteDevice} {...deviceRows} />
+    : (
+      <div className="code-left">
+        <div className="code-palette-switch"><SegmentedSwitch label="What the console shows" value={consoleShow} options={CONSOLE_TABS} onChange={setConsoleShow} /></div>
+        <div className="code-left-list">
+          <ConsoleExplorer state={board} jumps={jumps} subject={consoleSubject} onSubject={setConsoleSubject}>
+            <CountersSection services={devices.services} connected={state === 'connected'} active={active} />
+          </ConsoleExplorer>
+        </div>
+      </div>
+    )
+  )
+  /** The main screen of a view. */
+  const screenOf = (of: ViewName, tab: string, lists = shownLists) => {
+    const [section] = sectionsOn(settingTabs, tab)
+    return (
+    of === 'Console'
+      ? <ConsoleScreen state={board} jumps={jumps} show={consoleShow} subject={consoleSubject} onSubject={setConsoleSubject} />
+      : of === 'Library'
+      ? <LibraryScreen {...libraryProps} />
+      : of === 'Docs'
+      ? <DocsScreen state={docs} />
+      : of === 'Devices' && profileMode
+      ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={boardEditor} onOpenLibrary={openLibrary} /></div>
+      : of === 'Devices' && onDevicesCanvas
+      ? <WiringCanvas state={wiring} devices={devices} desk={desk} {...(simBoard ? { hardware: simBoard } : {})} {...(removeSelected ? { onRemove: removeSelected } : {})} onOpenDetails={openDetails} />
+      : of === 'Devices'
+      ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={devices} onOpenLibrary={openLibrary} onOpenRemoteDevice={openRemoteDevice} onOpenBoards={() => { openTab(BOARDS_TAB) }} /></div>
+      : of === 'Code' && codeMode === 'details'
+      ? (lists.code === 'blocks' ? <BlocksList blocks={blocks} /> : <VariablesEditor code={pickVariable} />)
+      : of === 'Remote'
+      ? <RemoteGrid state={remotePanel} drive={remote} screen={remoteScreen} bar={<RemoteBar state={remotePanel} drive={remote} screen={remoteScreen} safe={vm.safe !== undefined} stop={safeStopButton} />} onOpenDetails={openDetails} />
+      : of === 'Screens' && pictured && simDisplay && screens.display
+      ? <BoardPicture hardware={pictured} control={simDisplay} name={screens.display.name} />
+      : of === 'Screens'
+      ? <ScreenCanvas state={screens} program={project.project.program} others={others} catalog={code.engine.catalog} onOpenDisplay={() => openTab(DISPLAY_TAB)} onOpenDetails={openDetails} />
+      : of === 'Code'
+      ? <CanvasSurface blocks={blocks} picked={pickedPath} onPickedUsed={() => code.select(undefined)} onToggleDetails={toggleDetails} />
+      : of === 'Project' && tab === APP_TAB
+        ? <AppSettingsScreen />
+      : of === 'Project' && (tab === UART_TAB || tab === I2C_TAB || tab === SPI_TAB)
+        ? <InterfacesScreen key={tab} kind={tab === UART_TAB ? 'uart' : tab === I2C_TAB ? 'i2c' : 'spi'} project={project} profile={boardEditor} devices={devices} link={link} connected={state === 'connected'}
+            {...(profileMode ? { inProfile: boardProfile } : {})}
+            onOpenDevice={(id) => {
+              const target = devices.devices.find((d) => d.id === id)
+              if (target?.type?.contracts.includes('DISPLAY')) { openTab(DISPLAY_TAB); return }
+              openDevice({ kind: 'device', id })
+            }}
+            routing={routing} registry={providers} onProviderName={(id, name) => setProviderName(project, id, name)}
+            remotes={remotes} />
+      : of === 'Project' && tab === POWER_TAB
+        ? <PowerDisplayScreen
+            running={powerRuns}
+            onRunning={(running) => { if (direct) connected.onPowerRuns(running) }}
+            project={project}
+            services={devices.services}
+            board={devices.board}
+            devices={devices.devices}
+            connected={state === 'connected'}
+            settings={settingsCardsOn(tab)}
+            settingsBusy={boardSettings.busy !== undefined}
+            onReadSettings={section ? () => boardSettings.read(section) : undefined}
+            onRefreshSettings={() => boardSettings.refresh()}
+            explain={devices.explain}
+          />
+      : of === 'Project' && tab === DISPLAY_TAB
+        ? <DisplayScreen devices={profileMode ? boardEditor : devices} owner={profileMode ? profilePart : project} profileMode={profileMode} locked={profileMode && boardProfile.current.locked} {...(simBoard ? { hardware: simBoard } : {})} />
+      : of === 'Project' && tab.startsWith('settings:') && section
+        ? <SettingsScreen section={section} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />
+      : of === 'Project' && tab === FIRMWARE_TAB
+        ? <FirmwareScreen state={firmware} connected={state === 'connected'} />
+      : tab === BLUETOOTH_TAB
+          ? <BluetoothScreen registry={providers} routing={routing} inProject={ownChannels} onName={(id, name) => setProviderName(project, id, name)} channels={settingsCardsOn(tab)} />
+          : tab === WIFI_MQTT_TAB
+          ? <WifiMqttScreen link={link} catalog={devices.services.catalog} connected={state === 'connected'} main={main} direct={direct}
+              wifi={project.project.wifi} onWifi={(wifi) => project.edit((p) => ({ ...p, wifi }), 'wifi')} refresh={wifiReads}
+              connection={<>
+                <ConnectionCard connection="mqtt" routing={routing} registry={providers} />
+                <OtherProviders providers={routing.snapshot.providers.filter((p) => p.type === PROV_TYPE.mqtt && !ownProvider(p.id) && !ownChannels.has(p.id))} routing={routing} registry={providers} onName={(id, name) => setProviderName(project, id, name)} />
+              </>}
+              channels={<MqttChannelsSection state={boardSettings} registry={providers} routing={routing} />} />
+          : tab === BOARDS_TAB
+          ? <BoardsScreen
+              project={project}
+              connected={connected}
+              remotes={remotes}
+              linked={linked}
+              reach={reach}
+              connection={main}
+              catalog={devices.catalog}
+              onOpenBoard={onShow}
+              onOpenOn={onOpenOn}
+            />
+          : profileMode
+          ? <BoardProfileScreen profile={boardProfile} notice={<>{mismatchNotice}{problemsCard}</>} />
+          : <ProjectScreen project={project} onOpenBoard={onShow} notice={<>{storageProblem && <ScreenNote>{storageProblem}</ScreenNote>}{mismatchNotice}{problemsCard}</>} />
+    )
+  }
+
+  // What the search looks through: only while it is open. The place it leads to is shown whole, its list on the left.
+  const goTo = (next: ViewName, list = false) => {
+    pages.show(undefined)
+    setProfileMode(false)
+    setView(next)
+    // In a narrow window the list takes the place of the search only where it is the list that is looked for.
+    if (list || frame.leftFits) openLeft()
+  }
+  const findSources: FindSources | undefined = findOpen ? {
+    strip: (of) => <ViewTabs view={of} onView={() => undefined} profile={profileMode} />, left: leftOf, centre: screenOf,
+    tabs: projectTabs(settingTabs), home: PROJECT_TAB, blocks, code, devices, wiring, screens, remote: remotePanel, docs, connection: connectionPanel, debug: debugPanel, library: libraryProps,
+    round: (node) => (
+      <ErrorToastProvider><Prefs.Provider value={prefs}><ConsoleContext.Provider value={{ console: board, jumps }}><LiveContext.Provider value={live}>{node}</LiveContext.Provider></ConsoleContext.Provider></Prefs.Provider></ErrorToastProvider>
+    ),
+    go: {
+      view: goTo,
+      tab: (tab) => { goTo('Project'); setProjectTab(tab) },
+      palette: (block) => { goTo('Code', true); setCodePalette('blocks'); if (block !== undefined) setShownBlock({ block }) },
+      variables: (variable) => { goTo('Code', true); setCodePalette('variables'); if (variable !== undefined) pickVariable.select(variable) },
+      block: (block) => { goTo('Code'); setCodePalette('blocks'); blocks.select(block) },
+      canvas: () => { goTo('Devices'); setDevicesMode('canvas') },
+      device: (device) => { goTo('Devices'); devices.select({ kind: 'device', id: device }) },
+      action: (action) => { goTo('Devices'); devices.select({ kind: 'action', id: action }) },
+      element: (type) => { goTo('Library'); elements.open(type === undefined ? { kind: 'shelf' } : { kind: 'element', id: type }) },
+      screens: (list) => { goTo('Screens', true); setScreenPalette(list) },
+      connection: openConnection,
+      debug: openDebug,
+    },
+  } : undefined
+  // The search asks for them when it opens and when it goes somewhere: what happens on the board meanwhile does not draw it anew.
+  const findNow = useRef(findSources)
+  findNow.current = findSources
+  const findPanel = findOpen && <FindPanel sources={findNow} kept={findKept} asked={findAsked} />
 
   return (
     <ConsoleContext.Provider value={{ console: board, jumps }}>
@@ -825,54 +1033,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
           ? (
             // What is chosen here shows in the centre, also when a page of the web is over it.
             <div className="side-panel-body" onPointerDownCapture={() => setCentre(undefined)} onClick={() => pages.show(undefined)}>
-              {leftView === 'Project'
-                ? (
-                  <>
-                    <div className="project-cards">
-                      <SummaryCard kind="project" name={projectName} {...(choices.length > 0 ? { board: shownName } : {})} selected={!profileMode && projectTab === PROJECT_TAB} onOpen={() => openSummary(false)} />
-                      <SummaryCard kind="profile" name={boardProfile.project.name} selected={profileMode && projectTab === PROJECT_TAB} onOpen={() => openSummary(true)} />
-                    </div>
-                    <ProjectTabs sections={settingTabs} state={boardSettings} free={interfaceFree} tab={projectTab} onTab={setProjectTab} profile={profileMode} />
-                  </>
-                )
-                : leftView === 'Code'
-                ? (
-                  <div className="code-left">
-                    <div className="code-palette-switch"><SegmentedSwitch label="The left panel lists" value={codePalette} options={CODE_PALETTES} onChange={setCodePalette} /></div>
-                    <div className="code-left-list">{codePalette === 'blocks' ? <BlockPalette blocks={blocks} /> : <VariablesExplorer code={code} />}</div>
-                  </div>
-                )
-                : leftView === 'Screens'
-                ? (
-                  <div className="code-left">
-                    <div className="code-palette-switch"><SegmentedSwitch label="The left panel lists" value={screenPalette} options={SCREEN_PALETTES} onChange={setScreenPalette} /></div>
-                    <div className="code-left-list">
-                      {screenPalette === 'vm'
-                        ? <ScreenDataExplorer code={code} program={project.project.program} others={others} catalog={code.engine.catalog} picked={pickedScreenSource} onPick={setPickedScreenSource} />
-                        : screenPalette === 'widgets' ? <WidgetPalette state={screens} /> : <ScreensExplorer state={screens} />}
-                    </div>
-                  </div>
-                )
-                : leftView === 'Remote'
-                ? <RemotePalette state={remotePanel} />
-                : leftView === 'Library'
-                ? <LibraryExplorer state={elements} board={boardPackages} connected={state === 'connected'} onError={showError} />
-                : leftView === 'Docs'
-                ? <DocsExplorer state={docs} />
-                : leftView === 'Devices' && profileMode
-                ? <DevicesExplorer key="board-profile" state={boardEditor} {...deviceRows} />
-                : leftView === 'Devices'
-                ? <DevicesExplorer state={devices} onOpenRemoteDevice={openRemoteDevice} {...deviceRows} />
-                : (
-                  <div className="code-left">
-                    <div className="code-palette-switch"><SegmentedSwitch label="What the console shows" value={consoleShow} options={CONSOLE_TABS} onChange={setConsoleShow} /></div>
-                    <div className="code-left-list">
-                      <ConsoleExplorer state={board} jumps={jumps} subject={consoleSubject} onSubject={setConsoleSubject}>
-                        <CountersSection services={devices.services} connected={state === 'connected'} active={active} />
-                      </ConsoleExplorer>
-                    </div>
-                  </div>
-                )}
+              {leftOf(leftView, projectTab)}
             </div>
           )
           : <div className="side-panel-icons"><ViewTabs view={leftView} onView={(next) => { showView(next); if (next === leftView || next !== 'Screens' || !pictured) openLeft() }} onOpenTab={openInTab} profile={profileMode} /></div>}
@@ -941,87 +1102,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
             </>
           }
         >
-          {view === 'Console'
-            ? <ConsoleScreen state={board} jumps={jumps} show={consoleShow} subject={consoleSubject} onSubject={setConsoleSubject} />
-            : view === 'Library'
-            ? <LibraryScreen state={elements} docs={docs} board={boardPackages} connected={state === 'connected'} blocks={code.engine.catalog.blocks} search={elementSearch}
-                onAdd={addElement} onOpenDevice={(device) => openDevice({ kind: 'device', id: device.id })} onError={showError} />
-            : view === 'Docs'
-            ? <DocsScreen state={docs} />
-            : view === 'Devices' && profileMode
-            ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={boardEditor} onOpenLibrary={openLibrary} /></div>
-            : onDevicesCanvas
-            ? <WiringCanvas state={wiring} devices={devices} desk={desk} {...(simBoard ? { hardware: simBoard } : {})} {...(removeSelected ? { onRemove: removeSelected } : {})} onOpenDetails={openDetails} />
-            : view === 'Devices'
-            ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={devices} onOpenLibrary={openLibrary} onOpenRemoteDevice={openRemoteDevice} onOpenBoards={() => { openTab(BOARDS_TAB) }} /></div>
-            : view === 'Code' && codeMode === 'details'
-            ? (codePalette === 'blocks' ? <BlocksList blocks={blocks} /> : <VariablesEditor code={pickVariable} />)
-            : view === 'Remote'
-            ? <RemoteGrid state={remotePanel} drive={remote} screen={remoteScreen} bar={<RemoteBar state={remotePanel} drive={remote} screen={remoteScreen} safe={vm.safe !== undefined} stop={safeStopButton} />} onOpenDetails={openDetails} />
-            : view === 'Screens' && pictured && simDisplay && screens.display
-            ? <BoardPicture hardware={pictured} control={simDisplay} name={screens.display.name} />
-            : view === 'Screens'
-            ? <ScreenCanvas state={screens} program={project.project.program} others={others} catalog={code.engine.catalog} onOpenDisplay={() => openTab(DISPLAY_TAB)} onOpenDetails={openDetails} />
-            : view === 'Code'
-            ? <CanvasSurface blocks={blocks} picked={pickedPath} onPickedUsed={() => code.select(undefined)} onToggleDetails={toggleDetails} />
-            : view === 'Project' && projectTab === APP_TAB
-              ? <AppSettingsScreen />
-            : view === 'Project' && (projectTab === UART_TAB || projectTab === I2C_TAB || projectTab === SPI_TAB)
-              ? <InterfacesScreen key={projectTab} kind={projectTab === UART_TAB ? 'uart' : projectTab === I2C_TAB ? 'i2c' : 'spi'} project={project} profile={boardEditor} devices={devices} link={link} connected={state === 'connected'}
-                  {...(profileMode ? { inProfile: boardProfile } : {})}
-                  onOpenDevice={(id) => {
-                    const target = devices.devices.find((d) => d.id === id)
-                    if (target?.type?.contracts.includes('DISPLAY')) { openTab(DISPLAY_TAB); return }
-                    openDevice({ kind: 'device', id })
-                  }}
-                  routing={routing} registry={providers} onProviderName={(id, name) => setProviderName(project, id, name)}
-                  remotes={remotes} />
-            : view === 'Project' && projectTab === POWER_TAB
-              ? <PowerDisplayScreen
-                  running={powerRuns}
-                  onRunning={(running) => { if (direct) connected.onPowerRuns(running) }}
-                  project={project}
-                  services={devices.services}
-                  board={devices.board}
-                  devices={devices.devices}
-                  connected={state === 'connected'}
-                  settings={settingsCards}
-                  settingsBusy={boardSettings.busy !== undefined}
-                  onReadSettings={tabSettings[0] ? () => boardSettings.read(tabSettings[0]) : undefined}
-                  onRefreshSettings={() => boardSettings.refresh()}
-                  explain={devices.explain}
-                />
-            : view === 'Project' && projectTab === DISPLAY_TAB
-              ? <DisplayScreen devices={profileMode ? boardEditor : devices} owner={profileMode ? profilePart : project} profileMode={profileMode} locked={profileMode && boardProfile.current.locked} {...(simBoard ? { hardware: simBoard } : {})} />
-            : view === 'Project' && projectTab.startsWith('settings:') && tabSettings[0]
-              ? <SettingsScreen section={tabSettings[0]} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />
-            : view === 'Project' && projectTab === FIRMWARE_TAB
-              ? <FirmwareScreen state={firmware} connected={state === 'connected'} />
-            : projectTab === BLUETOOTH_TAB
-                ? <BluetoothScreen registry={providers} routing={routing} inProject={ownChannels} onName={(id, name) => setProviderName(project, id, name)} channels={settingsCards} />
-                : projectTab === WIFI_MQTT_TAB
-                ? <WifiMqttScreen link={link} catalog={devices.services.catalog} connected={state === 'connected'} main={main} direct={direct}
-                    wifi={project.project.wifi} onWifi={(wifi) => project.edit((p) => ({ ...p, wifi }), 'wifi')} refresh={wifiReads}
-                    connection={<>
-                      <ConnectionCard connection="mqtt" routing={routing} registry={providers} />
-                      <OtherProviders providers={routing.snapshot.providers.filter((p) => p.type === PROV_TYPE.mqtt && !ownProvider(p.id) && !ownChannels.has(p.id))} routing={routing} registry={providers} onName={(id, name) => setProviderName(project, id, name)} />
-                    </>}
-                    channels={<MqttChannelsSection state={boardSettings} registry={providers} routing={routing} />} />
-                : projectTab === BOARDS_TAB
-                ? <BoardsScreen
-                    project={project}
-                    connected={connected}
-                    remotes={remotes}
-                    linked={linked}
-                    reach={reach}
-                    connection={main}
-                    catalog={devices.catalog}
-                    onOpenBoard={onShow}
-                    onOpenOn={onOpenOn}
-                  />
-                : profileMode
-                ? <BoardProfileScreen profile={boardProfile} notice={<>{mismatchNotice}{problemsCard}</>} />
-                : <ProjectScreen project={project} onOpenBoard={onShow} notice={<>{storageProblem && <ScreenNote>{storageProblem}</ScreenNote>}{mismatchNotice}{problemsCard}</>} />}
+          {screenOf(view, projectTab)}
         </MainScreen>
         </PagesFrame>
       </div>
@@ -1038,6 +1119,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                 <PanelToggle label="Collapse right panel" onToggle={closeDetails} onDrag={frame.dragRight} onStart={() => panels.setResizing(true)} onEnd={() => panels.setResizing(false)}>
                   <PanelRight aria-hidden="true" />
                 </PanelToggle>
+                {findButton}
                 <div className="header-icons">{safeStopButton}{runButtons}{consoleButton}{remoteButton}{boardsButton}{linkButton}</div>
               </>
             )
@@ -1058,14 +1140,12 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               {!covered && codeVariable !== undefined && <VariableDetails code={code} />}
               {!covered && screenObject !== undefined && <ScreenDetails state={screens} program={project.project.program} others={others} catalog={code.engine.catalog} picked={pickedScreenSource} />}
               {!covered && remoteDef && <RemoteDetails key={remoteWidget.id} state={remotePanel} widget={remoteWidget} def={remoteDef} program={project.project.program} catalog={code.engine.catalog} />}
-              {debugOpen && !connectionOpen && <DebugPanel settings={runSettings} canStart={vm.canWatch} stale={vm.stale} running={vm.running} stepping={vm.stepping} watching={vm.live.mode === 'debug'} {...(vm.progress ? { progress: vm.progress } : {})}
-                {...(state !== 'connected' ? { why: 'Connect the board to debug the program.' } : {})}
-                onStart={() => void vm.run('debug', runSettings.slow, runSettings.stepping, runSettings.stepMs)} onStepping={(how) => void vm.control(how === 'continuous' ? 'normal' : how === 'loop' ? 'scan' : 'block')}
-                onNext={() => void vm.control(vm.stepping === 'step' ? 'next' : 'once')} onRewind={() => void vm.control('restart')} onSlow={(f) => void vm.slowTo(f, runSettings.stepMs)} onStepMs={(ms) => void vm.slowTo(runSettings.slow, ms)} />}
-              {connectionOpen && <ConnectionPanel main={main} {...(connected.board !== undefined && connectedName ? { own: { board: connected.board, name: connectedName } } : {})} linked={linkedRows} shown={id} onShow={onShow} auto={auto} onAuto={onAuto} nameOf={direct ? devices.nameOf : () => undefined} pinAbout={direct ? pinWord : () => undefined} />}
+              {findOpen && findPanel}
+              {debugOpen && !connectionOpen && debugPanel}
+              {connectionOpen && connectionPanel}
             </div>
           )
-          : <div className="side-panel-icons">{boardsButton}{runButtons}{consoleButton}{remoteButton}<PowerLive onBoard={onBoard} layout="column" services={devices.services} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} /><div className="safe-stop-dock">{vm.safe && <SafeStateButton safe={vm.safe} onOpen={() => { setDebugOpen(false); setConnectionOpen(true); panels.setRightOpen(true) }} />}{safeStopButton}</div></div>}
+          : <div className="side-panel-icons">{findButton}{boardsButton}{runButtons}{consoleButton}{remoteButton}<PowerLive onBoard={onBoard} layout="column" services={devices.services} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} /><div className="safe-stop-dock">{vm.safe && <SafeStateButton safe={vm.safe} onOpen={() => { setDebugOpen(false); setConnectionOpen(true); panels.setRightOpen(true) }} />}{safeStopButton}</div></div>}
       </DetailsPanel>
       <HelpOverlay on={help} />
     </WorkspaceShell>

@@ -32,5 +32,5 @@ const subscribe = (listener: () => void) => {
   return () => { listeners.delete(listener) }
 }
 
-export const useProfileLibrary = (): ProfileLibrary => useSyncExternalStore(subscribe, profileLibrary)
-export const useProfilesStored = (): boolean => useSyncExternalStore(subscribe, () => stored)
+export const useProfileLibrary = (): ProfileLibrary => useSyncExternalStore(subscribe, profileLibrary, profileLibrary)
+export const useProfilesStored = (): boolean => useSyncExternalStore(subscribe, () => stored, () => stored)

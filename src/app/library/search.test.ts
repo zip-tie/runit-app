@@ -12,6 +12,12 @@ const index = searchIndex(ITEMS, (i) => [{ text: i.name, weight: 10 }, { text: i
 const names = (query: string) => search(index, query).items.map((i) => i.name.split(' ')[0])
 
 describe('search', () => {
+  it('goes through several indexes as through one', () => {
+    const fields = (i: (typeof ITEMS)[number]) => [{ text: i.name, weight: 10 }, { text: i.tags, weight: 5 }, { text: i.about, weight: 2 }]
+    const parts = [searchIndex(ITEMS.slice(0, 2), fields), searchIndex(ITEMS.slice(2), fields)]
+    for (const query of ['', 'voltage', 'i2c temperature', 'tempreature', 'how warm is the water', 'zzz']) expect(search(parts, query)).toEqual(search(index, query))
+  })
+
   it('gives everything for nothing', () => {
     expect(names('')).toHaveLength(ITEMS.length)
     expect(names('  ')).toHaveLength(ITEMS.length)

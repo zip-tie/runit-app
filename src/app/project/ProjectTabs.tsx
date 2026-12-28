@@ -74,6 +74,21 @@ function InterfaceTabs({ tab, onTab, free }: { tab: string | undefined; onTab: (
   )
 }
 
+export interface ProjectTab {
+  readonly id: string
+  readonly label: string
+  readonly title: string
+  /** The services whose settings are on it. */
+  readonly tags: string
+}
+
+/** Every page of the Project view but the landing one, in the order of the tabs. */
+export const projectTabs = (sections: readonly SettingSection[]): ProjectTab[] => {
+  const { board, interfaces, app } = workspaceSpec.projectTabs
+  const tab = ({ id, label, title }: { id: string; label: string; title: string }): ProjectTab => ({ id, label, title, tags: sectionsOn(sections, id).map((s) => `${s.service.id} ${s.title}`).join(' ') })
+  return [...board.map(tab), ...sections.filter((s) => !s.service.ui?.tab).map((s) => tab({ id: sectionTab(s), label: s.title, title: s.service.description ?? '' })), ...interfaces.map(tab), ...app.map(tab)]
+}
+
 export function ProjectTabs({ tab, onTab, sections, state, free, profile = false }: {
   tab: string; onTab: (tab: string) => void; sections: readonly SettingSection[]; state: BoardSettingsState
   free: Readonly<Record<InterfaceKey, FreeCount>>

@@ -16,8 +16,10 @@ import './SimulatedHardware.css'
  * device's or a pin's own panel its part, beside what the board reads of it.
  */
 
-const useControls = (hardware: SimHardware): readonly SimControl[] =>
-  useSyncExternalStore(useCallback((changed: () => void) => hardware.subscribe(changed), [hardware]), () => hardware.controls)
+const useControls = (hardware: SimHardware): readonly SimControl[] => {
+  const now = () => hardware.controls
+  return useSyncExternalStore(useCallback((changed: () => void) => hardware.subscribe(changed), [hardware]), now, now)
+}
 
 const OPEN_KEY = 'runit.sim.open'
 

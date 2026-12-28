@@ -22,7 +22,7 @@ import './Library.css'
 
 /*
  * The Library view: a search over every element the app has a driver for, a tile each, and the page of the one chosen. Everything is
- * there from the keyboard: Ctrl+K from anywhere, the arrows through the tiles, Enter opens, Escape empties the search.
+ * there from the keyboard: the arrows through the tiles, Enter opens, Escape empties the search.
  */
 
 export interface LibraryScreenProps {
@@ -105,7 +105,7 @@ function Shelf({ state, board, search }: Pick<LibraryScreenProps, 'state' | 'boa
   return (
     <>
       <div className="library-head">
-        <PaletteSearch size="lg" autoFocus inputRef={search} value={query} onChange={state.look} onKey={onKey} label="Search the library" placeholder="What do you want to connect?" hint="Ctrl K" />
+        <PaletteSearch size="lg" autoFocus inputRef={search} value={query} onChange={state.look} onKey={onKey} label="Search the library" placeholder="What do you want to connect?" />
         <div className="library-chips" role="group" aria-label="How it is connected">
           {connections.map((c) => <ToggleChip key={c} selected={connection === c} onClick={() => state.setConnection(connection === c ? undefined : c)}>{c}</ToggleChip>)}
           <span className="library-count" role="status">{found.length} {found.length === 1 ? 'element' : 'elements'}</span>

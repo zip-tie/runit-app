@@ -22,15 +22,13 @@ const wave = (turn: number) => () => {
 const sampleOf = (def: WidgetDef): Record<string, ChannelState> => Object.fromEntries(def.channels.map((c, i) =>
   [c.id, { place: c.kind === 'axis' ? 0.68 : 0.65, on: true, held: false, text: c.kind === 'axis' ? '36' : c.kind === 'text' && c.dir === 'control' ? '50' : '65', from: '0', to: '100', ...(c.kind === 'line' && i < 2 ? { line: { name: 'ab'[i]!, history: wave(i * 2) } } : {}) }]))
 
-/** A widget as it is on the panel, shrunk into its tile. */
-function Sample({ def }: { def: WidgetDef }) {
+/** A widget as it is on the panel, shrunk to the room of a tile. */
+export function WidgetInTile({ def }: { def: WidgetDef }) {
   const state = useMemo(() => sampleOf(def), [def])
   const { w, h } = { w: def.size.w * SAMPLE_CELL, h: def.size.h * SAMPLE_CELL }
   const zoom = Math.min(1, SAMPLE.w / w, SAMPLE.h / h)
   return (
-    <span className="remote-sample" style={{ width: SAMPLE.w, height: SAMPLE.h }}>
-      <span style={{ width: w, height: h, transform: `translate(-50%, -50%) scale(${zoom})` }}><WidgetView widget={{ id: 0, type: def.id, x: 0, y: 0, w: def.size.w, h: def.size.h, props: {}, bind: {}, input: {} }} def={def} state={state} /></span>
-    </span>
+    <span style={{ width: w, height: h, transform: `translate(-50%, -50%) scale(${zoom})` }}><WidgetView widget={{ id: 0, type: def.id, x: 0, y: 0, w: def.size.w, h: def.size.h, props: {}, bind: {}, input: {} }} def={def} state={state} /></span>
   )
 }
 
@@ -49,7 +47,7 @@ export function RemotePalette({ state }: { state: RemotePanelState }) {
               key={def.id} type="button" className="remote-tile" draggable disabled={state.driving} title={`${def.label}: ${def.help}`}
               onDragStart={(event) => { event.dataTransfer.setData(REMOTE_WIDGET_DRAG, def.id); event.dataTransfer.effectAllowed = 'copy' }}
               onClick={() => state.add(def)}>
-              <Sample def={def} />
+              <span className="remote-sample" data-widget={def.id} style={{ width: SAMPLE.w, height: SAMPLE.h }}><WidgetInTile def={def} /></span>
               <span>{def.label}</span>
             </button>
         ))}
