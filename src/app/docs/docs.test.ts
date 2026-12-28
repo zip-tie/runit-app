@@ -18,6 +18,7 @@ const files = {
   'firmware/contract-sensor.html': page('<h1>Sensor</h1>\n<h2 id="use">Use</h2>\n<!-- commands SENSOR -->x<!-- /commands -->'),
   'firmware/sensors.html': page([
     '<h1>Sensors</h1><svg><defs><marker id="tip"/></defs></svg>', '<h2 id="climate">Climate sensor</h2>', '<p>It sleeps.</p><svg><path marker-end="url(#tip)"/></svg>',
+    '<!-- guide bme280 -->', '<details class="ref"><summary>Wiring</summary></details>', '<!-- /guide -->',
     '<details class="ref"><summary>Settings</summary>', '<!-- driver bme280 -->', '<p>I2C</p>', '<!-- /driver -->', '</details>', '<p>After.</p>',
     '<h2 id="both">Both</h2>', '<!-- driver dht22 dht11 -->', '<!-- /driver -->',
   ].join('\n')),
@@ -67,7 +68,7 @@ describe('a page', () => {
     expect(about).toContain('It sleeps.')
     expect(about).toContain('After.')
     expect(about).toContain('<marker id="tip"/>')
-    expect(about).not.toMatch(/Climate sensor|Settings|Both/)
+    expect(about).not.toMatch(/Climate sensor|Wiring|Settings|Both/)
     expect(reference).toMatch(/^<details class="ref">[\s\S]*I2C[\s\S]*<\/details>$/)
     expect(driverText(docs, 'servo')).toBeUndefined()
   })

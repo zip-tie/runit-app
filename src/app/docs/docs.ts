@@ -87,6 +87,9 @@ export const pathTo = (tree: DocsNode, place: DocsPlace): readonly DocsNode[] =>
   return exact.length > 0 ? exact : find(tree, place.page)
 }
 
+/** The guides on the website's pages: in the app a device's page shows the guide itself, with its drawing. */
+const GUIDE = /<!-- guide \w+ -->[\s\S]*?<!-- \/guide -->\n?/g
+
 /** What the page of a driver says of it: the text and drawings, and its settings and commands apart. */
 export interface DriverText {
   readonly about: string
@@ -101,7 +104,7 @@ export const driverText = (docs: Pick<Docs, 'pages' | 'drivers'>, type: string):
   if (heading < 0) return undefined
   const from = page.indexOf('</h2>', heading) + '</h2>'.length
   const next = page.indexOf('<h2', from)
-  const text = page.slice(from, next < 0 ? undefined : next)
+  const text = page.slice(from, next < 0 ? undefined : next).replace(GUIDE, '')
   // The arrow heads are drawn once a page, in its first drawing.
   const heads = /<defs>[\s\S]*?<\/defs>/.exec(page)?.[0]
   const shared = heads && text.includes('url(#') && !text.includes('<defs>') ? `<svg class="heads" aria-hidden="true">${heads}</svg>` : ''

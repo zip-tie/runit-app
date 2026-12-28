@@ -6,5 +6,5 @@ main { zoom: .84; padding: 28px 34px 60px; }
 .is-part main { max-width: none; padding: 0; }
 .is-part main > :first-child, .heads + * { margin-top: 0; }
 .is-part main > :last-child { margin-bottom: 0; }
-.heads { position: absolute; width: 0; height: 0; }
+.heads { position: absolute; width: 0; height: 0; fill: var(--muted); }
 html.is-part figure[class] svg { min-width: 0; }
