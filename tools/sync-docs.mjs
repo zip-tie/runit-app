@@ -26,13 +26,16 @@ export const docsOf = (files) => {
   const pages = Object.fromEntries(Object.entries(files).filter(([path]) => path.endsWith('.html')).map(([path, html]) => [path, mainOf(path, html)]))
   const drivers = {}
   const contracts = {}
+  const blocks = {}
   for (const [page, html] of Object.entries(pages)) {
     for (const [name, id] of marked(html, /<!-- driver ([\w ]+?) -->/g)) drivers[name] = { page, id }
+    for (const [, name] of html.matchAll(/<!-- block (\w+) -->/g)) blocks[name] = { page }
     if (/\/contract-[^/]+$/.test(page)) for (const [name, id] of marked(html, /<!-- commands (\w+) -->/g)) contracts[name] = { page, id }
   }
   return {
-    tree: runInNewContext(`(${tree})`), pages, index: found.DOCS_INDEX, drivers, contracts,
+    tree: runInNewContext(`(${tree})`), pages, index: found.DOCS_INDEX, drivers, contracts, blocks,
     css: files['docs.css'], scripts: [files['code.js'], files['follow.js']],
+    simulation: [files['block-models.js'], files['block-sim.js'], files['block-scenes.js']],
   }
 }
 

@@ -29,8 +29,12 @@ export interface Docs {
   /** Where the driver of a device type is described, by the type's id. */
   readonly drivers: Readonly<Record<string, DocsPlace>>
   readonly contracts: Readonly<Record<string, DocsPlace>>
+  /** The page of each block of a program, by its id. */
+  readonly blocks: Readonly<Record<string, DocsPlace>>
   readonly css: string
   readonly scripts: readonly string[]
+  /** What runs the simulation of a block, for the pages that have one. */
+  readonly simulation: readonly string[]
 }
 
 export const placeOf = (href: string): DocsPlace => {

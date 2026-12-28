@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Link2, Minus, Plus, Search, X } from 'lucide-react'
+import { BookOpen, Check, Link2, Minus, Plus, Search, X } from 'lucide-react'
 import { CASES_EDITOR, TEXT_EDITOR, casesOf, draftForVariable, flattenVariables, formatSteps, outputKey, sourceReads, toPath, variantOf } from '@engine'
 import type { BlockInstance, BlockType, CaseValue, Field, FieldValue, ObjectPath, PathStep, Pin, Source, SourceReads } from '@engine'
 import { MQTT_TOPIC_WIRE_SIZE, onboardActions } from '@backend'
@@ -361,7 +361,8 @@ const settingFields = (type: BlockType, block: BlockInstance): Field[] => {
  * device block), its formula, its pins (a click opens what a pin reads; the variable selected in the tree goes on with one click),
  * what it runs on, what the compiler says of it and the board's errors about it.
  */
-export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: CodeState }) {
+/** `onDocs`: shows the docs' page of a block type; undefined: it has none. */
+export function BlockDetails({ blocks, code, onDocs }: { blocks: BlocksState; code: CodeState; onDocs?: (type: string) => (() => void) | undefined }) {
   const block = blocks.selected
   const live = useLive()
   const context = blocks.ctx
@@ -390,6 +391,7 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
   if (!block) return null
   const type = blocks.catalog.get(block.type)
   if (!type) return <div className="block-details"><PanelHeader title={`Unknown block ${block.type}`} /></div>
+  const openDocs = onDocs?.(type.id)
   const variant = variantOf(type, block.variant)
   const pins = pinsOf(blocks.catalog, block)!
   const language = blocks.ctx.language(block.type)
@@ -467,7 +469,9 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
       <PanelHeader icon={<span className={`block-details-swatch cat-${type.category}`} aria-hidden="true" />} title={(
         <TextField className="block-name-field" value={block.name ?? ''} placeholder={type.alias} aria-label="Name of the block" title="The block's name: empty, it is called by its type"
           onChange={(event) => change((b) => ({ ...b, name: event.target.value || undefined }), `block-name:${block.id}`)} />
-      )} />
+      )}>
+        {openDocs && <Button size="icon-sm" aria-label="How it works" title={`How ${type.alias} works, with an example to try`} onClick={openDocs}><BookOpen aria-hidden="true" /></Button>}
+      </PanelHeader>
       <p className="block-description">{variant?.description ?? type.description}</p>
       <CardStack>
         <ErrorsCard match={(target) => isBlockTarget(target, block.id)} />

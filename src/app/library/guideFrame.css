@@ -1,6 +1,7 @@
 /* The page of a guide, inside its frame (guideDocument.ts): a guide with plain tags looks right with nothing of its own. */
 html { background: transparent; scrollbar-width: none; }
-body { display: flow-root; margin: 0; color: var(--active); font-family: var(--font-sans); font-size: var(--text-md); line-height: 1.6; }
+/* The colour of the docs (docsFrame.css), which stand on the same page. */
+body { --accent: var(--color-orange); --on-accent: var(--background); display: flow-root; margin: 0; color: var(--active); font-family: var(--font-sans); font-size: var(--text-md); line-height: 1.6; }
 body > h1:first-of-type { display: none; }
 body > :first-child, body > h1 + * { margin-top: 0; }
 h2 { margin: 28px 0 10px; font-size: var(--text-xl); font-weight: 600; }
@@ -10,7 +11,7 @@ p, li { max-width: 74ch; }
 ul, ol { padding-left: 22px; }
 li { margin: 5px 0; }
 li::marker { color: var(--muted); }
-a { color: var(--color-blue); }
+a { color: var(--accent); }
 img { max-width: 100%; }
 code, kbd { padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, var(--active) 8%, transparent); font-family: var(--font-mono); font-size: var(--text-sm); }
 pre { overflow: auto; padding: 12px 14px; border: 1px solid var(--divider); border-radius: 8px; background: var(--terminal-bg); font-family: var(--font-mono); font-size: var(--text-sm); }

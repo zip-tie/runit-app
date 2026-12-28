@@ -1015,7 +1015,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               {!covered && testDevice && (ed.pinSelection?.device === testDevice.id
                 ? <PinPanel key={`${profileMode ? 'board' : 'app'}:${testDevice.id}/${ed.pinSelection.pin}`} device={testDevice} pin={ed.pinSelection.pin} state={ed} {...simulated(testDevice.id, ed.pinSelection.pin)} />
                 : <DeviceTestPanel key={`${profileMode ? 'board' : 'app'}:${testDevice.id}`} device={testDevice} state={ed} above={<>{!profileMode && wiringCard(testDevice)}{simulated(testDevice.id).above}</>} />)}
-              {!covered && codeBlock !== undefined && <BlockDetails key={codeBlock} blocks={blocks} code={code} />}
+              {!covered && codeBlock !== undefined && <BlockDetails key={codeBlock} blocks={blocks} code={code} onDocs={(type) => { const place = docs.docs?.blocks[type]; return place && (() => docs.open(place)) }} />}
               {!covered && codeVariable !== undefined && <VariableDetails code={code} />}
               {!covered && screenObject !== undefined && <ScreenDetails state={screens} program={project.project.program} others={others} catalog={code.engine.catalog} picked={pickedScreenSource} />}
               {!covered && remoteDef && <RemoteDetails key={remoteWidget.id} state={remotePanel} widget={remoteWidget} def={remoteDef} program={project.project.program} catalog={code.engine.catalog} />}

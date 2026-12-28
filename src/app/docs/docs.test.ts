@@ -13,6 +13,10 @@ const files = {
   'docs.css': ':root { --text: red; }',
   'code.js': '/* code */',
   'follow.js': '/* follow */',
+  'block-models.js': '/* models */',
+  'block-sim.js': '/* sim */',
+  'block-scenes.js': '/* scenes */',
+  'firmware/block-timer.html': page('<h1>Timer</h1>\n<figure class="sim" data-block="timer"></figure>\n<!-- block timer -->x<!-- /block -->'),
   'index.html': page('<h1>All</h1><div id="map"></div>'),
   'firmware/vm.html': page('<h1>vm</h1><p class="empty">Not written yet.</p>'),
   'firmware/contract-sensor.html': page('<h1>Sensor</h1>\n<h2 id="use">Use</h2>\n<!-- commands SENSOR -->x<!-- /commands -->'),
@@ -26,10 +30,11 @@ const files = {
 const docs: Docs = docsOf(files)
 
 describe('the docs put together', () => {
-  it('have the tree, the pages, and where each driver and contract is', () => {
+  it('have the tree, the pages, and where each driver, contract and block is', () => {
     expect(docs.tree.children?.map((n) => n.title)).toEqual(['Sensors', 'vm'])
-    expect(Object.keys(docs.pages)).toHaveLength(4)
+    expect(Object.keys(docs.pages)).toHaveLength(5)
     expect(docs.drivers).toEqual({ bme280: { page: 'firmware/sensors.html', id: 'climate' }, dht22: { page: 'firmware/sensors.html', id: 'both' }, dht11: { page: 'firmware/sensors.html', id: 'both' } })
+    expect(docs.blocks).toEqual({ timer: { page: 'firmware/block-timer.html' } })
     expect(docs.contracts).toEqual({ SENSOR: { page: 'firmware/contract-sensor.html', id: 'use' } })
   })
 
@@ -95,6 +100,11 @@ describe('the frame of a page', () => {
     expect(html).toContain("default-src 'none'")
     expect(html).toContain('/* follow */')
     expect(html).toContain('<main><p>Hi</p></main>')
+  })
+
+  it('has what runs a simulation only where there is one', () => {
+    expect(docsDocument(docs, docs.pages['firmware/block-timer.html']!, { light: false })).toMatch(/models[\s\S]*sim[\s\S]*scenes/)
+    expect(docsDocument(docs, docs.pages['firmware/sensors.html']!, { light: false })).not.toContain('/* sim */')
   })
 
   it('may only say its height and a link', () => {

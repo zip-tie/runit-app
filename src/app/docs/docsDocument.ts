@@ -54,7 +54,7 @@ export const readDocsMessage = (data: unknown): DocsMessage | undefined => {
 }
 
 /** `part`: a piece of a page inside a page of the app, as wide as there is room. */
-export const docsDocument = ({ css, scripts }: Pick<Docs, 'css' | 'scripts'>, html: string, { light, part = false }: { light: boolean; part?: boolean }): string => {
+export const docsDocument = ({ css, scripts, simulation }: Pick<Docs, 'css' | 'scripts' | 'simulation'>, html: string, { light, part = false }: { light: boolean; part?: boolean }): string => {
   const classes = [light ? 'theme-light' : '', part ? 'is-part' : ''].filter(Boolean).join(' ')
-  return `<!doctype html><html${classes ? ` class="${classes}"` : ''}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><style>${css}</style><style>${theme}</style><style>${look}</style>${[BRIDGE, ...scripts].map((s) => `<script>${s}</script>`).join('')}</head><body><main>${html}</main></body></html>`
+  return `<!doctype html><html${classes ? ` class="${classes}"` : ''}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><style>${css}</style><style>${theme}</style><style>${look}</style>${[BRIDGE, ...scripts, ...(html.includes('<figure class="sim"') ? simulation : [])].map((s) => `<script>${s}</script>`).join('')}</head><body><main>${html}</main></body></html>`
 }
