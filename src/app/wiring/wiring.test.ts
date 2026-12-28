@@ -313,7 +313,7 @@ describe('what feeds the project', () => {
   it('finds one that is too high, too low or too weak for the board', () => {
     expect(texts('pcb', plug('pcb', emptyPart(), xt60, { kind: 'battery', cells: 6 }))).toEqual(['LiPo 6S gives 25.2 V: too much for the board (20 V).'])
     expect(texts('pcb', plug('pcb', emptyPart(), xt60, { kind: 'battery', cells: 1 }))[0]).toMatch(/^LiPo 1S gives 4\.\d+ V: too little for the board \(5 V\)\.$/)
-    expect(texts('devkit', plug('devkit', emptyPart(), (p) => p.label === '5V', { kind: 'supply', mV: 5000, mA: 100 }))[0]).toMatch(/^Supply is overloaded: 200 mA of 100 mA/)
+    expect(texts('devkit', plug('devkit', emptyPart(), (p) => p.label === '5V', { kind: 'supply', mV: 5000, mA: 50 }))[0]).toMatch(/^Supply is overloaded: 100 mA of 50 mA/)
   })
 
   it('takes the USB cable first where the board has a switch, and refuses two where it has none', () => {

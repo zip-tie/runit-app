@@ -13,7 +13,7 @@
     "limits": {
       "max_mV": 5000,
       "max_mA": 1000,
-      "reserve_mW": 1000,
+      "reserve_mW": 1500,
       "unknown_source_mA": 1000,
       "vreg_efficiency_pct": 90
     },
