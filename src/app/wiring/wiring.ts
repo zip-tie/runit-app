@@ -212,7 +212,7 @@ const genericConnectors = (device: DeviceInfo, catalog: ServiceCatalog): PartCon
 
 /** A plain board with these pins, for what has no package. */
 const plainPart = (label: string, pcb: PcbColour, h: number, connectors: readonly PartConnector[], supplies: Readonly<Record<string, number>> = {}): PartDef =>
-  ({ id: 'plain', label, size: { w: GENERIC_WIDTH, h }, svg: plateSvg(pcb, GENERIC_WIDTH, h), looks: new Map(), models: [], supplies, needs: [], connectors })
+  ({ id: 'plain', label, size: { w: GENERIC_WIDTH, h }, svg: plateSvg(pcb, GENERIC_WIDTH, h), looks: new Map(), models: [], supplies, converted: {}, needs: [], connectors })
 
 export const pinsOf = (part: string, connectors: readonly PartConnector[], what: (ref: string) => { readonly role: PinRole; readonly label: string }): CanvasPin[] =>
   connectors.flatMap((c) => c.pins.map((pin, i): CanvasPin => {

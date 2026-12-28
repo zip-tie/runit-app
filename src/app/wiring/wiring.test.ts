@@ -6,14 +6,14 @@ import { emptyPart, parseProject, serializeProject, emptyProject } from '../proj
 import type { BoardPart, ProjectDevice, Step } from '../project/projectFile'
 import { bundledPartFiles, bundledParts, looksAs, partLibrary, partSize, readPart } from './partLibrary'
 import FIGURES from './feeds.json'
-import { givesOf, lipoCell, supplyFor, underLoad } from './feeds'
+import { givesOf, lipoCell, offersOf, supplyFor, underLoad } from './feeds'
 import { drawOf, motionAt, usualWork } from './loads'
 import { PIECES } from './pieces'
 import { EMPTY_WIRING, withModel } from './projectWiring'
 import { withSet } from './auto'
 import { placesOf } from './placement'
 import type { PowerFeed } from './projectWiring'
-import { supplyOf, withVoltage } from './supply'
+import { loadOf, supplyOf, withAskedOfChip, withAskedOfManager, withVoltage } from './supply'
 import { suits } from './voltage'
 import { BOARD_PART, cablesOf, connected, disconnected, fed, feedFits, pinFit, unplugged } from './wiring'
 import type { CanvasPin } from './wiring'
@@ -321,6 +321,42 @@ describe('what feeds the project', () => {
     expect(supply('pcb', both).nets.map((n) => n.mA > 0)).toEqual([false, true])
     expect(texts('pcb', both)).toEqual([])
     expect(texts('devkit', plug('devkit', plug('devkit', emptyPart(), socket, { kind: 'usb' }), (p) => p.label === '5V', { kind: 'supply', mV: 5000 }))).toEqual(['Feed this board from one side only: nothing on it keeps two apart.'])
+  })
+
+  it('counts what a converter of the board gives as power with its losses, what comes through a linear one as current', () => {
+    const bme = { id: 20, type: 'bme280', name: 'Climate', config: {} }
+    const extra = (kind: string, feed: { kind: 'supply'; mV: number }, at: (p: CanvasPin) => boolean) => {
+      const drawing = (run_mA: number) => supply(kind, plug(kind, { ...withDevices(bme), wiring: { ...withModel(EMPTY_WIRING, { device: 20, run_mA }), supply: [{ device: 20, pin: 'j.0', to: { pin: kind === 'pcb' ? 'i2c.0' : 'j1.1' } }] } }, at, feed)).nets[0]!.mA
+      return drawing(1000) - drawing(0)
+    }
+    // The converter gives 3.5 V: 1 A of it is 3.5 W, and 3.89 W at 90 %.
+    expect(extra('pcb', { kind: 'supply', mV: 12_000 }, (p) => p.connector === 'input' && p.role.kind === 'inlet')).toBeCloseTo(3500 / 0.9 / 12, 3)
+    expect(extra('devkit', { kind: 'supply', mV: 5000 }, (p) => p.label === '5V')).toBeCloseTo(1000, 3)
+  })
+
+  it('says how much of a source is taken, never a full one for one past its limit', () => {
+    expect(loadOf({ mA: 500, limit_mA: 1000 })).toEqual({ percent: 50, state: 'fine' })
+    expect(loadOf({ mA: 850, limit_mA: 1000 })).toEqual({ percent: 85, state: 'near' })
+    expect(loadOf({ mA: 3001, limit_mA: 3000 })).toEqual({ percent: 101, state: 'over' })
+    expect(loadOf({ mA: 500, limit_mA: undefined })).toEqual({ state: 'fine' })
+  })
+
+  it('tells of a charger that could give more than the board asks it for', () => {
+    expect(offersOf({ to: { pin: '' }, kind: 'usb', charger: 'pd65' }, 12_000).map((o) => o.mV)).toEqual([5000, 9000, 12_000])
+    const moving = { ...withDevices(track), wiring: withModel(EMPTY_WIRING, { device: 20, run_mA: 5000 }) }
+    const [pd, plain] = ['pd65', '5v'].map((charger) => texts('pcb', plug('pcb', moving, socket, { kind: 'usb', charger })).find((t) => t.startsWith('USB-C is overloaded')))
+    expect(pd).toMatch(/The board asks the charger for only 5 V: choose more below\.$/)
+    expect(plain).toMatch(/^USB-C is overloaded: \S+ A of 3 A, its protection \(OCP\) switches it off\.$/)
+  })
+
+  it('asks the charger for the voltage chosen, by the power manager or by the PD chip', () => {
+    const usb = plug('pcb', emptyPart(), socket, { kind: 'usb', charger: 'pd65' })
+    const offer = { mV: 15_000, mA: 3000 }
+    const gets = (part: BoardPart) => supply('pcb', part).nets[0]!.set_mV
+    expect(gets(withAskedOfManager({ ...usb, powerManager: true }, offer))).toBe(15_000)
+    const steps = withAskedOfChip([...step(13, 'POWER_USB_PD', 'SETTINGS', { voltage_mV: 9, current_mA: 3 }).steps, ...step(13, 'POWER_USB_PD', 'OPTIONS', {}).steps], 13, offer)
+    expect(steps.map((s) => s.kind === 'device' && [s.command, s.args])).toEqual([['OPTIONS', {}], ['SETTINGS', { voltage_mV: 15, current_mA: 3 }]])
+    expect(gets({ ...usb, boardDefaults: [{ device: 13, steps }] })).toBe(15_000)
   })
 
   it('asks the charger for what the project sets, and tells when it has less', () => {

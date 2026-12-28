@@ -83,6 +83,8 @@ export interface PartDef extends PartLook {
   readonly models: readonly PartModel[]
   /** A board's own supplies, by the name printed at their pins, mV. */
   readonly supplies: Readonly<Record<string, number>>
+  /** Those a switching converter makes from the board's input, with its output voltage, mV: a diode may follow it. The others take their current from the input as it is. */
+  readonly converted: Readonly<Record<string, number>>
   /** The settings its device type leaves optional that this module does not work without. */
   readonly needs: readonly string[]
 }
@@ -170,11 +172,12 @@ const readRepeat = (raw: unknown): Read<PartRepeat | undefined> => {
 /** A part file as a part, or why it is none. */
 export const readPart = (json: unknown): ReadPart => {
   if (!isObject(json) || json.kind !== KIND || json.schemaVersion !== 1) return no('it is not a device part')
-  const { id, label, board, device, repeat: repeated, live, looks = {}, models = [], supplies = {}, needs = [] } = json
+  const { id, label, board, device, repeat: repeated, live, looks = {}, models = [], supplies = {}, converted = {}, needs = [] } = json
   if (!isText(id) || !isText(label)) return no('it needs an id and a label')
   if (isText(board) === isText(device)) return no('it draws either a board or a device type')
   if (live !== undefined && !(isObject(live) && [live.command, live.from, live.to].every(isText))) return no('what it reads live is not readable')
   if (!isObject(supplies) || !Object.values(supplies).every(isLength)) return no('its supplies are not readable')
+  if (!isObject(converted) || !Object.entries(converted).every(([id, mV]) => id in supplies && isLength(mV))) return no('its converted supplies are not readable')
   if (!Array.isArray(needs) || !needs.every(isText)) return no('what it needs is not readable')
   const own = readLook(json)
   if (!own.ok) return own
@@ -198,7 +201,7 @@ export const readPart = (json: unknown): ReadPart => {
     ok: true,
     part: {
       id, label, ...(isText(board) ? { board } : {}), ...(isText(device) ? { device } : {}), ...own.value, looks: read, ...(repeat.value ? { repeat: repeat.value } : {}), ...(live ? { live: live as unknown as PartLive } : {}),
-      models, supplies: supplies as Record<string, number>, needs,
+      models, supplies: supplies as Record<string, number>, converted: converted as Record<string, number>, needs,
     },
   }
 }

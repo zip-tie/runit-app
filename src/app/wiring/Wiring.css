@@ -145,26 +145,37 @@
 
 /* The supply: a column beside the canvas while it is open, so it covers no part; closed only its head, in the same corner */
 .wiring-supply { position: absolute; right: 0; top: 0; display: flex; flex-direction: column; border-left: 1px solid var(--divider); background: var(--panel); font-size: var(--text-sm); }
-.wiring-supply.is-open { position: relative; flex: none; width: 280px; }
+.wiring-supply.is-open { position: relative; flex: none; width: 300px; }
 /* With the details open beside it the canvas is narrow: the supply goes under it. */
 @container (max-width: 720px) {
   .wiring-columns { flex-direction: column; }
-  .wiring-supply.is-open { width: auto; max-height: 40%; border-left: 0; border-top: 1px solid var(--divider); }
+  .wiring-supply.is-open { width: auto; max-height: 50%; border-left: 0; border-top: 1px solid var(--divider); }
+  .wiring-supply .wiring-supply-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: start; }
+  .wiring-supply-body > :is(.segmented-switch, .wiring-hint, .wiring-feeds, h4) { grid-column: 1 / -1; }
 }
 .wiring-supply .wiring-supply-head { flex: none; justify-content: flex-start; border: 0; background: transparent; }
 .wiring-supply-body { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 4px 12px 12px; overflow-y: auto; }
 .wiring-supply-body p { margin: 0; color: var(--muted); }
 .wiring-feeds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.wiring-feed { display: flex; flex-direction: column; gap: 8px; }
-.wiring-net { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; }
-.wiring-net-name { display: flex; grid-row: span 2; align-items: center; align-self: center; gap: 6px; font-weight: 600; }
-.wiring-net-value { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
-.wiring-net-bar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--hover); overflow: hidden; }
-.wiring-net-bar i { display: block; height: 100%; background: var(--wire-bus); }
-.wiring-net.is-over .wiring-net-value { color: var(--error); }
-.wiring-net.is-over .wiring-net-bar i { background: var(--error); }
-.wiring-hint { display: grid; grid-template-columns: 16px 1fr auto; gap: 6px 8px; padding-top: 8px; border-top: 1px solid var(--divider); overflow-wrap: anywhere; }
-.wiring-hint > svg { width: 15px; height: 15px; margin-top: 2px; color: var(--muted); }
-.wiring-hint.is-error > svg { color: var(--error); }
-.wiring-hint.is-warning > svg { color: var(--warn); }
+.wiring-supply-body h4 { margin: 6px 0 -4px; color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
+/* A source: its colour is how much of what it can give is taken */
+.wiring-net { --load: var(--ok); display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; border: 1px solid var(--divider); border-radius: 8px; background: var(--background); }
+.wiring-net.is-near { --load: var(--warn); }
+.wiring-net.is-over { --load: var(--error); border-color: var(--error); }
+.shell .wiring-net-head { gap: 8px; min-height: 28px; padding: 0; border: 0; background: transparent; color: var(--active); font-size: var(--text-lg); }
+.wiring-net-head svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.wiring-net-name { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.wiring-net-head b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.wiring-net-bar { height: 8px; border-radius: 4px; background: var(--selected); overflow: hidden; }
+.wiring-net-bar i { display: block; height: 100%; border-radius: 4px; background: var(--load); }
+.wiring-net-line { display: flex; justify-content: space-between; gap: 10px; color: var(--active); font-size: var(--text-md); font-variant-numeric: tabular-nums; }
+.wiring-net-line > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wiring-net-line > :last-child { flex: none; }
+.wiring-net:not(.is-fine) .wiring-net-share { color: var(--load); font-weight: 600; }
+.wiring-net-loads, .wiring-net-settings { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; padding-top: 8px; border-top: 1px solid var(--divider); }
+.wiring-net-loads .wiring-net-line { color: var(--muted); font-size: var(--text-sm); }
+.wiring-hint { --hint: var(--muted); display: grid; grid-template-columns: 16px 1fr auto; gap: 6px 8px; padding: 8px 4px 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--hint) 12%, var(--panel)); line-height: 1.4; overflow-wrap: anywhere; }
+.wiring-hint > svg { width: 15px; height: 15px; margin-top: 1px; color: var(--hint); }
+.wiring-hint.is-error { --hint: var(--error); }
+.wiring-hint.is-warning { --hint: var(--warn); }
 .wiring-hint .wiring-hint-offer { grid-column: 2; justify-self: start; }

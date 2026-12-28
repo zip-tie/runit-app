@@ -72,6 +72,8 @@ or `bottom`. Its `label` (optional) names it. Its `shape` is drawn by the app:
 | `nc.TC` | a pin no wire goes to: only its name is shown |
 
 A board has `board` (its kind: `pcb`, `devkit`, ...) in place of `device`, and `supplies`: the voltage of each supply it has by itself, mV.
+Those a switching converter makes from the input are also in `converted`, with the converter's own output voltage (its schematic says): the
+input gives their power and what the converter loses, not their current.
 
 | In `pins` of a board | Is |
 |---|---|

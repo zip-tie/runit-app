@@ -29,6 +29,9 @@ export const batteryOf = (feed: PowerFeed) => {
 }
 export const supplyFigures = (feed: PowerFeed) => { const { mV, mA } = { ...figures.supply, ...feed }; return { mV, mA } }
 export const chargerOf = (feed: PowerFeed) => CHARGERS.find((c) => c.id === feed.charger) ?? CHARGERS.find((c) => c.id === 'pd65')!
+export interface ChargerOffer { readonly mV: number; readonly mA: number }
+/** What a charger can be asked for, up to the voltage the board takes. */
+export const offersOf = (feed: PowerFeed, max_mV: number): ChargerOffer[] => chargerOf(feed).offers.map(([mV, mA]) => ({ mV: mV!, mA: mA! })).filter((o) => o.mV <= max_mV)
 
 export interface Gives {
   /** With nothing on it. */
