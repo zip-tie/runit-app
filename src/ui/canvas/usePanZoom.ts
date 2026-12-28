@@ -103,13 +103,18 @@ export function usePanZoom({ kept, content, keep, least }: PanZoomOptions) {
       const before = kept.surfaceSize.current
       const after = size()
       kept.surfaceSize.current = after
-      // The window itself is of another size (the app's zoom comes just after its start): a view nobody has moved is fitted to it again.
-      if (fittedIn.current !== undefined && fittedIn.current !== window.innerWidth) {
+      // Its screen is hidden: it has no room and no place, the view waits as it is.
+      if (after.width === 0) return
+      const back = before.width === 0
+      // The window itself is of another size (the app's zoom comes just after its start), or the view was fitted while its screen was hidden:
+      // one nobody has moved is fitted again.
+      if (fittedIn.current !== undefined && (fittedIn.current !== window.innerWidth || back)) {
         corner = element.getBoundingClientRect()
         refit.current()
         return
       }
       const moved = element.getBoundingClientRect()
+      if (back) { corner = moved; return }
       const dx = moved.left - corner.left
       const dy = moved.top - corner.top
       corner = moved
@@ -159,6 +164,8 @@ export function usePanZoom({ kept, content, keep, least }: PanZoomOptions) {
       const view = panInto(now.current, rect, size())
       if (view !== now.current) set(view)
     },
+    /** Is where another canvas with the same things on it was. */
+    goOn: set,
     /** Goes to `rects`: all of them in the middle, as near as they fit. */
     goTo: (rects: readonly Rect[]) => set(fitView(rects, size(), least)),
     /** A finger pressed the background: where on the surface, and whether it is the only one. `pan` false: a lone finger does not move the view. */

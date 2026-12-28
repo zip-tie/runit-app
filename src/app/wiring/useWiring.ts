@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useKeptView } from '@ui/canvas/usePanZoom'
-import type { Point } from '@ui/canvas/geometry'
+import type { Point, Rect } from '@ui/canvas/geometry'
 import { boardHardware } from '../devices/boardDescriptor'
 import { autoConnected, missingWires, withSet } from './auto'
 import type { AutoWired } from './auto'
@@ -8,8 +8,9 @@ import { deviceList, projectProblems } from '../devices/devices'
 import type { PartState } from '../devices/useBoardProfile'
 import type { DevicesState } from '../devices/useDevices'
 import { supplyFor } from './feeds'
+import { sceneOf } from './scene'
 import { bundledParts } from './partLibrary'
-import { asTurned, facing, freePlace, partRect, placesOf, turnedOnce } from './placement'
+import { freePlace, partRect, turnedOnce } from './placement'
 import { EMPTY_WIRING, withFeed, withModel, withPlaces } from './projectWiring'
 import type { DeviceInfo } from '../devices/devices'
 import type { DeviceModel, FeedKind, PowerFeed, Turn } from './projectWiring'
@@ -19,7 +20,7 @@ import { supplyOf, withAskedOfChip, withAskedOfManager, withLimit, withVoltage }
 import type { VoltageOffer } from './supply'
 import { rangeOf, suits } from './voltage'
 import type { Activity } from './loads'
-import { BOARD_PART, cableKey, cablesOf, connected, disconnected, fed, feedFits, intakeOf, partsOf, pinFit, unplugged, wiresOf } from './wiring'
+import { BOARD_PART, cableKey, connected, disconnected, fed, feedFits, intakeOf, pinFit, unplugged } from './wiring'
 import { fitting } from './view'
 import type { Cable, CanvasPart, CanvasPin, Wire, WiringContext } from './wiring'
 
@@ -48,11 +49,7 @@ export function useWiring(owner: PartState, devices: DevicesState, kind: string 
   const wiring = part.wiring ?? EMPTY_WIRING
   const { models, feeds } = wiring
   const ctx = useMemo<WiringContext>(() => ({ catalog: devices.catalog, board: devices.board, kind, hardware: boardHardware(kind), devices: devices.devices, parts: bundledParts(), models, feeds }), [devices.catalog, devices.board, kind, devices.devices, models, feeds])
-  const made = useMemo(() => asTurned(partsOf(ctx), wiring.places), [ctx, wiring.places])
-  const places = useMemo(() => placesOf(made, wiresOf(ctx, made, wiring.supply).wires, wiring.places), [ctx, made, wiring.supply, wiring.places])
-  const parts = useMemo(() => facing(made, places, wiring.places), [made, places, wiring.places])
-  const { wires, loose } = useMemo(() => wiresOf(ctx, parts, wiring.supply), [ctx, parts, wiring.supply])
-  const cables = useMemo(() => cablesOf(parts, feeds), [parts, feeds])
+  const { parts, places, wires, loose, cables } = useMemo(() => sceneOf(ctx, wiring), [ctx, wiring])
   const supply = useMemo(() => supplyOf(ctx, part, parts, wires, activity), [ctx, part, parts, wires, activity])
 
   /** What is wrong with each device, as Write would say. */
@@ -94,8 +91,8 @@ export function useWiring(owner: PartState, devices: DevicesState, kind: string 
       return device && at ? [{ device: device.id, x: at.x, y: at.y, ...(turn !== undefined ? { turn } : {}) }] : []
     })),
   }), [parts, places, wiring.places])
-  /** The free place nearest to `to` for a part, beside all the others. */
-  const settled = useCallback((item: CanvasPart, to: Point): Point => freePlace(item, to, parts.filter((p) => p.key !== item.key).map((p) => partRect(p, places.get(p.key)!))), [parts, places])
+  /** The free place nearest to `to` for a part, beside all the others and `taken`. */
+  const settled = useCallback((item: CanvasPart, to: Point, taken: readonly Rect[] = []): Point => freePlace(item, to, [...taken, ...parts.filter((p) => p.key !== item.key).map((p) => partRect(p, places.get(p.key)!))]), [parts, places])
   return {
     ctx, part, parts, wires, cables, loose, places, supply, activity, setActivity, view, mistakes,
     trying: trying && devices.connected, setTrying,
@@ -137,7 +134,8 @@ export function useWiring(owner: PartState, devices: DevicesState, kind: string 
     }, [edit, models, parts]),
     unplug: useCallback((which: Cable) => { edit((p) => unplugged(p, which)); selectLine(undefined) }, [edit]),
     setFeed: useCallback((feed: PowerFeed) => edit((p) => ({ ...p, wiring: withFeed(p.wiring ?? EMPTY_WIRING, feed) }), `feed:${feed.to.device ?? ''}:${feed.to.pin}`), [edit]),
-    move: useCallback((item: CanvasPart, to: Point) => { const at = settled(item, to); edit((p) => stay(p, { key: item.key, to: at })) }, [edit, stay, settled]),
+    /** `taken`: what else stands on the canvas (desk.ts). */
+    move: useCallback((item: CanvasPart, to: Point, taken?: readonly Rect[]) => { const at = settled(item, to, taken); edit((p) => stay(p, { key: item.key, to: at })) }, [edit, stay, settled]),
     /** Turns a device a quarter to the right, round its middle. */
     turn: useCallback((item: CanvasPart) => {
       const next = turnedOnce(item, places.get(item.key)!)

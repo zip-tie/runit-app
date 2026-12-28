@@ -2,6 +2,7 @@ import { ArrowLeftRight, CircleHelp, PanelLeft, PanelRight, Redo2, SlidersHorizo
 import { bundledServiceCatalog, getRuntimeBundle, mqttMac, RunitLink } from '@backend'
 import type { CatalogEntry, LinkState } from '@backend'
 import { ErrorToastProvider, HelpOverlay, ScreenNote, SegmentedSwitch, useErrorToast } from '@ui/components'
+import type { Viewport } from '@ui/canvas/geometry'
 import { usePersistedChoice, usePersistedFlag } from '@ui/hooks/useStorage'
 import { DetailsPanel, ExplorerPanel, MainScreen, PanelToggle, ResizeHandle, WorkspaceShell } from '@ui/layout/WorkspaceLayout'
 import { usePanels } from '@ui/layout/usePanels'
@@ -108,6 +109,8 @@ import type { CodeState } from './code/useCode'
 import { useScreens } from './screens/useScreens'
 import { useSimDisplay } from './sim/DisplayPicture'
 import { DeviceWiringCard } from './wiring/DeviceWiringCard'
+import { useDesk } from './wiring/useDesk'
+import type { Desk } from './wiring/useDesk'
 import { useWiring } from './wiring/useWiring'
 import { WiringCanvas } from './wiring/WiringCanvas'
 import { SimulatedHardware } from './sim/SimulatedHardware'
@@ -172,6 +175,12 @@ interface Conn {
   readonly state: LinkState
 }
 
+/** What the view of a board opens on: a device, the choice of one to add; `onDesk`: on the canvas of all the boards, with none selected too. */
+interface OpenedOn {
+  readonly selection?: DeviceSelection
+  readonly onDesk?: true
+}
+
 const NO_VALUES: ReturnType<BoardTwins['shown']> = new Map()
 
 function AppContent() {
@@ -232,9 +241,15 @@ function AppContent() {
   }, [own, refreshBoards])
   const show = useCallback((id: number) => showTab(id, (o) => withBoardTab(o, current, id)), [showTab, current])
   // What the view of a board opens on when another view leads there: a device of it, or the choice of one to add.
-  const [opened, setOpened] = useState<{ readonly board: number; readonly selection: DeviceSelection } | undefined>()
+  const [opened, setOpened] = useState<OpenedOn & { readonly board: number } | undefined>()
   const openOn = useCallback((board: number, selection: DeviceSelection) => { setOpened({ board, selection }); show(board) }, [show])
   const onOpened = useCallback(() => setOpened(undefined), [])
+  // The device canvas: one board or all of them (wiring/desk.ts), and the view over all, which goes on from board to board.
+  const [devicesMode, setDevicesMode] = usePersistedChoice<ScreenMode>('runit.devices.mode', SCREEN_MODES, 'details')
+  const [deskOn, setDeskOn] = usePersistedFlag('runit.devices.desk', false)
+  const deskView = useRef<Viewport | undefined>(undefined)
+  const openOnDesk = useCallback((board: number, device?: number) => { setOpened({ board, onDesk: true, ...(device !== undefined ? { selection: { kind: 'device', id: device } } : {}) }); show(board) }, [show])
+  const deskState = { on: deskOn, view: deskView, open: openOnDesk, toggle: () => { deskView.current = undefined; setDeskOn(!deskOn) } }
   // The view of the connected board works over the app's own connection, one of a board linked with it over that link.
   // The others work on their part of the project alone, over a link that never opens: a Write needs the board.
   const away = useMemo(() => new RunitLink(AWAY_PLATFORM, { defs: main.link.defs }), [main.link])
@@ -261,6 +276,7 @@ function AppContent() {
   const common = {
     whole: project, connected, remotes, linked, reach, away, twins, choices, linkedRows, main, auto, onAuto: setAuto, connectionOpen, onConnectionOpen: setConnectionOpen,
     onShow: show, onOpenOn: openOn, onOpened, onLinkedWritten: refreshBoards, onViewTab, onUnread,
+    devicesMode, onDevicesMode: setDevicesMode, deskState,
     // The tabs are in the window's bar, which a browser has not.
     ...(desktop?.window ? { onOpenView: (tab: Omit<ViewTab, 'id'>) => showTab(tab.board, (o) => withViewTab(o, current, tab)) } : {}),
   }
@@ -270,7 +286,7 @@ function AppContent() {
         boards={tabs.map((id) => ({ id, name: boards.length > 1 ? boards.find((b) => b.id === id)!.name : 'runIT', behind: own !== undefined && id !== own, unread: unread.get(id) ?? 0, views: viewTabs(openedTabs, current, id) }))}
         onCloseBoard={(id) => { setOpenedTabs((o) => closeBoard(o, id)); if (id === shown) setPicked(tabs[0]) }} />
       {boards.map((b) => (
-        <Workspace key={keys.current!.keys.get(b.id)} id={b.id} conn={connOf(b.id)} active={b.id === shown} {...(b.id === shown && viewTab ? { viewTab } : {})} {...(opened?.board === b.id ? { opened: opened.selection } : {})} {...common} />
+        <Workspace key={keys.current!.keys.get(b.id)} id={b.id} conn={connOf(b.id)} active={b.id === shown} {...(b.id === shown && viewTab ? { viewTab } : {})} {...(opened?.board === b.id ? { opened } : {})} {...common} />
       ))}
       {idQuestion && <BoardIdQuestion question={idQuestion} />}
       {connected.question && (
@@ -282,7 +298,7 @@ function AppContent() {
 }
 
 /** The screens over one board of the project, by its own link. */
-function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, conn, choices, active, opened, main, linkedRows, connectionOpen, onConnectionOpen: setConnectionOpen, auto, onAuto, onShow, onOpenOn, onOpened, onLinkedWritten, viewTab, onViewTab, onOpenView, onUnread }: {
+function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, conn, choices, active, opened, main, linkedRows, connectionOpen, onConnectionOpen: setConnectionOpen, auto, onAuto, onShow, onOpenOn, onOpened, onLinkedWritten, viewTab, onViewTab, onOpenView, onUnread, devicesMode, onDevicesMode: setDevicesMode, deskState }: {
   /** Which board of the project it is. */
   id: number
   whole: ProjectState
@@ -303,7 +319,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   choices: readonly BoardChoice[]
   active: boolean
   /** Opened from another board's view: what Devices shows, at once. */
-  opened?: DeviceSelection
+  opened?: OpenedOn
   onOpened: () => void
   main: ReturnType<typeof useLink>
   /** The boards linked with the connected one, as the connection panel lists them. */
@@ -325,6 +341,11 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   onOpenView?: (tab: Omit<ViewTab, 'id'>) => void
   /** How many of the board's errors are not read. */
   onUnread: (board: number, count: number) => void
+  /** Whether Devices shows its lists or its canvas, whatever board is shown. */
+  devicesMode: ScreenMode
+  onDevicesMode: (mode: ScreenMode) => void
+  /** The canvas of all the boards. */
+  deskState: { readonly on: boolean; readonly toggle: () => void; readonly view: Desk['view']; readonly open: Desk['open'] }
 }) {
   const { showError } = useErrorToast()
   const project = useBoardView(whole, id)
@@ -355,7 +376,6 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   /** `next` in the centre, the left panel kept in its view. */
   const showCentre = useCallback((next: ViewName) => setCentre(next === leftView ? undefined : next), [leftView, setCentre])
   const [codeMode, setCodeMode] = usePersistedChoice<ScreenMode>('runit.code.mode', SCREEN_MODES, 'details')
-  const [devicesMode, setDevicesMode] = usePersistedChoice<ScreenMode>('runit.devices.mode', SCREEN_MODES, 'details')
   // The bug button's panel (debug) takes the right panel the way the connection does; one covers the other.
   const [debugOpen, setDebugOpen] = useState(false)
   const covered = connectionOpen || debugOpen
@@ -482,7 +502,11 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const openTab = (tab: string) => { showCentre('Project'); setProjectTab(tab) }
   useEffect(() => {
     if (!opened) return
-    openDevice(opened)
+    if (opened.onDesk) {
+      setProfileMode(false)
+      setView('Devices')
+      devices.select(opened.selection)
+    } else if (opened.selection) openDevice(opened.selection)
     onOpened()
   }, [opened, openDevice, onOpened])
   // Opens a device of another board in that board's view (linked or not); false when the project has no such board.
@@ -662,6 +686,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const onCodeCanvas = view === 'Code' && codeMode === 'canvas'
   // The device canvas is of the project; an action and the list of devices to add have no place on it.
   const onDevicesCanvas = view === 'Devices' && !profileMode && devicesMode === 'canvas' && (devices.selection === undefined || devices.selection.kind === 'device')
+  const desk = useDesk({ on: active && onDevicesCanvas && deskState.on && boardsOf.length > 0, id, whole, wiring, others: remoteContext, view: deskState.view, open: deskState.open })
   // The Screens view is a canvas too: the stage keeps its zoom while widgets are picked.
   const onCanvas = onCodeCanvas || onDevicesCanvas || view === 'Screens' || view === 'Remote'
   const toggleDetails = (block?: string) => {
@@ -887,7 +912,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                   {view === 'Devices' && <DeviceLifecycleButtons device={ed.selectedDevice} state={ed} />}
                 </>
               )}
-              {onDevicesCanvas && <WiringTools wiring={wiring} connected={state === 'connected'} details={details} selected={selectedPart} />}
+              {onDevicesCanvas && <WiringTools wiring={wiring} desk={{ on: deskState.on, toggle: deskState.toggle, any: boardsOf.length > 0 }} connected={state === 'connected'} details={details} selected={selectedPart} />}
               {view === 'Code' && <CodeTools blocks={blocks} canvas={codeMode === 'canvas'} details={details} />}
               {(view === 'Docs' || leftView === 'Docs') && <DocsTools docs={docs} />}
               {view === 'Console' && <ConsoleTools state={board} shown={consoleShown(board, jumps, consoleShow, consoleSubject)} onClear={() => clearConsole(board, jumps, consoleShow, consoleSubject)} />}
@@ -926,7 +951,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
             : view === 'Devices' && profileMode
             ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={boardEditor} onOpenLibrary={openLibrary} /></div>
             : onDevicesCanvas
-            ? <WiringCanvas state={wiring} devices={devices} {...(simBoard ? { hardware: simBoard } : {})} {...(removeSelected ? { onRemove: removeSelected } : {})} onOpenDetails={openDetails} />
+            ? <WiringCanvas state={wiring} devices={devices} desk={desk} {...(simBoard ? { hardware: simBoard } : {})} {...(removeSelected ? { onRemove: removeSelected } : {})} onOpenDetails={openDetails} />
             : view === 'Devices'
             ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={devices} onOpenLibrary={openLibrary} onOpenRemoteDevice={openRemoteDevice} onOpenBoards={() => { openTab(BOARDS_TAB) }} /></div>
             : view === 'Code' && codeMode === 'details'

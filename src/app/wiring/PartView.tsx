@@ -53,6 +53,8 @@ export const PartBody = memo(function PartBody({ part, share, lamps }: { part: C
 export interface PartViewProps {
   readonly part: CanvasPart
   readonly at: Point
+  /** Another name than its own over it. */
+  readonly name?: string
   readonly zoom: number
   readonly className: string
   /** What is wrong with it, or what it does now: shown on hover. */
@@ -68,7 +70,7 @@ export interface PartViewProps {
   readonly onOpen: () => void
 }
 
-export function PartView({ part, at, zoom, className, about, reads, hardware, isOver, onDragging, onMoved, onClick, onOpen }: PartViewProps) {
+export function PartView({ part, at, name = part.label, zoom, className, about, reads, hardware, isOver, onDragging, onMoved, onClick, onOpen }: PartViewProps) {
   const { device } = part
   const drag = useDrag(at, zoom, { slop: CLICK_SLOP, free: true })
   const config = useMemo(() => (device ? configOf(device) : {}), [device])
@@ -95,7 +97,7 @@ export function PartView({ part, at, zoom, className, about, reads, hardware, is
         onDoubleClick: onOpen,
       } : {})}>
       <title>{about ? `${part.label}\n${about}` : part.label}</title>
-      <text className="wiring-part-name" x={0} y={-10}>{part.label}</text>
+      <text className={`wiring-part-name ${name === part.label ? '' : 'is-board is-on'}`} x={0} y={-10}>{name}</text>
       <PartBody part={part} share={shareOf(part, config, reads)} lamps={lamps} />
       <rect className="wiring-part-tint" x={0} y={0} width={width} height={height} rx={8} />
     </g>

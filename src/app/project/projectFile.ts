@@ -284,6 +284,13 @@ export interface ProjectBoard {
  */
 export type BoardLink = LinkTarget & { readonly from: number; readonly to?: number }
 
+/** Where a board stands on the canvas of all the boards (wiring/desk.ts), in canvas units. */
+export interface BoardPlace {
+  readonly board: number
+  readonly x: number
+  readonly y: number
+}
+
 export interface ProjectFile {
   readonly name: string
   /** The MQTT broker the boards and the app meet on. Absent: the defaults (`DEFAULT_PROJECT_MQTT`). */
@@ -291,6 +298,8 @@ export interface ProjectFile {
   /** The boards, at least one. */
   readonly boards: readonly ProjectBoard[]
   readonly links: readonly BoardLink[]
+  /** Where the boards stand on their common canvas. The app's own, like a board's canvas. Absent: nobody has moved one. */
+  readonly desk?: readonly BoardPlace[]
 }
 
 export const emptyPart = (): BoardPart => ({ program: { variables: [], blocks: [] }, devices: [], boardDefaults: [], actions: [], pinAliases: [], settings: emptySettings(), canvas: EMPTY_LAYOUT })
@@ -360,6 +369,7 @@ export const renumberBoard = (project: ProjectFile, from: number, to: number): P
     ...project,
     boards: project.boards.map((b) => ({ ...b, id: end(b.id), part: renumberInPart(b.part, from, to) })),
     links: project.links.map((l) => ({ ...l, from: end(l.from), ...(l.to !== undefined ? { to: end(l.to) } : {}) })),
+    ...(project.desk ? { desk: project.desk.map((p) => ({ ...p, board: end(p.board) })) } : {}),
   }
 }
 
@@ -569,6 +579,8 @@ const readPart = (data: Record<string, unknown>): ReadPart => {
   return { ok: true, part, problems: checkVariables(part.program.variables).map((problem) => problem.message) }
 }
 
+const isBoardPlace = (p: unknown): p is BoardPlace => isObject(p) && isBoardId(p.board) && Number.isFinite(p.x) && Number.isFinite(p.y)
+
 const readProject = (data: Record<string, unknown>): ParseResult => {
   const mqtt = readMqtt(data.mqtt)
   if (mqtt === 'bad') return { ok: false, error: 'The MQTT broker in the project is not readable (a host, a port from 1 to 65535, a WebSocket URL, a user, a password and a Keep-Alive).' }
@@ -601,7 +613,8 @@ const readProject = (data: Record<string, unknown>): ParseResult => {
   }
   const known = (links as BoardLink[]).filter((l) => boards.some((b) => b.id === l.from) && (l.to === undefined || (l.to !== l.from && boards.some((b) => b.id === l.to))))
   if (known.length < links.length) problems.push('A link to a board the project does not have was left out.')
-  return { ok: true, project: { name: readName(data.name) ?? 'Untitled', ...(mqtt ? { mqtt } : {}), boards, links: known }, problems }
+  const desk = (Array.isArray(data.desk) ? data.desk.filter(isBoardPlace) : []).filter((p) => boards.some((b) => b.id === p.board))
+  return { ok: true, project: { name: readName(data.name) ?? 'Untitled', ...(mqtt ? { mqtt } : {}), boards, links: known, ...(desk.length > 0 ? { desk } : {}) }, problems }
 }
 
 /** What a board's part holds, for a summary. */

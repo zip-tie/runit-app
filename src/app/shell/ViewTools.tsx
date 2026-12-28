@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Cable, Cast, CheckCheck, ClipboardPaste, Copy, Gamepad2, Maximize, Minimize, MonitorCheck, MonitorPlay, Pencil, RotateCw, SquareDashedMousePointer, Trash2, Zap } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Cable, Cast, CheckCheck, CircuitBoard, ClipboardPaste, Copy, Gamepad2, Maximize, Minimize, MonitorCheck, MonitorPlay, Pencil, RotateCw, SquareDashedMousePointer, Trash2, Zap } from 'lucide-react'
 import { Switch, ToggleChip } from '@ui/components'
 import type { BlocksState } from '../code/useBlocks'
 import { NEEDS_BOARD } from '../connection/needsBoard'
@@ -65,12 +65,16 @@ export function DocsTools({ docs }: { docs: DocsState }) {
 }
 
 /** The device canvas's tools. */
-export function WiringTools({ wiring, connected, details, selected }: { wiring: WiringState; connected: boolean; details: Details; /** The device selected on the canvas. */ selected: CanvasPart | undefined }) {
+export function WiringTools({ wiring, desk, connected, details, selected }: { wiring: WiringState; /** All the boards on one canvas. */ desk: { readonly on: boolean; readonly toggle: () => void; /** The project has more than one. */ readonly any: boolean }; connected: boolean; details: Details; /** The device selected on the canvas. */ selected: CanvasPart | undefined }) {
   const { missing } = wiring
   // The selected device, while it misses a wire; else every one that does.
   const only = selected && missing.includes(selected.key) ? selected : undefined
   return (
     <>
+      <ToolbarButton label="All boards on one canvas" help="Shows every board of the project on one canvas, with its devices and the links between the boards. A click on another board goes on with that one, a drag moves it."
+        title={!desk.any ? 'The project has one board: add another in Project, Boards' : desk.on ? 'Show this board alone' : 'Show all the boards on one canvas'} selected={desk.on && desk.any} pressed={desk.on && desk.any} disabled={!desk.any} onClick={desk.toggle}>
+        <CircuitBoard aria-hidden="true" />
+      </ToolbarButton>
       <ToolbarButton label="Auto connect" help="Wires what the selected device still misses, or every device when none is selected: its pins, its bus and its supply, each where it is best. What is wired already stays, and one Undo takes it all off."
         title={missing.length === 0 ? 'Every device is connected' : `Auto connect ${only ? only.label : 'all devices'}`} disabled={missing.length === 0} onClick={() => wiring.autoConnect(only?.key)}>
         <Cable aria-hidden="true" />

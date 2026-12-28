@@ -161,7 +161,7 @@ export const addBoard = (project: ProjectFile, id = freeBoardId(project)): Proje
 export const forgetBoard = (project: ProjectFile, id: number): ProjectFile => {
   const boards = project.boards.filter((b) => b.id !== id)
   if (boards.length === 0 || boards.length === project.boards.length) return project
-  return { ...project, boards, links: withoutEnd(project.links.filter((l) => l.from !== id), (l) => l.to === id) }
+  return { ...project, boards, links: withoutEnd(project.links.filter((l) => l.from !== id), (l) => l.to === id), ...(project.desk ? { desk: project.desk.filter((p) => p.board !== id) } : {}) }
 }
 
 /** `links` with no known end on those `which` says. */

@@ -38,6 +38,9 @@ export const storedBoard = (id: string | undefined, catalog: ServiceCatalog): Bo
   return boardFromProfile(withBoard(entryOf(profileLibrary(), bundledProfiles(catalog), id).project, base), base, catalog)
 }
 
+/** Which bundled board that profile is of: what the board is drawn with. */
+export const storedHardware = (id: string | undefined, catalog: ServiceCatalog): string | undefined => entryOf(profileLibrary(), bundledProfiles(catalog), id).project.hardware
+
 /** `owner`: the board's part, which names the profile. */
 export function useBoardProfile(owner: PartState, onError?: (text: string) => void) {
   const base = useMemo(() => bundledBoard(), [])

@@ -1,11 +1,17 @@
 import { endPaths } from './placement'
 import type { WireEndAt } from './placement'
-import type { CanvasPin, WireKind } from './wiring'
+import type { Cable, CanvasPin, WireKind } from './wiring'
 
 /*
  * How a wire and a pin are drawn on the device canvas, there and in its lens. A wire is a round one: its edge, its colour, a line of
  * light on it.
  */
+
+/** The connectors a wire is pushed on from above: its end is seen on them. Into the others it goes from the side. */
+const OPEN_SHAPES: readonly CanvasPin['shape'][] = ['header', 'pad', 'tab', 'lead']
+export const isOpen = (pin: CanvasPin): boolean => OPEN_SHAPES.includes(pin.shape)
+/** A plug that goes in from above: its cable is over the board, and hides the contacts. */
+export const isUpright = (cable: Cable): boolean => cable.pin.shape === 'xt60'
 
 interface WireLook { kind: WireKind | 'cable'; className?: string }
 

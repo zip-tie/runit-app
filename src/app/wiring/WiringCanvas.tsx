@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { SimHardware } from '@backend'
 import { doneKey } from '@engine'
 import { Button, MenuOption, OptionMenu } from '@ui/components'
@@ -11,20 +11,23 @@ import type { DevicesState } from '../devices/useDevices'
 import { useLive } from '../run/live'
 import { PinControls } from '../sim/SimulatedHardware'
 import { CableView } from './CableView'
+import { rectsOf } from './desk'
 import { FEED_LABELS, feedName } from './feeds'
+import { LinkEnds, LinkView, OtherBoard } from './OtherBoard'
 import { PartView } from './PartView'
 import { PinLens } from './PinLens'
 import { cableRect, partRect, pinPoint, PX, wireEnd, wirePath } from './placement'
 import type { WireEndAt } from './placement'
 import { SupplyPanel } from './SupplyPanel'
 import { openPins } from './supply'
+import type { Desk } from './useDesk'
 import type { SupplyHint } from './supply'
 import { useWiringLive } from './useWiringLive'
 import type { WiringState } from './useWiring'
 import { choicesOn, lineOf, lineView, linkView, partAt, pinName, pinNear, pinTitle } from './view'
 import { BOARD_PART, feedFits, intakeOf } from './wiring'
 import type { Cable, CanvasPart, CanvasPin, Wire } from './wiring'
-import { PinDots, WireEnd, WireLine } from './WireView'
+import { isOpen, isUpright, PinDots, WireEnd, WireLine } from './WireView'
 import '@ui/canvas/canvas.css'
 import './Wiring.css'
 
@@ -34,6 +37,8 @@ import './Wiring.css'
  * light up, a lens shows the one it would take, and let go on a part rather than a pin it asks which of its pins. A press is the pin's
  * nearest to the finger, so a pin needs no aim. The wires lie under the parts: only their ends show on the connectors, and the selected
  * one or those of the pin under the pointer are seen whole. What feeds the project comes in by cables from the edge (CableView.tsx).
+ * With a `desk` the project's other boards stand round this one (desk.ts), drawn only: a click on one goes on with that board's own
+ * canvas, the view where it was.
  */
 
 /** How far from a pin a finger may be, px on the screen; to start a wire no farther than 2 mm of the part, so a small one can be held between its pins. */
@@ -41,10 +46,6 @@ const REACH = 14
 const START_REACH = 2 * PX
 /** To a pin a wire may go to, farther. */
 const FIT_REACH = 26
-/** The connectors a wire is pushed on from above: its end is seen on them. Into the others it goes from the side. */
-const OPEN_SHAPES: readonly CanvasPin['shape'][] = ['header', 'pad', 'tab', 'lead']
-/** A plug that goes in from above: its cable is over the board, and hides the contacts. */
-const isUpright = (cable: Cable): boolean => cable.pin.shape === 'xt60'
 const MENU = { width: 220, row: 34 }
 /** A long strip drawn whole is larger than anything on the Code canvas. */
 const LEAST_ZOOM = 0.1
@@ -56,7 +57,7 @@ interface AskMenu {
   readonly choices: readonly { readonly key: string; readonly label: string; readonly choose: () => void }[]
 }
 
-export function WiringCanvas({ state, devices, hardware, onOpenDetails, onRemove }: { state: WiringState; devices: DevicesState; hardware?: SimHardware; onOpenDetails: () => void; /** Removes the selected device; absent: it may not be. */ onRemove?: () => void }) {
+export function WiringCanvas({ state, devices, desk, hardware, onOpenDetails, onRemove }: { state: WiringState; devices: DevicesState; /** The other boards; absent: this one alone. */ desk?: Desk | undefined; hardware?: SimHardware; onOpenDetails: () => void; /** Removes the selected device; absent: it may not be. */ onRemove?: () => void }) {
   const { parts, wires, cables, loose, supply, selectedWire, selectedCable, note, setNote } = state
   const errors = useErrors()
   const program = useLive()
@@ -64,6 +65,12 @@ export function WiringCanvas({ state, devices, hardware, onOpenDetails, onRemove
   /** A part held: where it is now. */
   const [held, setHeld] = useState<{ readonly key: string; readonly at: Point } | undefined>()
   const places = useMemo(() => (held ? new Map(state.places).set(held.key, held.at) : state.places), [state.places, held])
+  /** Another board held: where it is now. */
+  const [heldBoard, setHeldBoard] = useState<{ readonly id: number; readonly at: Point } | undefined>()
+  const others = (desk?.others ?? []).map((b) => (b.id === heldBoard?.id ? { ...b, at: heldBoard.at } : b))
+  /** The links between the boards; a board on the move leaves its own behind, so none is drawn until it is let go. */
+  const joined = heldBoard ? [] : desk?.links ?? []
+  const taken = () => others.flatMap((b) => rectsOf(b.scene, b.at))
   /** The pin a wire starts from, and where the pointer has it while it is dragged. */
   const [picked, setPicked] = useState<CanvasPin | undefined>()
   const [draft, setDraft] = useState<Point | undefined>()
@@ -88,10 +95,31 @@ export function WiringCanvas({ state, devices, hardware, onOpenDetails, onRemove
 
   const view = usePanZoom({
     kept: state.view, least: LEAST_ZOOM,
-    content: () => parts.map((p) => partRect(p, places.get(p.key)!)),
+    content: () => [...parts.map((p) => partRect(p, places.get(p.key)!)), ...taken()],
     keep: () => selected && partRect(selected, places.get(selected.key)!),
   })
   const { zoom } = view.viewport
+  const hasDesk = desk !== undefined
+  const alone = useRef(!hasDesk)
+  useLayoutEffect(() => {
+    if (!desk) {
+      if (!alone.current) view.fit()
+      alone.current = true
+      return
+    }
+    alone.current = false
+    const { left, top } = view.surface.current!.getBoundingClientRect()
+    const seen = desk.view.current
+    if (seen) view.goOn({ zoom: seen.zoom, x: seen.x - left + desk.own.place.x * seen.zoom, y: seen.y - top + desk.own.place.y * seen.zoom })
+    else view.fit()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasDesk])
+  useEffect(() => {
+    const now = state.view.viewport.current
+    if (!desk || !now) return
+    const { left, top } = view.surface.current!.getBoundingClientRect()
+    desk.view.current = { zoom: now.zoom, x: now.x + left - desk.own.place.x * now.zoom, y: now.y + top - desk.own.place.y * now.zoom }
+  })
   const deviceId = selected?.device?.id
   useEffect(() => setTraced(undefined), [deviceId])
   // The pin of a wire being made may go with its device (an undo, a device removed).
@@ -227,8 +255,10 @@ export function WiringCanvas({ state, devices, hardware, onOpenDetails, onRemove
     const wanted = pin && pin.key !== now.pin.key && (state.fit(now.pin, pin).ok || !part || part.key === now.pin.part) ? pin : undefined
     if (!wanted && part && part.key !== now.pin.part) return offer(now.pin, part, event)
     drop()
+    if (!wanted && isOnOther(view.toCanvas(event.clientX, event.clientY))) setNote('Two boards are joined by a link: Project, UART, Board link')
     if (wanted) link(now.pin, wanted)
   }
+  const isOnOther = ({ x, y }: Point) => taken().some((r) => x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height)
   const removeWire = () => { if (selectedWire && !selectedWire.implied) { state.disconnect(selectedWire); setNote(undefined) } }
   /** What is selected goes: the wire or the cable, else the device. */
   const remove = () => {
@@ -297,9 +327,9 @@ export function WiringCanvas({ state, devices, hardware, onOpenDetails, onRemove
   const partView = (part: CanvasPart) => {
     const { className, ...about } = stateOf(part)
     return (
-      <PartView key={part.key} part={part} at={places.get(part.key)!} zoom={zoom} className={`${className} ${lit(line?.parts.has(part.key))}`} {...about} reads={live.part(part.key)} hardware={hardware} isOver={(event) => under(event) !== undefined}
+      <PartView key={part.key} part={part} at={places.get(part.key)!} {...(desk && !part.device ? { name: desk.own.name } : {})} zoom={zoom} className={`${className} ${lit(line?.parts.has(part.key))}`} {...about} reads={live.part(part.key)} hardware={hardware} isOver={(event) => under(event) !== undefined}
         onDragging={(to) => setHeld(to && { key: part.key, at: to })}
-        onMoved={(to) => state.move(part, to)}
+        onMoved={(to) => state.move(part, to, taken())}
         onClick={(event) => clickPart(part, event)} onOpen={onOpenDetails} />
     )
   }
@@ -315,6 +345,11 @@ export function WiringCanvas({ state, devices, hardware, onOpenDetails, onRemove
         onPointerCancel={(event) => { if (press.current?.id === event.pointerId) { press.current = undefined; drop() } else view.release(event) }} onKeyDown={onKeyDown}>
         <div className="canvas-world" style={worldStyle(view.viewport)}>
           <svg className="wiring-world" style={{ '--far': Math.max(1, 1 / zoom) } as React.CSSProperties}>
+            {joined.map((line) => <LinkView key={line.key} line={line} />)}
+            {others.map((b) => (
+              <OtherBoard key={b.id} board={b} zoom={zoom} isBusy={(event) => from !== undefined || under(event) !== undefined}
+                onDragging={(at) => setHeldBoard(at && { id: b.id, at })} onMoved={(at) => desk!.move(b.id, at)} onOpen={(device) => desk!.open(b.id, device)} />
+            ))}
             {cables.filter((c) => !isUpright(c)).map(cableView)}
             {lines.map(({ wire, d, look }) => (
               <g key={wire.key}>
@@ -325,10 +360,11 @@ export function WiringCanvas({ state, devices, hardware, onOpenDetails, onRemove
               </g>
             ))}
             {parts.map(partView)}
-            {lines.flatMap(({ wire, a, b, look }) => ([[wire.from, a], [wire.to, b]] as const).filter(([pin]) => OPEN_SHAPES.includes(pin.shape)).map(([pin, at]) => <WireEnd key={`${wire.key}>${pin.key}`} at={at} kind={wire.kind} className={look} />))}
-            {cables.flatMap((c) => [[c, c.pin, 'supply'], [c, c.ground, 'ground']] as const).map(([cable, pin, kind]) => (pin && OPEN_SHAPES.includes(pin.shape) ? <WireEnd key={`cable>${pin.key}`} at={end(pin)} kind={kind} className={cableLook(cable)} /> : null))}
+            {lines.flatMap(({ wire, a, b, look }) => ([[wire.from, a], [wire.to, b]] as const).filter(([pin]) => isOpen(pin)).map(([pin, at]) => <WireEnd key={`${wire.key}>${pin.key}`} at={at} kind={wire.kind} className={look} />))}
+            {cables.flatMap((c) => [[c, c.pin, 'supply'], [c, c.ground, 'ground']] as const).map(([cable, pin, kind]) => (pin && isOpen(pin) ? <WireEnd key={`cable>${pin.key}`} at={end(pin)} kind={kind} className={cableLook(cable)} /> : null))}
             {cables.filter(isUpright).map(cableView)}
             {lines.filter(({ wire }) => isAbove(wire)).map(({ wire, d, look }) => <WireLine key={wire.key} d={d} kind={wire.kind} className={`is-above ${look}`} />)}
+            {joined.map((line) => <LinkEnds key={line.key} line={line} />)}
             {from && draft && <path className="wiring-draft" d={wirePath(end(from), aimed ? end(aimed) : draft)} />}
             <PinDots dots={dots} zoom={zoom} />
           </svg>

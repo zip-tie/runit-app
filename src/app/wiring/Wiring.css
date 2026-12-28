@@ -189,3 +189,11 @@
 .wiring-hint.is-error { --hint: var(--error); }
 .wiring-hint.is-warning { --hint: var(--warn); }
 .wiring-hint .wiring-hint-offer { grid-column: 2; justify-self: start; }
+
+/* All the boards on one canvas (OtherBoard.tsx): the one worked on has its name in the accent */
+.wiring-part-name.is-board { font-size: calc(var(--text-lg) * min(var(--far), 3.4)); }
+.wiring-part-name.is-on { fill: var(--accent); }
+.wiring-other { cursor: pointer; }
+.wiring-other .wiring-part, .wiring-other .wiring-cable { cursor: inherit; }
+.wiring-other:hover .wiring-part-name.is-board { fill: var(--accent); }
+.wiring-link path { fill: none; stroke: var(--other-board); stroke-width: 4; stroke-dasharray: 2 12; stroke-linecap: round; }

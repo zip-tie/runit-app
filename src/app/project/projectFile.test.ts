@@ -141,6 +141,16 @@ describe('projectFile', () => {
     expect(renumberBoard(three(), 2, 3).boards.map((b) => b.id)).toEqual([1, 2, 3])
   })
 
+  it('keeps where the boards stand on their common canvas, by their ids, and leaves out what is of no board', () => {
+    const desk = [{ board: 1, x: 0, y: 0 }, { board: 2, x: 900, y: -40 }]
+    const placed = { ...three(), desk }
+    const read = parseProject(serializeProject({ ...placed, desk: [...desk, { board: 30, x: 1, y: 1 }] }))
+    expect(read.ok && read.project.desk).toEqual(desk)
+    expect(renumberBoard(placed, 2, 9).desk).toEqual([desk[0], { ...desk[1], board: 9 }])
+    const none = parseProject(serializeProject(three()))
+    expect(none.ok && 'desk' in none.project).toBe(false)
+  })
+
   it('keeps only static hardware config in asProfile and preserves reference when already clean', () => {
     const full = {
       ...emptyProfile('Board'),
