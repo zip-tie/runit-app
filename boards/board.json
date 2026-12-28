@@ -41,7 +41,7 @@
     "rails": [
       {
         "id": "rail_a",
-        "name": "Rail A",
+        "name": "REG2",
         "vreg_device": 10,
         "monitor": {
           "device": 12,
@@ -54,7 +54,7 @@
       },
       {
         "id": "rail_b",
-        "name": "Rail B",
+        "name": "REG1",
         "vreg_device": 11,
         "monitor": {
           "device": 12,
@@ -89,7 +89,7 @@
         },
         "active_level": 1,
         "switch_delay_ms": 5,
-        "description": "LM73100 pair for DRV8962 #1: A = board input, B = Rail B"
+        "description": "LM73100 pair for DRV8962 #1: A = board input, B = REG1"
       },
       {
         "id": "mux_drv2",
@@ -108,7 +108,7 @@
         },
         "active_level": 1,
         "switch_delay_ms": 5,
-        "description": "LM73100 pair for DRV8962 #2: A = board input, B = Rail A"
+        "description": "LM73100 pair for DRV8962 #2: A = board input, B = REG2"
       }
     ],
     "responses": {
@@ -231,7 +231,7 @@
         }
       ],
       "config": {
-        "full_scale_mV": 20
+        "full_scale_mV": 21.5
       }
     },
     {
@@ -241,7 +241,7 @@
       "alias": "PWM expander",
       "type": "SYS_DEVICE_TYPE_PCA9685",
       "descriptor": "device_pca9685",
-      "description": "PCA9685: servo headers CH 0..7, DRV8962 #2 on CH 8..15",
+      "description": "PCA9685: servo headers on CH 7..0 (header 0 is CH 7), DRV8962 #2 on CH 8..15",
       "role": "pwm_expander",
       "i2c": {
         "bus": 14,
@@ -484,7 +484,7 @@
       "alias": "Motor 1 supply",
       "type": "SYS_DEVICE_TYPE_POWER_MUX",
       "descriptor": "device_power_mux",
-      "description": "Power mux of driver 1: A = board input, B = Rail B",
+      "description": "Power mux of driver 1: A = board input, B = REG1",
       "role": "power_mux",
       "pins": [
         {
@@ -506,7 +506,7 @@
       "alias": "Motor 2 supply",
       "type": "SYS_DEVICE_TYPE_POWER_MUX",
       "descriptor": "device_power_mux",
-      "description": "Power mux of driver 2: A = board input, B = Rail A",
+      "description": "Power mux of driver 2: A = board input, B = REG2",
       "role": "power_mux",
       "pins": [
         {
@@ -524,8 +524,8 @@
     {
       "id": 10,
       "symbol": "DEVICE_ID_TPS55289_2",
-      "name": "Rail A",
-      "alias": "Rail A",
+      "name": "REG2",
+      "alias": "REG2",
       "type": "SYS_DEVICE_TYPE_TPS55289",
       "descriptor": "device_tps55289",
       "description": "TPS55289 buck-boost regulator at 0x74",
@@ -558,8 +558,8 @@
     {
       "id": 11,
       "symbol": "DEVICE_ID_TPS55289_1",
-      "name": "Rail B",
-      "alias": "Rail B",
+      "name": "REG1",
+      "alias": "REG1",
       "type": "SYS_DEVICE_TYPE_TPS55289",
       "descriptor": "device_tps55289",
       "description": "TPS55289 buck-boost regulator at 0x75",
@@ -959,13 +959,13 @@
       "name": "PWM 0 (Servo 0)",
       "type": "servo_header",
       "group": "servos",
-      "description": "Dedicated 3-pin RC servo header 0: PWM signal, VCC from REG2 (Rail A), GND",
+      "description": "Dedicated 3-pin RC servo header 0: PWM signal, VCC from REG2, GND",
       "pins": [
         {
           "name": "SIG",
           "kind": "pwm_out",
           "device": 3,
-          "channel": 0
+          "channel": 7
         },
         {
           "name": "VCC",
@@ -989,7 +989,7 @@
           "name": "SIG",
           "kind": "pwm_out",
           "device": 3,
-          "channel": 1
+          "channel": 6
         },
         {
           "name": "VCC",
@@ -1013,7 +1013,7 @@
           "name": "SIG",
           "kind": "pwm_out",
           "device": 3,
-          "channel": 2
+          "channel": 5
         },
         {
           "name": "VCC",
@@ -1037,7 +1037,7 @@
           "name": "SIG",
           "kind": "pwm_out",
           "device": 3,
-          "channel": 3
+          "channel": 4
         },
         {
           "name": "VCC",
@@ -1061,7 +1061,7 @@
           "name": "SIG",
           "kind": "pwm_out",
           "device": 3,
-          "channel": 4
+          "channel": 3
         },
         {
           "name": "VCC",
@@ -1085,7 +1085,7 @@
           "name": "SIG",
           "kind": "pwm_out",
           "device": 3,
-          "channel": 5
+          "channel": 2
         },
         {
           "name": "VCC",
@@ -1109,7 +1109,7 @@
           "name": "SIG",
           "kind": "pwm_out",
           "device": 3,
-          "channel": 6
+          "channel": 1
         },
         {
           "name": "VCC",
@@ -1133,7 +1133,7 @@
           "name": "SIG",
           "kind": "pwm_out",
           "device": 3,
-          "channel": 7
+          "channel": 0
         },
         {
           "name": "VCC",
@@ -1232,10 +1232,10 @@
     },
     {
       "id": "reg1_out",
-      "name": "REG1 output (Rail B)",
+      "name": "REG1 output",
       "type": "screw_terminal",
       "group": "power_rails",
-      "description": "Regulated output REG1 from TPS55289 Rail B (4.5-20V, up to 5A)",
+      "description": "Regulated output REG1 from its TPS55289 (4.5-20V, up to 5A)",
       "pins": [
         {
           "name": "V+",
@@ -1253,10 +1253,10 @@
     },
     {
       "id": "reg2_out",
-      "name": "REG2 output (Rail A)",
+      "name": "REG2 output",
       "type": "screw_terminal",
       "group": "power_rails",
-      "description": "Regulated output REG2 from TPS55289 Rail A (4.5-20V, up to 5A); the servo headers are on it too",
+      "description": "Regulated output REG2 from its TPS55289 (4.5-20V, up to 5A); the servo headers are on it too",
       "pins": [
         {
           "name": "V+",

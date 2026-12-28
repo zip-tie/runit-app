@@ -114,7 +114,7 @@
       "type": "ads7128",
       "name": "ADC",
       "config": {
-        "full_scale_mV": 20,
+        "full_scale_mV": 21.5,
         "i2c_bus": 14,
         "i2c_addr": 16,
         "intr_pin": {
@@ -330,7 +330,7 @@
     {
       "id": 10,
       "type": "tps55289",
-      "name": "Rail A",
+      "name": "REG2",
       "config": {
         "i2c_bus": 14,
         "i2c_addr": 116,
@@ -348,7 +348,7 @@
     {
       "id": 11,
       "type": "tps55289",
-      "name": "Rail B",
+      "name": "REG1",
       "config": {
         "i2c_bus": 14,
         "i2c_addr": 117,
@@ -584,7 +584,7 @@
     "rails": [
       {
         "id": "rail_a",
-        "name": "Rail A",
+        "name": "REG2",
         "regulator": 10,
         "monitor": {
           "device": 12,
@@ -595,7 +595,7 @@
       },
       {
         "id": "rail_b",
-        "name": "Rail B",
+        "name": "REG1",
         "regulator": 11,
         "monitor": {
           "device": 12,

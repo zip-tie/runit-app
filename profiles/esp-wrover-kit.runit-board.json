@@ -154,6 +154,18 @@
       "pin": 17,
       "label": "PSRAM CLK",
       "reason": "ESP32-WROVER integrated PSRAM"
+    },
+    {
+      "device": 0,
+      "pin": 32,
+      "label": "32 kHz crystal",
+      "reason": "Goes to the crystal of the board, not to its header, until its resistors are moved"
+    },
+    {
+      "device": 0,
+      "pin": 33,
+      "label": "32 kHz crystal",
+      "reason": "Goes to the crystal of the board, not to its header, until its resistors are moved"
     }
   ],
   "power": {

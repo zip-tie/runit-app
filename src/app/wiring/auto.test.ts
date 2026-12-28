@@ -24,14 +24,23 @@ const errors = (kind: string, part: BoardPart): string[] => { const { ctx, parts
 describe('auto connect', () => {
   it('wires a small project whole on every devkit, with no mistake', () => {
     for (const kind of KINDS.filter((k) => k !== 'pcb')) {
-      const done = auto(kind, withDevices(servo(), strip({ count: 8 }), meter(), screen()))
+      // The WROVER-KIT has a screen of its own, and too few free pins for another.
+      const screens = kind === 'wrover_kit' ? [] : [screen()]
+      const done = auto(kind, withDevices(servo(), strip({ count: 8 }), meter(), ...screens))
       expect(done.left, kind).toEqual([])
-      expect(done.wired, kind).toEqual(['Arm', 'Strip', 'Meter 22', 'Screen'])
+      expect(done.wired, kind).toEqual(['Arm', 'Strip', 'Meter 22', ...screens.map((s) => s.name)])
       expect(errors(kind, done.part), kind).toEqual([])
       const { ctx, parts, wires, cables } = { cables: [], ...seen(kind, done.part) }
       expect(parts.flatMap((p) => missingWires({ ctx, parts, wires, cables }, p)), kind).toEqual([])
       expect([wiresOf(kind, done.part, 20).VCC, wiresOf(kind, done.part, 21)['5V'], wiresOf(kind, done.part, 22).VS], kind).toEqual(['5V', '5V', '3V3'])
     }
+  })
+
+  it('takes no pin of the WROVER-KIT that goes to the crystal of the board', () => {
+    const servos = Array.from({ length: 12 }, (_, i) => ({ ...servo(), id: 20 + i, name: `S${i}` }))
+    const used = auto('wrover_kit', withDevices(...servos)).part.devices.flatMap((d) => (d.config?.pwm_pin ? [(d.config.pwm_pin as { pin: number }).pin] : []))
+    expect(used.length).toBeGreaterThan(3)
+    expect(used.filter((pin) => pin === 32 || pin === 33)).toEqual([])
   })
 
   it('changes nothing that is set, and is done after one go', () => {

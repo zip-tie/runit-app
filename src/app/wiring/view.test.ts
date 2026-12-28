@@ -82,7 +82,7 @@ describe('the names', () => {
 
   it('tell two supplies of one terminal block apart by their rails', () => {
     const rails = connectorsOf(seen('pcb', withDevices()).parts[0]!).find((c) => c.id === 'rails')!
-    expect(rails.pins.map((p) => p.label)).toEqual(['GND', 'Rail A', 'GND', 'Rail B'])
+    expect(rails.pins.map((p) => p.label)).toEqual(['GND', 'REG2', 'GND', 'REG1'])
   })
 })
 
