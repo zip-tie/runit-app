@@ -32,30 +32,27 @@
 .library-nothing { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 64px 20px; color: var(--muted); }
 .library-nothing > svg { width: 36px; height: 36px; }
 
-/* The page of an element: what it is and what to do at the left, its guide beside it. */
-.library-page { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); align-items: start; gap: 16px; margin-top: 12px; }
-.library-aside { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.library-aside .element-picture { height: 220px; margin: -18px -20px 14px; border-bottom: 1px solid var(--divider); border-radius: 8px 8px 0 0; }
-.library-aside .element-picture.is-icon > svg { width: 72px; height: 72px; }
+/* The page of an element: what to do with it in its title, what it is under it, then its guide or code as wide as the page. */
+.library-page { display: flex; flex-direction: column; gap: 14px; }
+.library-title { margin-bottom: 12px; }
+.library .library-title > .library-actions { margin: 0 0 0 auto; }
+.library-about { display: flex; align-items: center; gap: 20px; }
+.library-about .element-picture { flex: none; width: 200px; height: 132px; border: 1px solid var(--divider); border-radius: 8px; }
+.library-about .library-facts { flex: 1; min-width: 0; }
+.library-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .library-summary { margin: 0; color: var(--active); font-size: var(--text-md); line-height: 1.45; }
 .library-devices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .library { container-type: inline-size; }
-/* With no room for both, the guide comes before the facts. */
-@container (max-width: 700px) {
-  .library-page { grid-template-columns: minmax(0, 1fr); }
-  .library-aside { display: contents; }
-  .library-aside > .library-facts { order: 1; }
-}
+@container (max-width: 520px) { .library-about .element-picture { display: none; } }
 .library .panel-header.library-title > .ui-button:first-of-type { margin-left: -6px; }
-.library-work.is-idle { visibility: hidden; }
 
 .library-text { padding: 22px 28px 28px; }
 /* What the docs say, the guide and the settings are one text. */
 .library-text > iframe + iframe { margin-top: 24px; }
 /* The frame of a guide: its height comes from its page. */
-.library-guide { display: block; width: 100%; max-width: 720px; border: 0; }
+.library-guide { display: block; width: 100%; border: 0; }
 
-.library-facts .form-grid { gap: 12px 14px; }
+.library-facts .form-grid { display: flex; flex-wrap: wrap; gap: 8px 32px; margin-top: 10px; }
 .library-facts .form-row { gap: 1px; }
 .library-facts label { color: var(--muted); font-size: var(--text-sm); }
 
@@ -68,15 +65,20 @@
 .library-place-state { justify-self: end; }
 
 /* The code of a package: its operations, then the C, which scrolls by itself so that both stay in reach. */
-.library-views { width: 220px; margin-bottom: 18px; }
+.library-views { width: 220px; }
 .library-text .package-code-title { margin: 20px 0 8px; font-size: var(--text-lg); font-weight: 600; color: var(--active); }
-.library-text .library-views + .package-code-title { margin-top: 0; }
-.package-operations { width: 100%; border-collapse: collapse; color: var(--active); font-size: var(--text-md); }
-.package-operations :is(th, td) { height: 38px; padding: 4px 10px; border-bottom: 1px solid var(--divider); text-align: left; font-weight: 400; }
-.package-operations thead th, .package-operations .package-operation-group { height: 28px; color: var(--muted); font-size: var(--text-sm); }
-.package-operations .package-operation-group { padding-top: 12px; font-weight: 600; }
-.package-operations tbody th[scope="row"] { font-weight: 600; }
-.package-operations .package-operation-line { width: 96px; text-align: right; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
+.library-text > .package-code-title:first-child { margin-top: 0; }
+.package-operations { width: 100%; border-collapse: collapse; color: var(--active); font-size: var(--text-md); line-height: 1.4; }
+.package-operations :is(th, td) { padding: 6px 24px 6px 10px; text-align: left; vertical-align: baseline; font-weight: 400; }
+.package-operations tr + tr :is(th, td) { border-top: 1px solid var(--divider); }
+.package-operations thead th { padding-block: 0 6px; color: var(--muted); font-size: var(--text-sm); }
+.package-operations tbody tr:first-child > * { height: 30px; padding-block: 0; background: color-mix(in srgb, var(--active) 5%, transparent); vertical-align: middle; }
+.package-operations .package-operation-group { font-size: var(--text-sm); font-weight: 600; }
+.package-operations tbody th[scope="row"] { width: 1%; font-weight: 600; white-space: nowrap; }
+.package-operations .package-operation-line { width: 1%; padding-right: 10px; text-align: right; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.shell .package-operations .is-link button { height: auto; padding: 0; border: 0; background: none; color: var(--color-blue); font-size: var(--text-sm); }
+.package-operations .is-link { cursor: pointer; }
+.package-operations .is-link:hover { background: var(--hover); }
 .package-files { width: fit-content; max-width: 100%; margin-bottom: 8px; }
 .package-code { position: relative; height: 60vh; overflow: auto; padding: 10px 0; border: 1px solid var(--divider); border-radius: 8px; background: var(--background); color: var(--active); font: var(--text-sm)/1.55 var(--font-mono); tab-size: 2; user-select: text; }
 .code-line { width: max-content; min-width: 100%; min-height: 1.55em; padding-right: 16px; white-space: pre; }

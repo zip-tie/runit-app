@@ -82,48 +82,48 @@ export function ElementPage({ element, state, docs, board, connected, blocks, on
         {!pack && <Badge title="Its driver is in the firmware: nothing to install">built in</Badge>}
         {mine && <Badge tone="other" title="You added it from a file">my file</Badge>}
         <StateBadge state={at} />
-        {chapter && <Button size="sm" title="The page of the docs it is on" onClick={() => docs.open({ page: place!.page })}><BookOpen aria-hidden="true" />{chapter.title}</Button>}
+        <ActionRow className="library-actions">
+          {pack && (
+            <>
+              <Button size="icon" aria-label="Remove from the board" title={removeTitle(connected, board.inUse.has(pack.name))} disabled={!connected || busy || !board.on?.has(pack.name) || board.inUse.has(pack.name)} onClick={() => void board.remove(pack.name)}>
+                <Trash2 aria-hidden="true" />
+              </Button>
+              <Button disabled={!connected || busy || at === 'installed' || at === 'unknown'} title={!connected ? NEEDS_BOARD : 'Write does it by itself for the devices of the project'} onClick={() => void board.install([pack.name])}>
+                <Download aria-hidden="true" />{INSTALL[at]}
+              </Button>
+            </>
+          )}
+          <Button variant="primary" onClick={() => onAdd(type)}><Plus aria-hidden="true" />Add to the project</Button>
+        </ActionRow>
       </PanelHeader>
       <div className="library-page">
-        <div className="library-aside">
-          <Card>
-            {!inGuide && <ElementPicture type={type} />}
+        <div className="library-about">
+          {!inGuide && <ElementPicture type={type} />}
+          <div className="library-facts">
             <p className="library-summary">{element.summary}</p>
-            <ActionRow>
-              <Button variant="primary" onClick={() => onAdd(type)}><Plus aria-hidden="true" />Add to the project</Button>
-              {pack && (
-                <>
-                  <Button disabled={!connected || busy || at === 'installed' || at === 'unknown'} title={!connected ? NEEDS_BOARD : 'Write does it by itself for the devices of the project'} onClick={() => void board.install([pack.name])}>
-                    <Download aria-hidden="true" />{INSTALL[at]}
-                  </Button>
-                  <Button size="icon" aria-label="Remove from the board" title={removeTitle(connected, board.inUse.has(pack.name))} disabled={!connected || busy || !board.on?.has(pack.name) || board.inUse.has(pack.name)} onClick={() => void board.remove(pack.name)}>
-                    <Trash2 aria-hidden="true" />
-                  </Button>
-                </>
-              )}
-            </ActionRow>
-            {pack && <div className={`library-work ${working ? '' : 'is-idle'}`.trim()}><ProgressBar label={working ? (working.share === undefined ? 'Working…' : 'Sending…') : ''} fraction={working ? working.share : 0} /></div>}
-            {devices.length > 0 && <div className="library-devices">{devices.map((d) => <RefPill key={d.id} name={d.name} icon={deviceIcon(type.tags)} onJump={() => onOpenDevice(d)} />)}</div>}
-          </Card>
-          <Card title="Facts" className="library-facts">
             <FormGrid>
               <FormRow label="Connection"><span className="ui-kv-value">{connectionOf(element)}</span></FormRow>
               {supply && <FormRow label="Supply"><span className="ui-kv-value">{supply}</span></FormRow>}
-              {measures && <FormRow className="is-wide" label="Measures"><span className="ui-kv-value">{measures.join(', ')}</span></FormRow>}
-              {uses.length > 0 && <FormRow className="is-wide" label="Blocks"><span className="ui-kv-value">{uses.map((b) => b.alias).join(', ')}</span></FormRow>}
+              {measures && <FormRow label="Measures"><span className="ui-kv-value">{measures.join(', ')}</span></FormRow>}
+              {uses.length > 0 && <FormRow label="Blocks"><span className="ui-kv-value">{uses.map((b) => b.alias).join(', ')}</span></FormRow>}
               {pack && <FormRow label="Package"><span className="ui-kv-value">{pack.name}</span></FormRow>}
               {pack && <FormRow label="Version"><span className="ui-kv-value">{pack.version}{size !== undefined ? ` · ${kilobytes(size)}` : ''}</span></FormRow>}
-              {pack?.license && <FormRow className="is-wide" label="Licence"><span className="ui-kv-value">{pack.license}</span></FormRow>}
+              {pack?.license && <FormRow label="Licence"><span className="ui-kv-value">{pack.license}</span></FormRow>}
             </FormGrid>
-            <ActionRow>
-              {type.datasheet && <Button size="sm" title={type.datasheet} onClick={() => openPage(type.datasheet!, `Datasheet: ${element.name}`)}><FileText aria-hidden="true" />Datasheet</Button>}
-              {pack?.url && <Button size="sm" title={pack.url} onClick={() => openPage(pack.url!, `Repository: ${pack.name}`)}><FolderGit2 aria-hidden="true" />Repository</Button>}
-              {mine && <Button size="sm" variant="danger" title="The file goes out of this app; the board keeps what it has" onClick={() => { state.open({ kind: 'shelf' }); void library.remove(pack.name) }}><Trash2 aria-hidden="true" />Remove my file</Button>}
-            </ActionRow>
-          </Card>
+            {devices.length > 0 && <div className="library-devices">{devices.map((d) => <RefPill key={d.id} name={d.name} icon={deviceIcon(type.tags)} onJump={() => onOpenDevice(d)} />)}</div>}
+            {working && <ProgressBar label={working.share === undefined ? 'Working…' : 'Sending…'} fraction={working.share} />}
+          </div>
+        </div>
+        <div className="library-bar">
+          {pack && <SegmentedSwitch className="library-views" label="What of the package is shown" value={view} options={VIEWS} onChange={setView} />}
+          <ActionRow className="is-inline">
+            {chapter && <Button size="sm" title="The page of the docs it is on" onClick={() => docs.open({ page: place!.page })}><BookOpen aria-hidden="true" />{chapter.title}</Button>}
+            {type.datasheet && <Button size="sm" title={type.datasheet} onClick={() => openPage(type.datasheet!, `Datasheet: ${element.name}`)}><FileText aria-hidden="true" />Datasheet</Button>}
+            {pack?.url && <Button size="sm" title={pack.url} onClick={() => openPage(pack.url!, `Repository: ${pack.name}`)}><FolderGit2 aria-hidden="true" />Repository</Button>}
+            {mine && <Button size="sm" variant="danger" title="The file goes out of this app; the board keeps what it has" onClick={() => { state.open({ kind: 'shelf' }); void library.remove(pack.name) }}><Trash2 aria-hidden="true" />Remove my file</Button>}
+          </ActionRow>
         </div>
         <Card className="library-text">
-          {pack && <SegmentedSwitch className="library-views" label="What of the package is shown" value={view} options={VIEWS} onChange={setView} />}
           {pack && view === 'code'
             ? (file ? <PackageCode key={`${pack.name} ${pack.version}`} file={file} type={type} catalog={state.catalog} docs={docs} /> : <ScreenNote>Reading the package…</ScreenNote>)
             : (

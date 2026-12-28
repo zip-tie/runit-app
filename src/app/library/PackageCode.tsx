@@ -25,11 +25,11 @@ const CodeLines = memo(function CodeLines({ source, marked }: { source: string; 
 function OperationRow({ operation, onGo }: { operation: Operation; onGo: (at: NonNullable<Operation['at']>) => void }) {
   const { name, description, takes, gives, at } = operation
   return (
-    <tr title={description}>
+    <tr className={at ? 'is-link' : undefined} title={description} onClick={at && (() => onGo(at))}>
       <th scope="row">{name}</th>
-      <td>{takes || '–'}</td>
-      <td>{gives || '–'}</td>
-      <td className="package-operation-line">{at ? <Button size="sm" title={`Show it in ${at.file}`} onClick={() => onGo(at)}>line {at.line}</Button> : <span title="The firmware does it for the driver">firmware</span>}</td>
+      <td>{takes}</td>
+      <td>{gives}</td>
+      <td className="package-operation-line">{at ? <Button size="sm" title={`Show it in ${at.file}`}>line {at.line}</Button> : <span title="The firmware does it for the driver">firmware</span>}</td>
     </tr>
   )
 }

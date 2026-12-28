@@ -1,11 +1,12 @@
 /* The page of a guide, inside its frame (guideDocument.ts): a guide with plain tags looks right with nothing of its own. */
 html { background: transparent; scrollbar-width: none; }
-body { display: flow-root; max-width: 720px; margin: 0; color: var(--active); font-family: var(--font-sans); font-size: var(--text-md); line-height: 1.6; }
+body { display: flow-root; margin: 0; color: var(--active); font-family: var(--font-sans); font-size: var(--text-md); line-height: 1.6; }
 body > h1:first-of-type { display: none; }
 body > :first-child, body > h1 + * { margin-top: 0; }
 h2 { margin: 28px 0 10px; font-size: var(--text-xl); font-weight: 600; }
 h3 { margin: 18px 0 6px; font-size: var(--text-lg); font-weight: 600; }
 p, ul, ol, dl, pre { margin: 8px 0; }
+p, li { max-width: 74ch; }
 ul, ol { padding-left: 22px; }
 li { margin: 5px 0; }
 li::marker { color: var(--muted); }
@@ -15,7 +16,7 @@ code, kbd { padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb,
 pre { overflow: auto; padding: 12px 14px; border: 1px solid var(--divider); border-radius: 8px; background: var(--terminal-bg); font-family: var(--font-mono); font-size: var(--text-sm); }
 pre code { padding: 0; background: none; }
 table { width: 100%; margin: 12px 0; border-collapse: collapse; }
-th, td { padding: 8px 10px; border-bottom: 1px solid var(--divider); text-align: left; vertical-align: top; }
+th, td { padding: 6px 10px; border-bottom: 1px solid var(--divider); text-align: left; vertical-align: top; }
 th { color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
 tbody td:first-child { font-weight: 600; white-space: nowrap; }
 
@@ -34,7 +35,13 @@ svg .flow { fill: none; stroke: var(--part-shine); stroke-width: 1.4; stroke-lin
 
 /* The part of the guide's `<figure data-part>`, its pins lit with the rows that name them. */
 figure[data-part] { --far: 1; }
-figure[data-part] svg { max-width: 100%; max-height: 560px; }
+figure[data-part] svg { max-width: 100%; height: auto; max-height: 340px; }
+/* With room for both, the part stands beside the table of its pins. */
+@media (min-width: 600px) {
+  h2, figure[data-part] + table + * { clear: both; }
+  figure[data-part]:not(:empty) { float: left; box-sizing: border-box; width: 40%; margin: 0 24px 16px 0; }
+  figure[data-part]:not(:empty) + table { width: calc(60% - 24px); margin-top: 0; }
+}
 figure:empty { display: none; }
 .pin-mark { fill: transparent; stroke: none; }
 .pin-mark.is-lit { fill: color-mix(in srgb, var(--accent) 60%, transparent); stroke: var(--accent); stroke-width: 2; }
