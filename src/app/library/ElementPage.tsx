@@ -73,7 +73,7 @@ export function ElementPage({ element, state, docs, board, connected, blocks, on
   const said = docs.docs && driverText(docs.docs, type.id)
   const place = docs.docs?.drivers[type.id]
   const chapter = place && pathTo(docs.docs!.tree, { page: place.page }).at(-1)
-  const text = (html: string, title: string) => <DocsFrame key={`${title} ${element.id}`} docs={docs.docs!} html={html} title={`${title}: ${element.name}`} part onLink={(href) => docs.follow(place!.page, href)} />
+  const text = (html: string, title: string) => <DocsFrame key={`${title} ${element.id}`} docs={docs.docs!} html={html} title={`${title}: ${element.name}`} part onLink={(href) => docs.follow(place!.page, href, type.id)} />
   const inGuide = drawing !== undefined && element.guide !== undefined && showsPart(element.guide)
 
   return (
@@ -117,7 +117,7 @@ export function ElementPage({ element, state, docs, board, connected, blocks, on
         <div className="library-bar">
           {pack && <SegmentedSwitch className="library-views" label="What of the package is shown" value={view} options={VIEWS} onChange={setView} />}
           <ActionRow className="is-inline">
-            {chapter && <Button size="sm" title="The page of the docs it is on" onClick={() => docs.open({ page: place!.page })}><BookOpen aria-hidden="true" />{chapter.title}</Button>}
+            {chapter && <Button size="sm" title="The page of the docs it is on" onClick={() => docs.open({ page: place!.page }, type.id)}><BookOpen aria-hidden="true" />{chapter.title}</Button>}
             {type.datasheet && <Button size="sm" title={type.datasheet} onClick={() => openPage(type.datasheet!, `Datasheet: ${element.name}`)}><FileText aria-hidden="true" />Datasheet</Button>}
             {pack?.url && <Button size="sm" title={pack.url} onClick={() => openPage(pack.url!, `Repository: ${pack.name}`)}><FolderGit2 aria-hidden="true" />Repository</Button>}
             {mine && <Button size="sm" variant="danger" title="The file goes out of this app; the board keeps what it has" onClick={() => { state.open({ kind: 'shelf' }); void library.remove(pack.name) }}><Trash2 aria-hidden="true" />Remove my file</Button>}

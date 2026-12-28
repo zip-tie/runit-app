@@ -40,6 +40,21 @@ export const placeOf = (href: string): DocsPlace => {
 
 export const samePlace = (a: DocsPlace, b: DocsPlace): boolean => a.page === b.page && a.id === b.id
 
+/** The places the user has been to, and which of them is shown. */
+export interface DocsHistory {
+  readonly places: readonly DocsPlace[]
+  readonly now: number
+}
+
+/** `place` shown after the present one. `from`: where the user came from, when that is not it (a device's page opened in the library). */
+export const visited = ({ places, now }: DocsHistory, place: DocsPlace, from?: DocsPlace): DocsHistory => {
+  const before = places.slice(0, now + 1)
+  if (from && !samePlace(before.at(-1)!, from)) before.push(from)
+  // The same place again is a new object: the page scrolls to it once more.
+  if (samePlace(before.at(-1)!, place)) return before.length === now + 1 ? { places: places.with(now, place), now } : { places: before, now: before.length - 1 }
+  return { places: [...before, place], now: before.length }
+}
+
 /** Where a link on `page` leads: a place in the docs, or an address of the web; undefined: nowhere the app shows. */
 export const linkOf = (docs: Pick<Docs, 'pages'>, page: string, href: string): DocsPlace | string | undefined => {
   if (/^https:\/\//i.test(href)) return href

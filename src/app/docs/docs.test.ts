@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 // @ts-expect-error: a plain module of the build tools, without types
 import { docsOf } from '../../../tools/sync-docs.mjs'
 import { search } from '../library/search'
-import { docsIndex, driverAt, driverText, isEmptyPage, linkOf, pageHtml, pathTo, placeOf } from './docs'
+import { docsIndex, driverAt, driverText, isEmptyPage, linkOf, pageHtml, pathTo, placeOf, visited } from './docs'
 import type { Docs } from './docs'
 import { docsDocument, readDocsMessage } from './docsDocument'
 
@@ -100,5 +100,19 @@ describe('the frame of a page', () => {
     expect(readDocsMessage({ height: 12.2 })).toEqual({ height: 13 })
     expect(readDocsMessage({ link: 'vm.html' })).toEqual({ link: 'vm.html' })
     expect([readDocsMessage({ link: 3 }), readDocsMessage({ height: -1 }), readDocsMessage('x'), readDocsMessage(null)]).toEqual([undefined, undefined, undefined, undefined])
+  })
+})
+
+describe('the places the user has been to', () => {
+  const [start, chapter, device] = [{ page: 'index.html' }, { page: 'firmware/sensors.html' }, { page: 'firmware/sensors.html', id: 'climate' }]
+
+  it('grow by the new one, and what was ahead is dropped', () => {
+    expect(visited({ places: [start, device], now: 0 }, chapter)).toEqual({ places: [start, chapter], now: 1 })
+    expect(visited({ places: [start], now: 0 }, { ...start })).toEqual({ places: [start], now: 0 })
+  })
+
+  it('have the device whose page the user left before it, once', () => {
+    expect(visited({ places: [start], now: 0 }, chapter, device)).toEqual({ places: [start, device, chapter], now: 2 })
+    expect(visited({ places: [start, device], now: 1 }, chapter, { ...device })).toEqual({ places: [start, device, chapter], now: 2 })
   })
 })

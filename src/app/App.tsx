@@ -579,7 +579,13 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     if (!elements.elements.some((e) => e.id === type)) return false
     openLibrary(type)
     return true
-  }, () => showCentre('Docs'))
+  }, () => {
+    if (leftView === 'Docs') return showCentre('Docs')
+    // From another view they get a tab of their own, and that view stays as it is; with no tabs they take its place.
+    if (!openInTab) return setView('Docs')
+    setCentreOf(undefined)
+    openInTab('Docs')
+  })
   /** An element of the library into the project; the display is the project's screen, set on its own page. */
   const addElement = (type: CatalogEntry) => {
     setProfileMode(false)

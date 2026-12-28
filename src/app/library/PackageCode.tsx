@@ -60,7 +60,7 @@ export function PackageCode({ file, type, catalog, docs }: { file: PackageFile; 
           <tbody key={of}>
             <tr>
               <th className="package-operation-group" colSpan={3} scope="rowgroup">{group}</th>
-              <td className="package-operation-line">{docs.docs?.contracts[of] && <Button size="icon-sm" aria-label={`${group} in the docs`} title={`What ${group} is: in the docs`} onClick={() => docs.open({ page: docs.docs!.contracts[of]!.page })}><BookOpen aria-hidden="true" /></Button>}</td>
+              <td className="package-operation-line">{docs.docs?.contracts[of] && <Button size="icon-sm" aria-label={`${group} in the docs`} title={`What ${group} is: in the docs`} onClick={() => docs.open({ page: docs.docs!.contracts[of]!.page }, type.id)}><BookOpen aria-hidden="true" /></Button>}</td>
             </tr>
             {operations.filter((o) => o.of === of).map((o) => <OperationRow key={o.key} operation={o} onGo={(at) => { setName(at.file); setMarked({ ...at }) }} />)}
           </tbody>
