@@ -71,13 +71,30 @@ function FeedSettings({ feed, net, ask, onChange }: { feed: PowerFeed; net: Supp
   )
 }
 
+/** What a rail of the board is set to at the start, where it can be set. */
+function RailSettings({ net, state }: { net: SupplyNet; state: WiringState }) {
+  const { ctx, setVoltage, setLimit } = state
+  const regulator = net.regulator!
+  const rail = ctx.hardware?.rails.find((r) => r.id === net.id)
+  return (
+    <div className="wiring-net-settings">
+      <FormRow label="Voltage, V">
+        <NumberField value={(net.set_mV ?? 0) / 1000} min={(rail?.min_mV ?? 0) / 1000} max={(rail?.max_mV ?? ctx.board.power.limits.max_mV) / 1000} step={0.1} aria-label={`Voltage of ${net.name}, V`} onCommit={(v) => setVoltage({ regulator, mV: Math.round(v * 1000) })} />
+      </FormRow>
+      <FormRow label="Current limit, A" hint={net.shared ? `0: the power manager gives it a share, ${amps(net.limit_mA!)} now.` : '0: none of its own. At its limit the rail lowers its voltage.'}>
+        <NumberField value={(net.own_mA ?? 0) / 1000} min={0} max={(regulator.type?.maxCurrentMa ?? ctx.board.power.limits.max_mA) / 1000} step={0.1} aria-label={`Current limit of ${net.name}, A`} onCommit={(v) => setLimit(regulator, Math.round(v * 1000))} />
+      </FormRow>
+    </div>
+  )
+}
+
 const lasts = (minutes: number): string => (minutes < 90 ? `${Math.round(minutes)} min` : `${Number((minutes / 60).toFixed(1))} h`)
 
 const FEED_ICONS = Object.fromEntries(FEEDS.map(([kind, , , Icon]) => [kind, Icon])) as Readonly<Record<FeedKind, (typeof FEEDS)[number][3]>>
 
 /**
  * One source: its voltage, and how much of what it can give is taken. It opens to what is behind it: of what comes in from outside its
- * settings (`children`), of a supply of the board what takes from it.
+ * settings (`children`), of a supply of the board what takes from it, and of a rail its settings too.
  */
 function Net({ net, open, onOpen, children }: { net: SupplyNet; open: boolean; onOpen: () => void; children?: ReactNode }) {
   const { limit_mA: limit, mA, mV, set_mV: set, complete } = net
@@ -101,11 +118,12 @@ function Net({ net, open, onOpen, children }: { net: SupplyNet; open: boolean; o
       {net.off && <div className="wiring-net-line"><span>Protection (OCP)</span><span className="wiring-net-share">Switches off</span></div>}
       {falls && !net.off && <div className="wiring-net-line"><span>Falls to</span><span className="wiring-net-share">{volts(mV)}</span></div>}
       {net.lasts_min !== undefined && <div className="wiring-net-line"><span>Lasts</span><span>{lasts(net.lasts_min)}</span></div>}
-      {open && (children ?? (
+      {open && !net.cable && (
         <div className="wiring-net-loads">
           {net.loads.map((l, i) => <div key={`${l.device.id}:${i}`} className="wiring-net-line"><span>{l.device.name}</span><span>{l.mA === undefined ? 'Not known' : amps(l.mA)}</span></div>)}
         </div>
-      ))}
+      )}
+      {open && children}
     </div>
   )
 }
@@ -162,7 +180,7 @@ export function SupplyPanel({ state, onShow, onPlug }: { state: WiringState; onS
             ]
           })}
           {inside.length > 0 && <h4>Powers the parts</h4>}
-          {inside.map((net) => <Net key={net.id} net={net} open={opened === net.id} onOpen={() => setOpened(opened === net.id ? undefined : net.id)} />)}
+          {inside.map((net) => <Net key={net.id} net={net} open={opened === net.id} onOpen={() => setOpened(opened === net.id ? undefined : net.id)}>{net.regulator && <RailSettings net={net} state={state} />}</Net>)}
           {hints.filter((h) => h.severity === 'info').map(hintRow)}
         </div>
       )}

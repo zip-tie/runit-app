@@ -1,9 +1,10 @@
 import type { ServiceCatalog, SupplyRange } from '@backend'
 import type { DeviceInfo } from '../devices/devices'
 import type { BoardPart, Step } from '../project/projectFile'
-import { POWER_PD_KEY, powerPdValues, powerSettingsOf } from '../settings/settings'
+import { POWER_PD_KEY, powerPdValues, powerSettingsOf, powerValues } from '../settings/settings'
 import { feedName, givesOf, offersOf, underLoad, USB_MV } from './feeds'
 import type { ChargerOffer, Gives } from './feeds'
+import type { FeedKind } from './projectWiring'
 import { drawOf } from './loads'
 import type { Activity } from './loads'
 import { modelOf, overlap, rangeOf } from './voltage'
@@ -39,6 +40,10 @@ export interface SupplyNet {
   /** Whether every load says what it draws: else `mA` is the least. */
   readonly complete: boolean
   readonly limit_mA: number | undefined
+  /** The current limit its start commands set, of a rail. */
+  readonly own_mA?: number
+  /** The limit is its share of what feeds the board, which the power manager holds it to. */
+  readonly shared?: boolean
   /** The regulator of the board that gives it. */
   readonly regulator?: DeviceInfo
   /** The cable it comes in by, and of a battery how long it lasts like this, minutes. */
@@ -72,6 +77,7 @@ export interface SupplyState {
 
 const VREG = 'POWER_VREG'
 const VOLTAGE = 'VOLTAGE'
+const CURRENT = 'CURRENT'
 const ENABLE = 'ENABLE'
 const MUX = 'POWER_SUPPLY'
 const SOURCE = 'SOURCE'
@@ -90,6 +96,8 @@ const NEAR_PCT = 80
 /** How much of what it can give is taken from a source, percent, rounded up past its limit; without a known limit only that it is fine. */
 export const loadOf = ({ mA, limit_mA }: Pick<SupplyNet, 'mA' | 'limit_mA'>): { readonly percent?: number; readonly state: 'fine' | 'near' | 'over' } => {
   if (limit_mA === undefined) return { state: 'fine' }
+  // A rail the power manager has nothing left for.
+  if (limit_mA < 1) return mA > 0 ? { percent: 100, state: 'over' } : { percent: 0, state: 'fine' }
   const share = (mA / limit_mA) * 100
   return share > 100 ? { percent: Math.ceil(share), state: 'over' } : { percent: Math.round(share), state: share >= NEAR_PCT ? 'near' : 'fine' }
 }
@@ -153,6 +161,12 @@ const askedOf = (ctx: WiringContext, part: BoardPart): number => {
   return startValue(catalog, sink, USB_PD, REQUEST, 'voltage_mV') ?? startVoltage(catalog, sink) ?? USB_MV
 }
 
+/** A regulator's start commands with its current limit set, before its output goes on; 0: none of its own. */
+export const withLimit = (steps: readonly Step[], regulator: number, mA: number): Step[] => [
+  ...(mA > 0 ? [{ kind: 'device', device: regulator, contract: VREG, command: CURRENT, args: { current_mA: mA / 1000 } } as const] : []),
+  ...steps.filter((s) => !isStep(s, regulator, VREG, CURRENT)),
+]
+
 /** The settings of a project that runs the power manager, with this asked of the charger. Their values are in volts, as the forms have them. */
 export const withAskedOfManager = (part: BoardPart, { mV }: ChargerOffer): BoardPart =>
   ({ ...part, settings: { ...part.settings, values: { ...part.settings.values, [POWER_PD_KEY]: { ...part.settings.values[POWER_PD_KEY], mode: PD_MODE.set, voltage_mV: mV / 1000 } } } })
@@ -162,6 +176,46 @@ export const withAskedOfChip = (steps: readonly Step[], sink: number, { mV, mA }
   ...steps.filter((s) => !isStep(s, sink, USB_PD, REQUEST) && !isStep(s, sink, VREG, VOLTAGE)),
   { kind: 'device', device: sink, contract: USB_PD, command: REQUEST, args: { voltage_mV: mV / 1000, current_mA: mA / 1000 } },
 ]
+
+/** `sys_power_budget_mode_e`: whether the power manager holds the rails within what the source gives. */
+const BUDGET_MODE = { off: 0, margin: 2 } as const
+
+/** What a rail's regulator is held to, mA: it does not switch off there, it lowers its voltage. */
+interface RailLimit {
+  readonly mA: number
+  /** The power manager's share of what the source gives, not a limit the project set. */
+  readonly shared: boolean
+}
+
+/**
+ * The current limits of the board's rails, by rail, as the firmware gives them (pwrm_budget.c): the one its start commands set, else,
+ * where the project runs the power manager, an equal share of what the source gives after the board itself and the rails with a limit
+ * of their own.
+ */
+const railLimits = (ctx: WiringContext, part: BoardPart, input: Gives | undefined, kind: FeedKind | undefined): ReadonlyMap<string, RailLimit> => {
+  const { catalog, board } = ctx
+  const { limits } = board.power
+  const rails = board.power.rails.flatMap(({ id, regulator: at }) => {
+    const regulator = ctx.devices.find((d) => d.id === at)
+    const mV = regulator && startVoltage(catalog, regulator)
+    return regulator && mV ? [{ id, mV, own_mA: startValue(catalog, regulator, VREG, CURRENT) ?? 0 }] : []
+  })
+  const held = new Map(rails.filter((r) => r.own_mA > 0).map((r): [string, RailLimit] => [r.id, { mA: r.own_mA, shared: false }]))
+  const settings = powerSettingsOf(part, board.power)
+  const config = settings.manager ? powerValues(catalog, part.settings, settings, 'POWER_MANAGER.CONFIG') : undefined
+  if (!config || !input || Number(config.mode) === BUDGET_MODE.off) return held
+  // What the manager takes the source to give: of a charger the offer it asked for, of a supply what the project says of it.
+  const asks = Number(powerPdValues(catalog, part.settings, settings)?.mode ?? 0) !== 0
+  const told_mA = Number(powerValues(catalog, part.settings, settings, 'POWER_MANAGER.PSU')?.max_mA ?? 0) * 1000
+  const source_mA = kind === 'usb' ? (asks ? input.limit_mA : limits.unknown_source_mA) : kind === 'supply' && told_mA > 0 ? told_mA : limits.max_mA
+  const margin = Number(config.mode) === BUDGET_MODE.margin ? 1 + Number(config.soft_margin_pct ?? 0) / 100 : 1
+  const share = limits.vreg_efficiency_pct / 100
+  const fixed_mW = rails.reduce((sum, r) => sum + (r.mV * r.own_mA) / 1000 / share, 0)
+  const autos = rails.filter((r) => r.own_mA === 0)
+  const each_mW = Math.max(0, (Math.min(input.mV, limits.max_mV) * Math.min(source_mA, limits.max_mA) * margin) / 1000 - limits.reserve_mW - fixed_mW) / autos.length
+  for (const r of autos) held.set(r.id, { mA: Math.min(limits.max_mA, (each_mW * share * 1000) / r.mV), shared: true })
+  return held
+}
 
 const sourceId = ({ role }: CanvasPin): string | undefined => (role.kind === 'source' ? role.supply : undefined)
 
@@ -244,6 +298,7 @@ export const supplyOf = (ctx: WiringContext, part: BoardPart, parts: readonly Ca
     }
   }
 
+  const held = railLimits(ctx, part, input, main?.feed.kind)
   const nets = [...groups].filter(([id]) => !gives.has(id)).map(([id, loads]): SupplyNet => {
     const known = loads.filter((l) => l.mA !== undefined)
     const mA = known.reduce((sum, l) => sum + l.mA!, 0)
@@ -251,12 +306,14 @@ export const supplyOf = (ctx: WiringContext, part: BoardPart, parts: readonly Ca
     const bridge = id.startsWith('bridge:') ? Number(id.slice(7)) : undefined
     const source = bridge === undefined ? deviceOf(rail?.regulator) : deviceOf(bridge)
     // A supply that is the board's input itself gives what comes in; what makes a lower one is not described.
-    const limit = source?.type?.maxCurrentMa ?? (isInput(id) ? Math.min(limits.max_mA, input?.limit_mA ?? Infinity) : undefined)
+    const hold = held.get(id)
+    const most = source?.type?.maxCurrentMa ?? (isInput(id) ? Math.min(limits.max_mA, input?.limit_mA ?? Infinity) : undefined)
+    const limit = hold && hold.mA < (most ?? Infinity) ? hold.mA : most
     const set = setOf(bridge === undefined ? id : bridgeSupply(bridge).id)
     const sags = bridge === undefined && set !== undefined && limit !== undefined && mA > limit
     return {
       id, name: rail?.name ?? (bridge === undefined ? (id === INPUT ? 'Input' : id) : source?.name ?? id), loads, set_mV: set, mV: set === undefined ? undefined : sags ? Math.round((set * limit) / mA) : set, mA,
-      complete: known.length === loads.length, limit_mA: limit, ...(rail && source ? { regulator: source } : {}),
+      complete: known.length === loads.length, limit_mA: limit, ...(rail && source ? { regulator: source } : {}), ...(hold && !hold.shared ? { own_mA: hold.mA } : {}), ...(hold?.shared && limit === hold.mA ? { shared: true } : {}),
     }
   })
 
@@ -264,13 +321,21 @@ export const supplyOf = (ctx: WiringContext, part: BoardPart, parts: readonly Ca
   const at_mV = input?.mV ?? limits.max_mV
   /** The voltage a switching converter makes a supply at: it takes the same power from the input, and what it loses. Undefined: its current is the input's. */
   const madeAt = (n: SupplyNet): number | undefined => (n.regulator ? n.set_mV ?? 0 : boardItem?.def.converted[n.id])
-  const taken_mW = (n: SupplyNet): number => { const mV = madeAt(n); return mV === undefined ? (n.mA * at_mV) / 1000 : (mV * n.mA) / (limits.vreg_efficiency_pct * 10) }
+  const taken_mW = (n: SupplyNet): number => {
+    const mV = madeAt(n)
+    if (mV === undefined) return (n.mA * at_mV) / 1000
+    // A rail at its limit gives no more current, at the voltage it fell to: what is over it never comes to the input.
+    const [out_mV, mA] = n.regulator && n.limit_mA !== undefined && n.mA > n.limit_mA ? [n.mV ?? 0, n.limit_mA] : [mV, n.mA]
+    return (out_mV * mA) / (limits.vreg_efficiency_pct * 10)
+  }
   const board_mW = nets.reduce((sum, n) => sum + (n.id.startsWith('bridge:') ? 0 : taken_mW(n)), (motors * at_mV) / 1000)
   const feeding = cables.map((cable): SupplyNet => {
     const { mV, mohm, limit_mA, mAh } = gives.get(cable.key)!
     const loads = groups.get(cable.key)!
     const direct = (loads.reduce((sum, l) => sum + (l.mA ?? 0), 0) * mV) / 1000
-    const under = underLoad({ mV, mohm, limit_mA }, cable === main ? board_mW + limits.reserve_mW : direct)
+    const load = underLoad({ mV, mohm, limit_mA }, cable === main ? board_mW + limits.reserve_mW : direct)
+    // Rails held to all that is left bring it to its very limit, not past it by a rounding.
+    const under = Math.abs(load.mA - limit_mA) < 2 ? { ...load, mA: limit_mA } : load
     const off = cable.feed.kind === 'usb' && under.mA > limit_mA
     const sags = under.mA > limit_mA && mohm === 0
     return {
@@ -300,7 +365,7 @@ export const supplyOf = (ctx: WiringContext, part: BoardPart, parts: readonly Ca
       else if (net.set_mV < range.min) say('error', `${net.name} gives ${volts(net.set_mV)}: too little for ${names(net.loads.filter((l) => l.range && l.range.min > net.set_mV!).map((l) => l.device))} (${volts(range.min)}).`, offer)
     }
     if (net.limit_mA !== undefined && net.mA > net.limit_mA) {
-      const more = board.power.usbPd !== undefined && net.cable && net.cable === main && net.cable.feed.kind === 'usb' && offersOf(net.cable.feed, limits.max_mV).some((o) => o.mV > net.set_mV!) ? ` The board asks the charger for only ${volts(net.set_mV!)}: choose more below.` : ''
+      const more = board.power.usbPd !== undefined && net.cable && net.cable === main && net.cable.feed.kind === 'usb' && offersOf(net.cable.feed, limits.max_mV).some((o) => o.mV > net.set_mV!) ? ` The board asks the charger for only ${volts(net.set_mV!)}: choose more below.` : net.shared ? ' The power manager holds it to its share of what feeds the board.' : ''
       say(activity === 'peak' ? 'warning' : 'error', `${net.name} is overloaded: ${amps(net.mA)} of ${amps(net.limit_mA)}${net.off ? ', its protection (OCP) switches it off' : net.mV !== undefined && net.mV < (net.set_mV ?? 0) ? `, it falls to about ${volts(net.mV)}` : ''}.${more}`)
     }
     // What feeds the board itself, against what its inlet takes.

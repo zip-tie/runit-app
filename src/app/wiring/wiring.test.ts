@@ -13,7 +13,7 @@ import { EMPTY_WIRING, withModel } from './projectWiring'
 import { withSet } from './auto'
 import { placesOf } from './placement'
 import type { PowerFeed } from './projectWiring'
-import { loadOf, supplyOf, withAskedOfChip, withAskedOfManager, withVoltage } from './supply'
+import { loadOf, supplyOf, withAskedOfChip, withAskedOfManager, withLimit, withVoltage } from './supply'
 import { suits } from './voltage'
 import { BOARD_PART, cablesOf, connected, disconnected, fed, feedFits, pinFit, unplugged } from './wiring'
 import type { CanvasPin } from './wiring'
@@ -332,6 +332,29 @@ describe('what feeds the project', () => {
     // The converter gives 3.5 V: 1 A of it is 3.5 W, and 3.89 W at 90 %.
     expect(extra('pcb', { kind: 'supply', mV: 12_000 }, (p) => p.connector === 'input' && p.role.kind === 'inlet')).toBeCloseTo(3500 / 0.9 / 12, 3)
     expect(extra('devkit', { kind: 'supply', mV: 5000 }, (p) => p.label === '5V')).toBeCloseTo(1000, 3)
+  })
+
+  it('lets a rail at its limit lower its voltage, so what is over it never reaches the charger', () => {
+    const rail = (limit_mA: number, more: Partial<BoardPart> = {}) => {
+      const base = { ...withDevices({ id: 20, type: 'bme280', name: 'Load', config: {} }), boardDefaults: [{ device: 10, steps: withLimit(withVoltage([], catalog, 10, 5000), 10, limit_mA) }], ...more }
+      const pin = seen('pcb', base).parts.find((p) => p.key === BOARD_PART)!.pins.find((p) => p.role.kind === 'source' && p.role.supply === 'rail_a')!
+      const part = { ...base, wiring: { ...withModel(EMPTY_WIRING, { device: 20, run_mA: 4000 }), supply: [{ device: 20, pin: 'j.0', to: { pin: pin.id } }] } }
+      const { nets, hints } = supply('pcb', plug('pcb', part, socket, { kind: 'usb', charger: '5v' }))
+      return { usb: nets[0]!, a: nets.find((n) => n.name === 'Rail A')!, texts: hints.map((h) => h.text) }
+    }
+    // Nothing holds the rail below the 5.5 A of its regulator: 20 W is more than the charger has.
+    expect(rail(0)).toMatchObject({ usb: { off: true, mV: 0 }, a: { mV: 5000, limit_mA: 5500 } })
+    // Its own limit: 2 A, at half the voltage. 5 W and what the converter loses.
+    const own = rail(2000)
+    expect(own).toMatchObject({ a: { mV: 2500, limit_mA: 2000 } })
+    expect(own.usb.off).toBeUndefined()
+    expect(own.usb.mA).toBeCloseTo((5000 / 0.9 + 500) / 5, 3)
+    // The power manager gives it what is left of the 15 W after the board's 0.5 W.
+    const managed = rail(0, { powerManager: true })
+    expect(managed.a).toMatchObject({ shared: true })
+    expect(managed.a.limit_mA).toBeCloseTo((14_500 * 0.9) / 5, 3)
+    expect(managed.usb.off).toBeUndefined()
+    expect(managed.texts.find((t) => t.startsWith('Rail A is overloaded'))).toMatch(/falls to about 3\.26 V\. The power manager holds it to its share of what feeds the board\.$/)
   })
 
   it('says how much of a source is taken, never a full one for one past its limit', () => {

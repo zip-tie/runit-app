@@ -131,8 +131,11 @@ export const POWER_PD_KEY = 'POWER_MANAGER.PD'
  * The USB-PD request a start of the power manager sends: the project's, else the descriptor's default (the highest offer).
  * Undefined when the board has no USB-PD sink (`boardSettingSections` leaves the setting out).
  */
-export const powerPdValues = (catalog: ServiceCatalog, settings: { readonly values: Readonly<Record<string, FieldValues>> }, power: BoardPowerSettings): FieldValues | undefined => {
-  const group = boardSettingSections(catalog, power).flatMap((s) => s.groups).find((g) => g.key === POWER_PD_KEY)
+export const powerPdValues = (catalog: ServiceCatalog, settings: { readonly values: Readonly<Record<string, FieldValues>> }, power: BoardPowerSettings): FieldValues | undefined => powerValues(catalog, settings, power, POWER_PD_KEY)
+
+/** What a group of the power manager's settings is at a start: the project's values over the descriptor's defaults. Undefined: the board has no such group. */
+export const powerValues = (catalog: ServiceCatalog, settings: { readonly values: Readonly<Record<string, FieldValues>> }, power: BoardPowerSettings, key: string): FieldValues | undefined => {
+  const group = boardSettingSections(catalog, power).flatMap((s) => s.groups).find((g) => g.key === key)
   return group && { ...groupDefaults(group), ...settings.values[group.key] }
 }
 

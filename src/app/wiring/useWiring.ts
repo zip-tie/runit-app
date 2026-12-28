@@ -11,10 +11,11 @@ import { supplyFor } from './feeds'
 import { bundledParts } from './partLibrary'
 import { asTurned, facing, freePlace, partRect, placesOf, turnedOnce } from './placement'
 import { EMPTY_WIRING, withFeed, withModel, withPlaces } from './projectWiring'
+import type { DeviceInfo } from '../devices/devices'
 import type { DeviceModel, FeedKind, PowerFeed, Turn } from './projectWiring'
 import type { BoardPart, ProjectDevice } from '../project/projectFile'
 import type { ChargerOffer } from './feeds'
-import { supplyOf, withAskedOfChip, withAskedOfManager, withVoltage } from './supply'
+import { supplyOf, withAskedOfChip, withAskedOfManager, withLimit, withVoltage } from './supply'
 import type { VoltageOffer } from './supply'
 import { rangeOf, suits } from './voltage'
 import type { Activity } from './loads'
@@ -150,8 +151,10 @@ export function useWiring(owner: PartState, devices: DevicesState, kind: string 
       if (!sink) return undefined
       return (offer: ChargerOffer) => (part.powerManager === true ? edit((p) => withAskedOfManager(p, offer)) : setDefaults(sink, (steps) => withAskedOfChip(steps, sink.id, offer)))
     }, [ctx.devices, ctx.board, part.powerManager, edit, setDefaults]),
+    /** The current limit of a rail's regulator, mA; 0: none of its own. */
+    setLimit: useCallback((regulator: DeviceInfo, mA: number) => setDefaults(regulator, (steps) => withLimit(steps, regulator.id, mA)), [setDefaults]),
     /** Sets a regulator to what its loads need: the user said yes. */
-    setVoltage: useCallback((offer: VoltageOffer) => setDefaults(offer.regulator, (steps) => withVoltage(steps, ctx.catalog, offer.regulator.id, offer.mV)), [setDefaults, ctx.catalog]),
+    setVoltage: useCallback((offer: Pick<VoltageOffer, 'regulator' | 'mV'>) => setDefaults(offer.regulator, (steps) => withVoltage(steps, ctx.catalog, offer.regulator.id, offer.mV)), [setDefaults, ctx.catalog]),
   }
 }
 
