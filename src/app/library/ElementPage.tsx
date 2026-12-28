@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Download, FileText, FolderGit2, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, BookOpen, Download, FileText, FolderGit2, Plus, Trash2 } from 'lucide-react'
 import type { BlockType } from '@engine'
 import type { PackageFile } from '@backend'
 import { ActionRow, Badge, Button, Card, deviceIcon, FormGrid, FormRow, PanelHeader, ProgressBar, RefPill, ScreenNote, SegmentedSwitch } from '@ui/components'
 import { NEEDS_BOARD } from '../connection/needsBoard'
+import { driverText, pathTo } from '../docs/docs'
+import { DocsFrame } from '../docs/DocsFrame'
 import { openPage } from '../pages/pages'
 import { ElementPicture } from './ElementPicture'
 import { connectionOf, supplyOf } from './elements'
@@ -18,7 +20,10 @@ import type { LibraryScreenProps } from './LibraryScreen'
 import { stateOf } from './useLibrary'
 import type { ElementState } from './useLibrary'
 
-/* The page of an element: how it looks, what to do with it, what it is, and its package's guide or code. */
+/*
+ * The page of an element: how it looks, what to do with it, what it is, and its package's guide or code. It is the page of the docs for
+ * it too: what they say of its driver stands before the guide, its settings and commands after it.
+ */
 
 export const kilobytes = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KB`
 
@@ -44,7 +49,7 @@ const VIEWS: readonly (readonly [View, string])[] = [['guide', 'Guide'], ['code'
 const blocksOf = (element: LibraryElement, blocks: readonly BlockType[]): readonly BlockType[] =>
   blocks.filter(({ device }) => device?.deviceType === element.id || (device?.contract !== undefined && element.type.contracts.includes(device.contract)))
 
-export function ElementPage({ element, state, board, connected, blocks, onAdd, onOpenDevice }: LibraryScreenProps & { element: LibraryElement }) {
+export function ElementPage({ element, state, docs, board, connected, blocks, onAdd, onOpenDevice }: LibraryScreenProps & { element: LibraryElement }) {
   const { type, pack } = element
   const { own } = useLibraryState()
   const file = usePackageFile(pack?.name, pack?.version)
@@ -65,6 +70,10 @@ export function ElementPage({ element, state, board, connected, blocks, onAdd, o
   const mine = pack !== undefined && own.has(pack.name)
   const drawing = partWithPins(type.id)
   // One drawing of the part a page: the guide's, with its pins named, where it has one.
+  const said = docs.docs && driverText(docs.docs, type.id)
+  const place = docs.docs?.drivers[type.id]
+  const chapter = place && pathTo(docs.docs!.tree, { page: place.page }).at(-1)
+  const text = (html: string, title: string) => <DocsFrame key={`${title} ${element.id}`} docs={docs.docs!} html={html} title={`${title}: ${element.name}`} part onLink={(href) => docs.follow(place!.page, href)} />
   const inGuide = drawing !== undefined && element.guide !== undefined && showsPart(element.guide)
 
   return (
@@ -73,6 +82,7 @@ export function ElementPage({ element, state, board, connected, blocks, onAdd, o
         {!pack && <Badge title="Its driver is in the firmware: nothing to install">built in</Badge>}
         {mine && <Badge tone="other" title="You added it from a file">my file</Badge>}
         <StateBadge state={at} />
+        {chapter && <Button size="sm" title="The page of the docs it is on" onClick={() => docs.open({ page: place!.page })}><BookOpen aria-hidden="true" />{chapter.title}</Button>}
       </PanelHeader>
       <div className="library-page">
         <div className="library-aside">
@@ -115,8 +125,14 @@ export function ElementPage({ element, state, board, connected, blocks, onAdd, o
         <Card className="library-text">
           {pack && <SegmentedSwitch className="library-views" label="What of the package is shown" value={view} options={VIEWS} onChange={setView} />}
           {pack && view === 'code'
-            ? (file ? <PackageCode key={`${pack.name} ${pack.version}`} file={file} type={type} catalog={state.catalog} /> : <ScreenNote>Reading the package…</ScreenNote>)
-            : element.guide !== undefined ? <GuideView key={element.id} title={`Guide of ${element.name}`} html={element.guide} pictures={file?.pictures} drawing={drawing} /> : <ScreenNote>{type.description ?? element.summary}</ScreenNote>}
+            ? (file ? <PackageCode key={`${pack.name} ${pack.version}`} file={file} type={type} catalog={state.catalog} docs={docs} /> : <ScreenNote>Reading the package…</ScreenNote>)
+            : (
+              <>
+                {said && text(said.about, 'About')}
+                {element.guide !== undefined ? <GuideView key={element.id} title={`Guide of ${element.name}`} html={element.guide} pictures={file?.pictures} drawing={drawing} /> : !said && <ScreenNote>{type.description ?? element.summary}</ScreenNote>}
+                {said?.reference && text(said.reference, 'Settings')}
+              </>
+            )}
         </Card>
       </div>
     </>

@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join, resolve } from 'node:path'
+import { syncDocs } from './sync-docs.mjs'
 import { syncFirmware } from './sync-firmware.mjs'
 import { syncLibrary } from './sync-library.mjs'
 
@@ -25,4 +26,5 @@ if (run.error) console.error(`sync: ${run.error.message}`)
 if ((run.status ?? 1) !== 0) process.exit(run.status ?? 1)
 syncFirmware(app, esp)
 syncLibrary(app, esp)
+syncDocs(app)
 process.exit(0)

@@ -1,0 +1,4 @@
+/* The Docs view: the tree (left), the page in its frame. */
+.docs-explorer { display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 16px; }
+.docs-found-page { color: var(--muted); font-size: var(--text-sm); }
+.docs-frame { display: block; width: 100%; height: 100%; border: 0; }

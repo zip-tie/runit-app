@@ -1,6 +1,8 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { BookOpen } from 'lucide-react'
 import type { CatalogEntry, PackageFile, ServiceCatalog } from '@backend'
 import { Button, ScreenNote, SegmentedSwitch } from '@ui/components'
+import type { DocsState } from '../docs/useDocs'
 import { cLines } from './cSource'
 import { operationsOf } from './operations'
 import type { Operation } from './operations'
@@ -32,7 +34,7 @@ function OperationRow({ operation, onGo }: { operation: Operation; onGo: (at: No
   )
 }
 
-export function PackageCode({ file, type, catalog }: { file: PackageFile; type: CatalogEntry; catalog: ServiceCatalog }) {
+export function PackageCode({ file, type, catalog, docs }: { file: PackageFile; type: CatalogEntry; catalog: ServiceCatalog; docs: DocsState }) {
   const { sources } = file
   const names = Object.keys(sources)
   const [name, setName] = useState(names[0])
@@ -40,7 +42,7 @@ export function PackageCode({ file, type, catalog }: { file: PackageFile; type: 
   const [marked, setMarked] = useState<NonNullable<Operation['at']>>()
   const box = useRef<HTMLDivElement>(null)
   const operations = useMemo(() => operationsOf(catalog, type, sources), [catalog, type, sources])
-  const groups = [...new Set(operations.map((o) => o.group))]
+  const groups = [...new Map(operations.map((o) => [o.of, o.group]))]
 
   useEffect(() => {
     if (!marked) return
@@ -54,10 +56,13 @@ export function PackageCode({ file, type, catalog }: { file: PackageFile; type: 
       <h3 className="package-code-title">Operations</h3>
       <table className="package-operations">
         <thead><tr><th>Name</th><th>Takes</th><th>Answers</th><th /></tr></thead>
-        {groups.map((group) => (
-          <tbody key={group}>
-            <tr><th className="package-operation-group" colSpan={4} scope="rowgroup">{group}</th></tr>
-            {operations.filter((o) => o.group === group).map((o) => <OperationRow key={o.key} operation={o} onGo={(at) => { setName(at.file); setMarked({ ...at }) }} />)}
+        {groups.map(([of, group]) => (
+          <tbody key={of}>
+            <tr>
+              <th className="package-operation-group" colSpan={3} scope="rowgroup">{group}</th>
+              <td className="package-operation-line">{docs.docs?.contracts[of] && <Button size="icon-sm" aria-label={`${group} in the docs`} title={`What ${group} is: in the docs`} onClick={() => docs.open({ page: docs.docs!.contracts[of]!.page })}><BookOpen aria-hidden="true" /></Button>}</td>
+            </tr>
+            {operations.filter((o) => o.of === of).map((o) => <OperationRow key={o.key} operation={o} onGo={(at) => { setName(at.file); setMarked({ ...at }) }} />)}
           </tbody>
         ))}
       </table>

@@ -14,6 +14,9 @@ import { desktop } from './desktop'
 import { PagesFrame } from './pages/PagesFrame'
 import { pages } from './pages/pages'
 import { WindowControls } from './WindowControls'
+import { DocsExplorer } from './docs/DocsExplorer'
+import { DocsScreen } from './docs/DocsScreen'
+import { useDocs } from './docs/useDocs'
 import { LibraryExplorer } from './library/LibraryExplorer'
 import { LibraryScreen } from './library/LibraryScreen'
 import { useLibraryState } from './library/libraryStore'
@@ -132,9 +135,9 @@ import { linkView } from './shell/linkView'
 import { RunButtons } from './shell/RunButtons'
 import { SummaryCard } from './shell/SummaryCard'
 import { ToolbarButton } from './shell/ToolbarButton'
-import { leftViews, ViewButton, ViewTabs } from './shell/ViewTabs'
+import { leftViews, VIEW_NAMES, ViewButton, ViewTabs } from './shell/ViewTabs'
 import type { ViewName } from './shell/ViewTabs'
-import { CodeTools, ConsoleTools, RemoteBar, RemoteTools, ScreensTools, WiringTools } from './shell/ViewTools'
+import { CodeTools, ConsoleTools, DocsTools, RemoteBar, RemoteTools, ScreensTools, WiringTools } from './shell/ViewTools'
 
 /**
  * Code has two screens, switched by the first button of the action bar: the details (lists and forms) and the canvas (a drawing
@@ -335,7 +338,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // The left panel's view (`leftView`, its tabs) and the centre's (`view`): what a link opens in another view (a Project page: an
   // interface, the display, a settings tab; a device, a pin, a block, a variable) shows in the centre alone (`centre`), the left panel
   // stays as it was; any click in it, or a view chosen, brings the centre back to the left panel's view.
-  const [ownView, setOwnView] = usePersistedChoice<ViewName>('runit.shell.view', ['Project', 'Devices', 'Library', 'Code', 'Screens', 'Remote', 'Console'], 'Project')
+  const [ownView, setOwnView] = usePersistedChoice<ViewName>('runit.shell.view', VIEW_NAMES, 'Project')
   const tabId = viewTab?.id
   const leftView = viewTab?.view ?? ownView
   const setLeftView = (next: ViewName) => { if (tabId === undefined) setOwnView(next); else onViewTab(tabId, { view: next }) }
@@ -572,6 +575,11 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     elements.open(type === undefined ? { kind: 'shelf' } : { kind: 'element', id: type })
     showCentre('Library')
   }
+  const docs = useDocs((type) => {
+    if (!elements.elements.some((e) => e.id === type)) return false
+    openLibrary(type)
+    return true
+  }, () => showCentre('Docs'))
   /** An element of the library into the project; the display is the project's screen, set on its own page. */
   const addElement = (type: CatalogEntry) => {
     setProfileMode(false)
@@ -804,6 +812,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                 ? <RemotePalette state={remotePanel} />
                 : leftView === 'Library'
                 ? <LibraryExplorer state={elements} board={boardPackages} connected={state === 'connected'} onError={showError} />
+                : leftView === 'Docs'
+                ? <DocsExplorer state={docs} />
                 : leftView === 'Devices' && profileMode
                 ? <DevicesExplorer key="board-profile" state={boardEditor} {...deviceRows} />
                 : leftView === 'Devices'
@@ -859,6 +869,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               )}
               {onDevicesCanvas && <WiringTools wiring={wiring} connected={state === 'connected'} details={details} selected={selectedPart} />}
               {view === 'Code' && <CodeTools blocks={blocks} canvas={codeMode === 'canvas'} details={details} />}
+              {(view === 'Docs' || leftView === 'Docs') && <DocsTools docs={docs} />}
               {view === 'Console' && <ConsoleTools state={board} shown={consoleShown(board, jumps, consoleShow, consoleSubject)} onClear={() => clearConsole(board, jumps, consoleShow, consoleSubject)} />}
               {view === 'Screens' && <ScreensTools screens={screens} connected={state === 'connected'} details={details} {...(simBoard && screens.display ? { real: { on: pictured !== undefined, toggle: () => setRealPicture(!realPicture), ...(simDisplay ? {} : { none: noPictureText(devices.isPresent(screens.display.id)) }) } } : {})} />}
               {view === 'Remote' && <RemoteTools state={remotePanel} drive={remote} screen={remoteScreen} details={details} />}
@@ -888,8 +899,10 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
           {view === 'Console'
             ? <ConsoleScreen state={board} jumps={jumps} show={consoleShow} subject={consoleSubject} onSubject={setConsoleSubject} />
             : view === 'Library'
-            ? <LibraryScreen state={elements} board={boardPackages} connected={state === 'connected'} blocks={code.engine.catalog.blocks} search={elementSearch}
+            ? <LibraryScreen state={elements} docs={docs} board={boardPackages} connected={state === 'connected'} blocks={code.engine.catalog.blocks} search={elementSearch}
                 onAdd={addElement} onOpenDevice={(device) => openDevice({ kind: 'device', id: device.id })} onError={showError} />
+            : view === 'Docs'
+            ? <DocsScreen state={docs} />
             : view === 'Devices' && profileMode
             ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={boardEditor} onOpenLibrary={openLibrary} /></div>
             : onDevicesCanvas

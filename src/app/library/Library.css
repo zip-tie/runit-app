@@ -50,6 +50,8 @@
 .library-work.is-idle { visibility: hidden; }
 
 .library-text { padding: 22px 28px 28px; }
+/* What the docs say, the guide and the settings are one text. */
+.library-text > iframe + iframe { margin-top: 24px; }
 /* The frame of a guide: its height comes from its page. */
 .library-guide { display: block; width: 100%; max-width: 720px; border: 0; }
 

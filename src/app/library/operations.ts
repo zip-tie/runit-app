@@ -9,6 +9,8 @@ export interface Operation {
   readonly key: string
   /** The contract it is of, or the type's own name. */
   readonly group: string
+  /** The id of either. */
+  readonly of: string
   readonly name: string
   readonly side: Side
   readonly description?: string
@@ -44,7 +46,7 @@ export const operationsOf = (catalog: ServiceCatalog, type: CatalogEntry, source
     const { description = command.description, args, returns } = command[side]!
     const at = place(command.symbol, side)
     return {
-      key: `${entry.id} ${command.id} ${side}`, group: entry.label, name: sideLabel({ command, side }), side, takes: fieldsOf(args), gives: answerOf(returns),
+      key: `${entry.id} ${command.id} ${side}`, group: entry.label, of: entry.id, name: sideLabel({ command, side }), side, takes: fieldsOf(args), gives: answerOf(returns),
       ...(description ? { description } : {}),
       ...(at ? { at } : {}),
     }

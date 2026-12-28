@@ -3,7 +3,8 @@ import { useHold } from '@ui/hooks/useHold'
 import workspaceSpec from '../ui-specs/workspace.json'
 
 /** The screens, as tabs along the top of the left panel (the Console's on the right), loaded from `ui-specs/workspace.json`. */
-export type ViewName = 'Project' | 'Devices' | 'Library' | 'Code' | 'Screens' | 'Remote' | 'Console'
+export type ViewName = 'Project' | 'Devices' | 'Library' | 'Code' | 'Screens' | 'Remote' | 'Docs' | 'Console'
+export const VIEW_NAMES: readonly ViewName[] = ['Project', 'Devices', 'Library', 'Code', 'Screens', 'Remote', 'Docs', 'Console']
 const VIEWS = workspaceSpec.views.map((v) => ({
   name: v.name as ViewName,
   icon: resolveIcon(v.icon),

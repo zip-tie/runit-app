@@ -6,6 +6,7 @@ import type { BlockType } from '@engine'
 import { Badge, Button, PageShell, PaletteSearch, ScreenNote, ToggleChip } from '@ui/components'
 import { categoryLabel } from '../devices/categories'
 import type { DeviceInfo } from '../devices/devices'
+import type { DocsState } from '../docs/useDocs'
 import { PACKAGE_FILE, takePackageFile } from './addPackage'
 import { BoardPackagesPage } from './BoardPackagesPage'
 import { ElementPage } from './ElementPage'
@@ -26,6 +27,8 @@ import './Library.css'
 
 export interface LibraryScreenProps {
   readonly state: LibraryState
+  /** What the docs say of a device is on its page here. */
+  readonly docs: DocsState
   readonly board: BoardPackagesState
   readonly connected: boolean
   readonly blocks: readonly BlockType[]

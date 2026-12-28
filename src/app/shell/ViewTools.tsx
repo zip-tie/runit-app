@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
-import { Cable, Cast, CheckCheck, ClipboardPaste, Copy, Gamepad2, Maximize, Minimize, MonitorCheck, MonitorPlay, Pencil, RotateCw, SquareDashedMousePointer, Trash2, Zap } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Cable, Cast, CheckCheck, ClipboardPaste, Copy, Gamepad2, Maximize, Minimize, MonitorCheck, MonitorPlay, Pencil, RotateCw, SquareDashedMousePointer, Trash2, Zap } from 'lucide-react'
 import { Switch, ToggleChip } from '@ui/components'
 import type { BlocksState } from '../code/useBlocks'
 import { NEEDS_BOARD } from '../connection/needsBoard'
 import type { consoleShown } from '../console/ConsoleScreen'
 import type { ConsoleState } from '../console/useConsole'
+import type { DocsState } from '../docs/useDocs'
 import { rotationLabel, screensOf } from '../screens/screens'
 import type { ScreensState } from '../screens/useScreens'
 import { LINK_LOSS_MS } from '../remote/linkGuard'
@@ -49,6 +50,16 @@ export function CodeTools({ blocks, canvas, details }: { blocks: BlocksState; ca
         disabled={!blocks.canRemove} onClick={blocks.removeSelected}>
         <Trash2 aria-hidden="true" />
       </ToolbarButton>
+    </>
+  )
+}
+
+/** The way back and on through the pages of the docs. */
+export function DocsTools({ docs }: { docs: DocsState }) {
+  return (
+    <>
+      <ToolbarButton label="Back in the docs" title="Back" disabled={!docs.back} onClick={docs.back}><ArrowLeft aria-hidden="true" /></ToolbarButton>
+      <ToolbarButton label="Forward in the docs" title="Forward" disabled={!docs.forward} onClick={docs.forward}><ArrowRight aria-hidden="true" /></ToolbarButton>
     </>
   )
 }

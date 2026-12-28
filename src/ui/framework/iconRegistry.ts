@@ -1,6 +1,7 @@
 import {
   Activity,
   Bluetooth,
+  BookOpen,
   Cable,
   ChartLine,
   CircuitBoard,
@@ -60,6 +61,7 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
   i2c: Radar,
   joystick: Joystick,
   library: LibraryBig,
+  'book-open': BookOpen,
   lightbulb: Lightbulb,
   list: List,
   'monitor-smartphone': MonitorSmartphone,
