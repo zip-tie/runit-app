@@ -40,34 +40,35 @@
 
 .tree-slab-row.reference,
 .shell .tree-slab-row.reference {
-  border-color: color-mix(in srgb, var(--color-amber-soft) 35%, var(--divider));
-  background: color-mix(in srgb, var(--color-amber-soft) 14%, var(--panel));
+  --accent-second: var(--other-board);
+  border-color: color-mix(in srgb, var(--other-board) 35%, var(--divider));
+  background: color-mix(in srgb, var(--other-board) 14%, var(--panel));
 }
 
 .tree-slab-row.is-search-match,
 .shell .tree-slab-row.is-search-match {
-  border-color: var(--color-amber);
-  background: color-mix(in srgb, var(--color-amber) 18%, var(--panel));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--color-amber) 45%, transparent);
+  border-color: var(--match);
+  background: color-mix(in srgb, var(--match) 18%, var(--panel));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--match) 45%, transparent);
   animation: match-pulse 1.8s ease-in-out infinite alternate;
 }
 
 @keyframes match-pulse {
-  from { box-shadow: 0 0 6px color-mix(in srgb, var(--color-amber) 30%, transparent); }
-  to { box-shadow: 0 0 14px color-mix(in srgb, var(--color-amber) 65%, transparent); }
+  from { box-shadow: 0 0 6px color-mix(in srgb, var(--match) 30%, transparent); }
+  to { box-shadow: 0 0 14px color-mix(in srgb, var(--match) 65%, transparent); }
 }
 
 .tree-slab-row.is-search-match:hover,
 .shell .tree-slab-row.is-search-match:hover {
-  border-color: var(--color-amber);
-  background: color-mix(in srgb, var(--color-amber) 30%, var(--panel));
-  box-shadow: 0 0 16px color-mix(in srgb, var(--color-amber) 70%, transparent);
+  border-color: var(--match);
+  background: color-mix(in srgb, var(--match) 30%, var(--panel));
+  box-shadow: 0 0 16px color-mix(in srgb, var(--match) 70%, transparent);
 }
 
 .tree-slab-row.is-search-match.selected,
 .shell .tree-slab-row.is-search-match.selected {
-  border-color: var(--color-amber);
-  box-shadow: inset 3px 0 var(--color-amber), 0 0 12px color-mix(in srgb, var(--color-amber) 55%, transparent);
+  border-color: var(--match);
+  box-shadow: inset 3px 0 var(--match), 0 0 12px color-mix(in srgb, var(--match) 55%, transparent);
 }
 
 .tree-slab-row.is-dragging {
@@ -221,8 +222,8 @@
 .tree-slab-action:hover,
 .shell .tree-slab-row .tree-slab-action:hover {
   opacity: 1;
-  color: var(--color-red-soft) !important;
-  background: color-mix(in srgb, var(--color-red-soft) 18%, transparent) !important;
+  color: var(--error-text) !important;
+  background: color-mix(in srgb, var(--error-text) 18%, transparent) !important;
 }
 
 .tree-slab-action svg,
@@ -310,9 +311,9 @@
 /* count badge next to the chevron (folder) */
 .tree-slab-badges .badge { height: 20px; }
 /* children: indented under the parent with a guide line */
-.tree-children { margin-left: 18px; padding-left: 4px; border-left: 2px solid color-mix(in srgb, var(--color-teal) 35%, var(--divider)); }
+.tree-children { margin-left: 18px; padding-left: 4px; border-left: 2px solid color-mix(in srgb, var(--type-folder) 35%, var(--divider)); }
 .tree-children[hidden] { display: none; }
 .tree-slab-disclosure svg { transition: transform 120ms ease; }
 .tree-slab-disclosure[aria-expanded='false'] svg { transform: rotate(-90deg); }
 .tree-slab-row.is-hidden-by-search { display: none; }
-.tree-slab-row.is-ancestor-of-match { border-color: color-mix(in srgb, var(--color-amber) 40%, var(--divider)); }
+.tree-slab-row.is-ancestor-of-match { border-color: color-mix(in srgb, var(--match) 40%, var(--divider)); }

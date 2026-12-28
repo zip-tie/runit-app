@@ -2,13 +2,13 @@
 
 .shell button.status-ok,
 .shell button.status-warn,
-.shell button.status-lost { color: var(--status-on); }
-.shell button.status-ok { background: var(--status-ok); }
-.shell button.status-warn { background: var(--status-warn); }
-.shell button.status-lost { background: var(--status-lost); }
-.shell button.status-ok:hover { background: color-mix(in srgb, var(--status-ok) 82%, var(--status-on)); color: var(--status-on); }
-.shell button.status-warn:hover { background: color-mix(in srgb, var(--status-warn) 82%, var(--status-on)); color: var(--status-on); }
-.shell button.status-lost:hover { background: color-mix(in srgb, var(--status-lost) 82%, var(--status-on)); color: var(--status-on); }
+.shell button.status-lost { color: var(--on-status); }
+.shell button.status-ok { background: var(--ok); }
+.shell button.status-warn { background: var(--warn); }
+.shell button.status-lost { background: var(--error); }
+.shell button.status-ok:hover { background: color-mix(in srgb, var(--ok) 82%, var(--on-status)); color: var(--on-status); }
+.shell button.status-warn:hover { background: color-mix(in srgb, var(--warn) 82%, var(--on-status)); color: var(--on-status); }
+.shell button.status-lost:hover { background: color-mix(in srgb, var(--error) 82%, var(--on-status)); color: var(--on-status); }
 
 /* A selected status button keeps its color and shows the selection as a ring drawn inside it, so it takes no room and a bar's
    spacing never depends on which button is selected. */

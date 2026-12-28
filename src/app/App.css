@@ -10,13 +10,13 @@
 .shell .connection-board .connection-show:not(:disabled):hover .connection-device { color: var(--active); }
 .connection-board { display: flex; align-items: baseline; gap: 10px; }
 .connection-board-label { flex: none; font-size: var(--text-lg); font-weight: 600; }
-.connection-board-label.is-ok { color: var(--status-ok); }
-.connection-board-label.is-warn { color: var(--status-warn); }
-.connection-board-label.is-lost { color: var(--status-lost); }
+.connection-board-label.is-ok { color: var(--ok); }
+.connection-board-label.is-warn { color: var(--warn); }
+.connection-board-label.is-lost { color: var(--error); }
 .connection-address { color: var(--muted); font-size: var(--text-sm); }
 .connection-board .connection-more { align-self: center; flex: none; color: var(--muted); }
 .connection-device { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--text-md); text-overflow: ellipsis; white-space: nowrap; }
-.connection-panel .connection-error { color: var(--color-red-soft); }
+.connection-panel .connection-error { color: var(--error-text); }
 .connection-actions { display: flex; flex-direction: column; gap: 8px; }
 .connection-mqtt-fields { display: flex; flex-direction: column; gap: 8px; }
 .connection-mqtt-fields .form-row { margin-bottom: 0; }
@@ -29,9 +29,9 @@
 .wifi-scan-lock { width: 12px; height: 12px; color: var(--muted); }
 .wifi-scan-ssid { font-weight: 600; }
 .wifi-scan-signal { font-family: var(--font-mono); font-size: var(--text-sm); }
-.wifi-scan-strong { color: var(--status-ok); }
-.wifi-scan-fair { color: var(--status-warn); }
-.wifi-scan-weak { color: var(--status-lost); }
+.wifi-scan-strong { color: var(--ok); }
+.wifi-scan-fair { color: var(--warn); }
+.wifi-scan-weak { color: var(--error); }
 .wifi-scan-none { margin: 10px 0 0; color: var(--muted); font-size: var(--text-sm); }
 .wifi-topics-preview { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0 12px; padding: 8px 12px; border: 1px solid var(--divider); border-radius: 8px; font-size: var(--text-sm); color: var(--muted); }
 .wifi-topic-item code { font-family: var(--font-mono); color: var(--active); }
@@ -39,14 +39,14 @@
 .shell .connection-actions .ui-button:disabled { opacity: .45; cursor: default; }
 .shell .connection-actions .ui-button:disabled:hover { background: transparent; }
 
-/* Connect shows the link's state in its colour (styles/status.css): green connected, orange connecting, red reconnecting. It is
+/* Connect shows the link's state in its colour (styles/status.css): green connected, yellow connecting, red reconnecting. It is
    disabled then, but keeps its full colour. Disconnect is red-outlined while there is a link to drop. */
 .shell .connection-actions .ui-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
 .shell .connection-actions .ui-button svg { width: 18px; height: 18px; flex: none; }
 .shell .connection-actions .connection-state:disabled:is(.is-ok, .is-warn, .is-lost) { opacity: 1; }
-.shell .connection-actions .connection-state.is-ok { --tone: var(--status-ok); }
-.shell .connection-actions .connection-state.is-warn { --tone: var(--status-warn); }
-.shell .connection-actions .connection-state.is-lost { --tone: var(--status-lost); }
+.shell .connection-actions .connection-state.is-ok { --tone: var(--ok); }
+.shell .connection-actions .connection-state.is-warn { --tone: var(--warn); }
+.shell .connection-actions .connection-state.is-lost { --tone: var(--error); }
 .shell .connection-actions .connection-state:is(.is-ok, .is-warn, .is-lost),
 .shell .connection-actions .connection-state:is(.is-ok, .is-warn, .is-lost):hover { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 18%, transparent); color: var(--active); font-weight: 600; }
 .shell .connection-actions .connection-state svg { color: var(--tone); }
@@ -58,13 +58,13 @@
 
 /* A line in the action bar: what the last Run or Stop got back from the board. */
 .bar-note { flex: 0 10000 auto; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
-.bar-note.is-error { color: var(--color-red-soft); }
+.bar-note.is-error { color: var(--error-text); }
 
 /* The safe stop is the one button that must not be missed, and must not be taken for the program's Pause: a road stop
    sign, an octagon with the word on it. */
 .shell button.safe-stop { clip-path: polygon(29% 0, 71% 0, 100% 29%, 100% 71%, 71% 100%, 29% 100%, 0 71%, 0 29%); border-radius: 0; }
 .shell .safe-stop-dock { display: flex; flex-direction: column; gap: 6px; margin-top: auto; padding-top: 8px; }
-.shell .safe-stop-label { font-size: var(--text-sm); font-weight: 800; letter-spacing: 0.04em; line-height: 1; color: var(--status-on); }
+.shell .safe-stop-label { font-size: var(--text-sm); font-weight: 800; letter-spacing: 0.04em; line-height: 1; color: var(--on-status); }
 
 /* The Project screen */
 .project-list { display: flex; flex-direction: column; gap: 2px; }
@@ -80,18 +80,18 @@
 .project-cards { display: flex; flex-direction: column; gap: 6px; margin: 8px 4px 12px; padding: 6px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--divider)); border-radius: 12px; background: var(--hover); box-shadow: 0 4px 14px var(--shadow); }
 .project-cards > .project-summary:not(.is-selected) { border-color: var(--divider); }
 .project-cards > .project-summary { display: flex; flex-direction: column; justify-content: center; flex: none; height: 48px; padding: 0 8px; }
-.project-summary.is-profile > .panel-header svg { color: var(--color-purple); }
+.project-summary.is-profile > .panel-header svg { color: var(--profile); }
 /* The two sub-cards are of one height; the board profile is a step quieter. */
 .project-summary.is-profile { background: var(--panel); }
 .project-summary.is-profile > .panel-header h2 { font-size: var(--text-lg); }
 .project-summary:hover { border-color: color-mix(in srgb, var(--accent) 32%, var(--divider)); background: var(--hover); }
 .project-summary.is-selected { border-color: color-mix(in srgb, var(--accent) 55%, var(--divider)); background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
-.project-summary.is-profile.is-selected { border-color: var(--color-purple); background: color-mix(in srgb, var(--color-purple) 16%, var(--panel)); }
+.project-summary.is-profile.is-selected { border-color: var(--profile); background: color-mix(in srgb, var(--profile) 16%, var(--panel)); }
 .project-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* The toolbar's remove: red, as the device's own remove was. */
-.shell .toolbar-danger { color: var(--color-red); }
+.shell .toolbar-danger { color: var(--error); }
 /* Write is green while the board does not hold the project. */
-.shell button.toolbar-pending { color: var(--status-ok); }
+.shell button.toolbar-pending { color: var(--ok); }
 
 /* A toolbar toggle that is on (the help mode): its icon takes the accent. */
 .shell button[aria-pressed='true']:not(.status-ok, .status-warn, .status-lost, .is-primary) { color: var(--accent); }
@@ -117,8 +117,8 @@
 .interfaces-summary-val { font-family: var(--font-mono); color: var(--active); }
 .interfaces-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 8px 12px; margin-bottom: 8px; border: 1px solid var(--divider); border-radius: 8px; }
 .interfaces-row-item { flex: 1 1 auto; }
-.interfaces-row-item.is-ok { color: var(--status-ok); }
-.interfaces-row-item.is-warn { color: var(--status-warn, var(--muted)); }
+.interfaces-row-item.is-ok { color: var(--ok); }
+.interfaces-row-item.is-warn { color: var(--warn); }
 .serial-terminal { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 .serial-terminal-lines { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; }
 .terminal-screen { height: 280px; overflow-y: auto; padding: 10px 12px; border: 1px solid var(--divider); border-radius: 8px; background: var(--terminal-bg); font-family: var(--font-mono); font-size: var(--text-md); line-height: 1.45; white-space: pre-wrap; word-break: break-all; }
@@ -163,17 +163,17 @@
 .console-errors { display: flex; flex-direction: column; gap: 8px; }
 
 /* The board's safe state (SafeState.tsx): the right panel's edge blinks red while it lasts; its notice at the top of the open panel. */
-@keyframes safe-state-blink { 0%, 100% { border-color: var(--color-red); box-shadow: 0 0 0 2px var(--color-red), 0 0 18px color-mix(in srgb, var(--color-red) 55%, transparent); } 50% { border-color: color-mix(in srgb, var(--color-red) 40%, var(--divider)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-red) 20%, transparent); } }
+@keyframes safe-state-blink { 0%, 100% { border-color: var(--error); box-shadow: 0 0 0 2px var(--error), 0 0 18px color-mix(in srgb, var(--error) 55%, transparent); } 50% { border-color: color-mix(in srgb, var(--error) 40%, var(--divider)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--error) 20%, transparent); } }
 .right-panel.is-safe-state { animation: safe-state-blink 1.2s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .right-panel.is-safe-state { animation: none; border-color: var(--color-red); box-shadow: 0 0 0 2px var(--color-red); } }
-.safe-state { display: flex; flex-direction: column; gap: 6px; margin: 8px 10px; padding: 10px 12px; border: 1px solid var(--color-red); border-radius: 8px; background: color-mix(in srgb, var(--color-red) 14%, var(--panel)); color: var(--active); font-size: var(--text-sm); }
-.safe-state-head { display: flex; align-items: center; gap: 8px; color: var(--color-red); font-size: var(--text-md); }
+@media (prefers-reduced-motion: reduce) { .right-panel.is-safe-state { animation: none; border-color: var(--error); box-shadow: 0 0 0 2px var(--error); } }
+.safe-state { display: flex; flex-direction: column; gap: 6px; margin: 8px 10px; padding: 10px 12px; border: 1px solid var(--error); border-radius: 8px; background: color-mix(in srgb, var(--error) 14%, var(--panel)); color: var(--active); font-size: var(--text-sm); }
+.safe-state-head { display: flex; align-items: center; gap: 8px; color: var(--error); font-size: var(--text-md); }
 .safe-state-head svg { width: 16px; height: 16px; }
 .safe-state-since { margin-left: auto; color: var(--muted); font: 500 var(--text-sm) var(--font-mono); }
 .safe-state-reason, .safe-state-fault { margin: 0; line-height: 1.45; }
-.safe-state-fault { color: var(--color-amber); }
+.safe-state-fault { color: var(--warn); }
 .safe-state-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.shell .side-panel-icons .safe-state-button { color: var(--color-red); background: color-mix(in srgb, var(--color-red) 18%, transparent); animation: safe-state-pulse 1.2s ease-in-out infinite; }
+.shell .side-panel-icons .safe-state-button { color: var(--error); background: color-mix(in srgb, var(--error) 18%, transparent); animation: safe-state-pulse 1.2s ease-in-out infinite; }
 @keyframes safe-state-pulse { 50% { background: transparent; } }
 .safe-state-button svg { width: 18px; height: 18px; }
 
@@ -181,20 +181,20 @@
 .devices-focus { display: contents; }
 
 /* The board profile mode (App.tsx): the whole frame in its colour and a mark in the action bar, so the profile is never taken for the project. */
-.shell.is-profile { box-shadow: inset 0 0 0 3px var(--color-purple); }
-.profile-mark { align-self: center; flex: 0 1 auto; min-width: 56px; overflow: hidden; text-overflow: ellipsis; padding: 3px 8px; border: 1px solid var(--color-purple); border-radius: 6px; color: var(--color-purple); font-size: var(--text-sm); white-space: nowrap; }
+.shell.is-profile { box-shadow: inset 0 0 0 3px var(--profile); }
+.profile-mark { align-self: center; flex: 0 1 auto; min-width: 56px; overflow: hidden; text-overflow: ellipsis; padding: 3px 8px; border: 1px solid var(--profile); border-radius: 6px; color: var(--profile); font-size: var(--text-sm); white-space: nowrap; }
 /* The profile's Read and Write: the chip with an arrow on the profile's colour, never taken for the project's (a drive). */
-.shell.is-profile button.profile-io { background: var(--color-purple); color: var(--panel); border-color: var(--color-purple); }
+.shell.is-profile button.profile-io { background: var(--profile); color: var(--panel); border-color: var(--profile); }
 .profile-io-icon { position: relative; display: inline-flex; }
-.profile-io-icon svg:last-child { position: absolute; right: -7px; bottom: -5px; width: 60%; height: 60%; border-radius: 50%; background: var(--color-purple); stroke-width: 4; }
+.profile-io-icon svg:last-child { position: absolute; right: -7px; bottom: -5px; width: 60%; height: 60%; border-radius: 50%; background: var(--profile); stroke-width: 4; }
 
 /* The view of a board the app is not connected to itself: a line of its colour over the frame and a mark in the action bar,
    so it is never taken for the connected one. */
-.shell.is-remote { box-shadow: inset 0 3px 0 var(--color-orange); }
-/* The mark: the shown board's name in the switcher's orange and icon, filled; a click goes to the connected board. */
-.shell .main-action-bar button.remote-mark { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; width: auto; min-width: 56px; height: 36px; padding: 0 12px; overflow: hidden; border: 1px solid var(--color-orange); border-radius: var(--bar-radius); background: color-mix(in srgb, var(--color-orange) 20%, var(--panel)); color: var(--active); font-size: var(--text-md); white-space: nowrap; }
-.shell .main-action-bar button.remote-mark:hover { background: color-mix(in srgb, var(--color-orange) 32%, var(--panel)); }
-.shell .main-action-bar button.remote-mark svg { flex: none; width: 18px; height: 18px; color: var(--color-orange); }
+.shell.is-remote { box-shadow: inset 0 3px 0 var(--other-board); }
+/* The mark: the shown board's name in the colour of its frame, with the switcher's icon, filled; a click goes to the connected board. */
+.shell .main-action-bar button.remote-mark { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; width: auto; min-width: 56px; height: 36px; padding: 0 12px; overflow: hidden; border: 1px solid var(--other-board); border-radius: var(--bar-radius); background: color-mix(in srgb, var(--other-board) 20%, var(--panel)); color: var(--active); font-size: var(--text-md); white-space: nowrap; }
+.shell .main-action-bar button.remote-mark:hover { background: color-mix(in srgb, var(--other-board) 32%, var(--panel)); }
+.shell .main-action-bar button.remote-mark svg { flex: none; width: 18px; height: 18px; color: var(--other-board); }
 .remote-mark > span { color: var(--muted); }
 .remote-mark > b { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 /* The header's board switch: with more than one other board, the list of boards under it (placed by App.tsx). */

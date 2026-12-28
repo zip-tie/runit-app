@@ -23,7 +23,7 @@ Web and Electron desktop app for runIT (React, TypeScript, Vite). Follow root `A
 ## UI and theme rules
 
 - Build screens only from `src/ui/components` (no raw `<input>`, `<select>` or `<button>` in screens). Show human names, never internal `obj-…` IDs.
-- **Single source of truth (`src/ui/styles/theme.css`):** never hardcode colors, font families or literal `font-size` values outside `theme.css`; never add `.theme-light`/`.theme-dark` rules outside `theme.css`.
+- **Single source of truth (`src/ui/styles/theme.css`):** never hardcode colors, font families or literal `font-size` values outside `theme.css`; never add `.theme-light`/`.theme-dark` rules outside `theme.css`. Its palette (`--color-*`) is its own; everywhere else a colour is a role: `--accent` (chosen, pressed), `--accent-second` (icons, counts, links), `--selection` (on a canvas), `--ok` / `--warn` / `--error` / `--info` (states), `--match`, `--profile`, `--other-board`, `--power`, and the sets `--type-*`, `--category-*`, `--pin-*`, `--scope-*`, `--op-*`, `--syntax-*`, `--part-*`, `--wire-*`. A new meaning gets a role of its own, never the nearest colour. The user chooses which accent leads (App settings), so nothing may count on `--accent` being orange.
 - **Zero layout shift:** keep buttons in stable positions (`disabled` instead of hiding/swapping); never place a destructive action where a safe button sat.
 - **Error reporting:** use `ErrorToast` strictly for direct user actions (never background/polling or info messages); use inline field errors strictly for form validation.
 

@@ -4,7 +4,7 @@ import { usePersistedChoice, usePersistedFlag } from '@ui/hooks/useStorage'
 import { useAppZoom } from './useAppZoom'
 
 /*
- * The app's own choices, remembered on this computer: the theme and the interface scale, how a field is drawn (a descriptor field says what it may be drawn as,
+ * The app's own choices, remembered on this computer: the theme, its leading colour and the interface scale, how a field is drawn (a descriptor field says what it may be drawn as,
  * `control`: slider, switch; these say whether the user wants that, both on until turned off) and whether the built-in board
  * profiles are changed in place (off: unlocking one makes a copy).
  */
@@ -12,6 +12,9 @@ import { useAppZoom } from './useAppZoom'
 export interface AppPrefs {
   readonly theme: 'dark' | 'light'
   setTheme(theme: 'dark' | 'light'): void
+  /** The leading colour: what is chosen or pressed. The other one is for icons, counts and links. */
+  readonly accent: 'orange' | 'blue'
+  setAccent(accent: 'orange' | 'blue'): void
   /** The desktop app's interface scale. */
   readonly zoom: ReturnType<typeof useAppZoom>
   /** A number with a range (`control: slider`) is a slider, not a number field. */
@@ -25,7 +28,7 @@ export interface AppPrefs {
   setBuiltInEdits(on: boolean): void
 }
 
-const Prefs = createContext<AppPrefs>({ theme: 'dark', setTheme: () => undefined, zoom: { zoom: undefined, setZoom: () => undefined }, sliders: true, switches: true, builtInEdits: false, setSliders: () => undefined, setSwitches: () => undefined, setBuiltInEdits: () => undefined })
+const Prefs = createContext<AppPrefs>({ theme: 'dark', setTheme: () => undefined, accent: 'orange', setAccent: () => undefined, zoom: { zoom: undefined, setZoom: () => undefined }, sliders: true, switches: true, builtInEdits: false, setSliders: () => undefined, setSwitches: () => undefined, setBuiltInEdits: () => undefined })
 
 export const useAppPrefs = (): AppPrefs => useContext(Prefs)
 
@@ -34,9 +37,13 @@ export function AppPrefsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.classList.toggle('theme-light', theme === 'light')
   }, [theme])
+  const [accent, setAccent] = usePersistedChoice('runit.accent', ['orange', 'blue'] as const, 'orange')
+  useEffect(() => {
+    document.documentElement.classList.toggle('accent-blue', accent === 'blue')
+  }, [accent])
   const zoom = useAppZoom()
   const [sliders, setSliders] = usePersistedFlag('runit.app.sliders', true)
   const [switches, setSwitches] = usePersistedFlag('runit.app.switches', true)
   const [builtInEdits, setBuiltInEdits] = usePersistedFlag('runit.app.builtInProfileEdits', false)
-  return <Prefs.Provider value={{ theme, setTheme, zoom, sliders, switches, builtInEdits, setSliders, setSwitches, setBuiltInEdits }}>{children}</Prefs.Provider>
+  return <Prefs.Provider value={{ theme, setTheme, accent, setAccent, zoom, sliders, switches, builtInEdits, setSliders, setSwitches, setBuiltInEdits }}>{children}</Prefs.Provider>
 }

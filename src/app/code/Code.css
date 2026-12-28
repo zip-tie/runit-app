@@ -42,8 +42,8 @@
 .code-entry-count { display: flex; align-items: center; gap: 6px; }
 .code-entry-count > .number-field { flex: 1; min-width: 0; }
 .code-entry-delete { display: flex; flex: 0 0 var(--code-delete); justify-content: center; margin-left: auto; }
-.shell .code-entry-delete button { color: var(--color-red); }
-.shell .code-entry-delete button:hover { background: color-mix(in srgb, var(--color-red) 14%, transparent); color: var(--color-red); }
+.shell .code-entry-delete button { color: var(--error); }
+.shell .code-entry-delete button:hover { background: color-mix(in srgb, var(--error) 14%, transparent); color: var(--error); }
 .code-entry .field-error { padding-left: 38px; }
 .code-entry-children { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 0 14px; padding-left: 12px; border-left: 1px solid var(--divider); }
 /* Between two open panels: narrower columns, so the delete stays in the card and a switch keeps its word. */
@@ -65,7 +65,7 @@
 
 /* A variable's value as the board holds it (run/live.ts); lit for the hold time after it changed. */
 .badge.live-value { max-width: 140px; overflow: hidden; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; transition: background 250ms ease; }
-.badge.live-value.is-changed { background: color-mix(in srgb, var(--status-ok) 40%, transparent); }
-.live-dyn-type { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; padding: 1px 4px; border-radius: 3px; background: color-mix(in srgb, var(--color-green) 14%, var(--panel)); color: var(--color-green); font: 600 10px var(--font-mono); text-transform: uppercase; }
+.badge.live-value.is-changed { background: color-mix(in srgb, var(--ok) 40%, transparent); }
+.live-dyn-type { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; padding: 1px 4px; border-radius: 3px; background: color-mix(in srgb, var(--ok) 14%, var(--panel)); color: var(--ok); font: 600 10px var(--font-mono); text-transform: uppercase; }
 
 .dialog-box .segmented-switch { margin-bottom: 10px; }

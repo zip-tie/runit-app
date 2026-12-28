@@ -23,7 +23,7 @@
 .devices-scan-list { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 12px; }
 .devices-scan-list li { display: flex; align-items: center; gap: 8px; }
 .devices-scan-unknown { color: var(--muted); }
-.devices-answer { margin: 0; padding: 6px 8px; border-left: 3px solid var(--status-ok); font-size: var(--text-sm); white-space: pre-wrap; color: var(--active); }
+.devices-answer { margin: 0; padding: 6px 8px; border-left: 3px solid var(--ok); font-size: var(--text-sm); white-space: pre-wrap; color: var(--active); }
 /* A long type name (POWER MUX (IDEAL DIODES)) is cut, never wider than the panel. */
 .devices-explorer .tree-slab-content, .devices-explorer .tree-slab-badges { min-width: 0; max-width: 100%; }
 .devices-explorer .tree-slab-badges .badge { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

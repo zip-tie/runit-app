@@ -43,8 +43,8 @@
   --btn-border: var(--accent);
 }
 .shell .ui-button.is-danger {
-  --btn-fg: var(--color-red);
-  --btn-border: color-mix(in srgb, var(--color-red) 50%, var(--divider));
+  --btn-fg: var(--error);
+  --btn-border: color-mix(in srgb, var(--error) 50%, var(--divider));
 }
 .shell .ui-button.is-dashed {
   --btn-bg: transparent;

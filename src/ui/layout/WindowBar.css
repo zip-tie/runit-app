@@ -8,5 +8,5 @@
 .window-bar-title { flex: 1 0 80px; align-self: center; padding-left: 14px; }
 .window-bar-button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 46px; padding: 0; border: 0; background: none; color: inherit; -webkit-app-region: no-drag; }
 .window-bar-button:hover { background: var(--hover); }
-.window-bar-button.is-close:hover { background: var(--color-red); color: var(--on-accent); }
+.window-bar-button.is-close:hover { background: var(--error); color: var(--on-status); }
 .window-bar-button svg { width: 15px; height: 15px; stroke-width: 1.6; }

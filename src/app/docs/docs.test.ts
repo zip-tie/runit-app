@@ -95,16 +95,16 @@ describe('the search', () => {
 
 describe('the frame of a page', () => {
   it('loads nothing and has the scripts of the docs', () => {
-    const html = docsDocument(docs, '<p>Hi</p>', { light: true })
-    expect(html).toContain('<html class="theme-light">')
+    const html = docsDocument(docs, '<p>Hi</p>', { look: 'theme-light accent-blue' })
+    expect(html).toContain('<html class="theme-light accent-blue">')
     expect(html).toContain("default-src 'none'")
     expect(html).toContain('/* follow */')
     expect(html).toContain('<main><p>Hi</p></main>')
   })
 
   it('has what runs a simulation only where there is one', () => {
-    expect(docsDocument(docs, docs.pages['firmware/block-timer.html']!, { light: false })).toMatch(/models[\s\S]*sim[\s\S]*scenes/)
-    expect(docsDocument(docs, docs.pages['firmware/sensors.html']!, { light: false })).not.toContain('/* sim */')
+    expect(docsDocument(docs, docs.pages['firmware/block-timer.html']!, { look: '' })).toMatch(/models[\s\S]*sim[\s\S]*scenes/)
+    expect(docsDocument(docs, docs.pages['firmware/sensors.html']!, { look: '' })).not.toContain('/* sim */')
   })
 
   it('may only say its height and a link', () => {

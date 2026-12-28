@@ -7,10 +7,10 @@
   box-shadow: inset 3px 0 var(--error);
 }
 .tree-slab-row.is-error:hover,
-.shell .tree-slab-row.is-error:hover { border-color: var(--error); background: color-mix(in srgb, var(--color-red) 22%, var(--panel)); }
+.shell .tree-slab-row.is-error:hover { border-color: var(--error); background: color-mix(in srgb, var(--error) 22%, var(--panel)); }
 /* error + search match: the match glow stays, the red edge stays */
 .tree-slab-row.is-error.is-search-match,
-.shell .tree-slab-row.is-error.is-search-match { box-shadow: inset 3px 0 var(--error), 0 0 12px color-mix(in srgb, var(--color-amber) 55%, transparent); }
+.shell .tree-slab-row.is-error.is-search-match { box-shadow: inset 3px 0 var(--error), 0 0 12px color-mix(in srgb, var(--match) 55%, transparent); }
 
 .adorned-field-wrap.is-error .form-field-control { border-color: var(--error); box-shadow: 0 0 0 1px var(--error); }
 .adorned-field-wrap.is-error .field-adornment-icon { color: var(--error); opacity: 1; }

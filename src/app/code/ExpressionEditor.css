@@ -18,17 +18,17 @@
 .expr-tok-op { color: var(--syntax-operator); }
 .expr-tok-paren { color: var(--muted); }
 .expr-tok-bad { color: var(--category-system); }
-.expr-tok-error { text-decoration: underline wavy var(--color-red); text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.expr-tok-error { text-decoration: underline wavy var(--error); text-decoration-skip-ink: none; text-underline-offset: 3px; }
 .expr-targets { display: block; width: 100%; min-height: 38px; padding: 8px 10px; color: var(--active); font: var(--text-md)/22px var(--font-mono); text-align: left; white-space: pre-wrap; cursor: text; }
 .expr-targets .expr-target { padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent); font-family: inherit; }
 .expr-targets .expr-target.is-unwired { background: transparent; box-shadow: none; outline: 1px dashed var(--divider); outline-offset: -1px; color: var(--muted); font-style: italic; }
 .expr-placeholder { color: var(--muted); font-style: italic; }
 .expr-field.is-over { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .expr-status { display: flex; align-items: flex-start; gap: 6px; min-height: 18px; color: var(--muted); font-size: var(--text-sm); line-height: 1.5; }
-.expr-status.is-error { color: var(--color-red); }
+.expr-status.is-error { color: var(--error); }
 .expr-status svg { flex: none; width: 13px; height: 13px; margin-top: 2px; }
 .expr-note { margin: 0; color: var(--muted); font-size: var(--text-sm); line-height: 1.45; }
-.expr-note.is-warning { color: var(--color-amber); }
+.expr-note.is-warning { color: var(--warn); }
 .expr-muted { color: var(--muted); font-size: var(--text-sm); }
 .expr-use-selected { gap: 4px; width: auto; max-width: 45%; height: 28px; padding: 0 8px; overflow: hidden; border: 1px dashed var(--accent); border-radius: 6px; color: var(--active); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
 .expr-use-selected svg { flex: none; width: 13px; height: 13px; }

@@ -1,8 +1,8 @@
 /* The docs' own styles (docs.css) in the app's colours. They are made for a page of their own, larger than the app's screens. */
 html:root { --bg: var(--background); --bg-2: var(--panel); --surface: var(--panel); --border: var(--divider); --line: var(--icon); --text: var(--active); --mono: var(--font-mono); scrollbar-color: var(--grip) transparent; }
-/* Orange, as on the website: calmer to read by than the app's blue. */
-body { --accent: var(--color-orange); display: flow-root; background: transparent; font-family: var(--font-sans); }
+body { display: flow-root; background: transparent; font-family: var(--font-sans); }
 main { zoom: .84; padding: 28px 34px 60px; }
+:where(p, li, td, figcaption) > a:not([class]) { color: var(--accent-second); }
 .is-part { scrollbar-width: none; }
 .is-part main { max-width: none; padding: 0; }
 .is-part main > :first-child, .heads + * { margin-top: 0; }

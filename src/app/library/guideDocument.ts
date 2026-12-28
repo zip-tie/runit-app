@@ -1,6 +1,7 @@
 import theme from '@ui/styles/theme.css?inline'
 import parts from '../wiring/Wiring.css?inline'
-import look from './guideFrame.css?inline'
+import { FOLLOW_LOOK } from '../appSettings/look'
+import frame from './guideFrame.css?inline'
 
 /*
  * The page an element's guide (guide.html of its package) runs in. The file may come from anyone, so the page is shown in a
@@ -23,9 +24,6 @@ addEventListener('click', (event) => {
   event.preventDefault()
   if (href.startsWith('#')) document.getElementById(href.slice(1))?.scrollIntoView()
   else parent.postMessage({ open: href }, '*')
-})
-addEventListener('message', (event) => {
-  if (typeof event.data?.light === 'boolean') document.documentElement.classList.toggle('theme-light', event.data.light)
 })
 const light = (names) => {
   for (const el of document.querySelectorAll('[data-pin]')) el.classList.toggle('is-lit', el.getAttribute('data-pin').split(' ').some((name) => names.includes(name)))
@@ -63,10 +61,10 @@ const dataUrl = (name: string, bytes: Uint8Array): string => {
 }
 
 /** The whole page of a guide, with the package's pictures inside it. */
-export const guideDocument = (html: string, pictures: Readonly<Record<string, Uint8Array>> | undefined, light: boolean, drawing = ''): string => {
+export const guideDocument = (html: string, pictures: Readonly<Record<string, Uint8Array>> | undefined, look: string, drawing = ''): string => {
   const body = html.replace(/(\ssrc\s*=\s*)(["'])(.*?)\2/gi, (whole, attribute: string, quote: string, name: string) => {
     const bytes = pictures?.[name]
     return bytes ? `${attribute}${quote}${dataUrl(name, bytes)}${quote}` : whole
   }).replace(PART_FIGURE, (figure) => figure + drawing)
-  return `<!doctype html><html${light ? ' class="theme-light"' : ''}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><style>${theme}${parts}${look}</style><script>${BRIDGE}</script></head><body>${body}</body></html>`
+  return `<!doctype html><html${look ? ` class="${look}"` : ''}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><style>${theme}${parts}${frame}</style><script>${BRIDGE}${FOLLOW_LOOK}</script></head><body>${body}</body></html>`
 }

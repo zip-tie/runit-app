@@ -9,14 +9,14 @@
 .ref-pill:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .cell > .ref-pill { align-self: flex-start; }
 .ref-pill-name { font-weight: 500; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.ref-pill-detail { color: color-mix(in srgb, var(--accent) 55%, var(--active)); font-weight: 500; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* softer than the pure accent */
+.ref-pill-detail { color: color-mix(in srgb, var(--accent-second) 55%, var(--active)); font-weight: 500; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* softer than the pure accent */
 .ref-pill:disabled { cursor: default; }
 .ref-pill:disabled .ref-pill-detail { color: var(--muted); }
 .ref-pill.is-compact { height: 24px; padding-right: 8px; gap: 6px; font-size: var(--text-sm); border-radius: 7px; }
 .ref-pill.is-compact .device-tile.is-small { width: 18px; height: 18px; }
 .ref-pill.is-compact .device-tile.is-small svg { width: 11px; height: 11px; }
 /* Inline: a name in running text, a link in the text's own size and weight. */
-.ref-pill.is-inline { display: inline; height: auto; padding: 0; border: 0; border-radius: 0; background: none; font-size: inherit; font-weight: inherit; color: var(--accent); white-space: normal; overflow: visible; text-decoration: underline dotted; text-underline-offset: 3px; vertical-align: baseline; }
+.ref-pill.is-inline { display: inline; height: auto; padding: 0; border: 0; border-radius: 0; background: none; font-size: inherit; font-weight: inherit; color: var(--accent-second); white-space: normal; overflow: visible; text-decoration: underline dotted; text-underline-offset: 3px; vertical-align: baseline; }
 .ref-pill.is-inline .ref-pill-name { font-weight: inherit; overflow: visible; }
 .ref-pill.is-inline:hover:not(:disabled) { background: none; text-decoration-style: solid; }
 .ref-pill.is-inline:disabled { color: inherit; text-decoration: none; }

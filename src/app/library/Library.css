@@ -60,7 +60,7 @@
 .library-places { display: flex; flex-direction: column; margin-top: 8px; }
 .library-place { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 96px auto; align-items: center; gap: 12px; min-height: 44px; border-bottom: 1px solid var(--divider); }
 .shell .library-place-name { justify-content: flex-start; min-width: 0; padding: 0; border: 0; background: none; color: var(--active); font-size: var(--text-md); font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; }
-.shell button.library-place-name:hover { background: none; color: var(--color-blue); }
+.shell button.library-place-name:hover { background: none; color: var(--accent-second); }
 .library-place-about { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .library-place-state { justify-self: end; }
 
@@ -76,7 +76,7 @@
 .package-operations .package-operation-group { font-size: var(--text-sm); font-weight: 600; }
 .package-operations tbody th[scope="row"] { width: 1%; font-weight: 600; white-space: nowrap; }
 .package-operations .package-operation-line { width: 1%; padding-right: 10px; text-align: right; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.shell .package-operations .is-link button { height: auto; padding: 0; border: 0; background: none; color: var(--color-blue); font-size: var(--text-sm); }
+.shell .package-operations .is-link button { height: auto; padding: 0; border: 0; background: none; color: var(--accent-second); font-size: var(--text-sm); }
 .package-operations .is-link { cursor: pointer; }
 .package-operations .is-link:hover { background: var(--hover); }
 .package-files { flex-wrap: wrap; width: fit-content; max-width: 100%; margin-bottom: 8px; }

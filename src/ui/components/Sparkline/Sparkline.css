@@ -1,4 +1,4 @@
-.sparkline { display: block; overflow: hidden; color: var(--status-ok); }
+.sparkline { display: block; overflow: hidden; color: var(--ok); }
 .sparkline path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .sparkline.is-row { flex: 0 1 96px; width: 96px; min-width: 0; height: 22px; }
 .sparkline.is-panel { width: 100%; height: 96px; padding: 4px 0; border-top: 1px solid var(--divider); border-bottom: 1px solid var(--divider); }
@@ -12,7 +12,7 @@
 .sparkline-legend { display: flex; flex: 1; flex-wrap: wrap; justify-content: center; gap: 4px 12px; }
 .sparkline-legend-item { display: inline-flex; align-items: center; gap: 6px; }
 .sparkline-legend-item::before { content: ""; width: 0; height: 12px; border-left: 2px dashed currentColor; }
-.sparkline-marked .is-tone-0 { color: var(--status-warn); }
-.sparkline-marked .is-tone-1 { color: var(--status-on); }
-.sparkline-marked .is-tone-2 { color: var(--status-lost); }
+.sparkline-marked .is-tone-0 { color: var(--warn); }
+.sparkline-marked .is-tone-1 { color: var(--on-status); }
+.sparkline-marked .is-tone-2 { color: var(--error); }
 .sparkline-marked .is-tone-3 { color: var(--active); }

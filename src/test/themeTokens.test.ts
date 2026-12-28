@@ -43,6 +43,15 @@ describe('theme tokens and CSS integrity', () => {
     expect(violations).toEqual([])
   })
 
+  it('names the palette (--color-*) only in theme.css: elsewhere a colour is a role', () => {
+    const uses = sourceFiles.flatMap((file) => {
+      const rel = relative(SRC_ROOT, file).replaceAll('\\', '/')
+      if (rel === THEME_FILE) return []
+      return [...new Set(readFileSync(file, 'utf8').match(/--color-[a-z-]+/g))].map((name) => `${rel}: ${name}`)
+    })
+    expect(uses).toEqual([])
+  })
+
   it('defines every CSS custom property referenced without a fallback', () => {
     const defined = new Set<string>()
     for (const file of sourceFiles) {

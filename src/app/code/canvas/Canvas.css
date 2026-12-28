@@ -17,16 +17,16 @@
 .canvas-block:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
 .canvas-block.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 2px 8px var(--shadow); }
 .canvas-block.is-dragging { cursor: grabbing; opacity: 0.9; z-index: 5; }
-.canvas-block.has-errors { border-color: var(--color-red); background: color-mix(in srgb, var(--color-red) 18%, var(--panel)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-red) 50%, transparent), 0 2px 8px var(--shadow); }
-.canvas-block.has-errors.selected { border-color: var(--color-red); box-shadow: 0 0 0 2px var(--color-red), 0 2px 10px color-mix(in srgb, var(--color-red) 40%, transparent); }
-.canvas-block.has-errors .canvas-block-header { background: color-mix(in srgb, var(--color-red) 28%, var(--panel)); border-bottom-color: color-mix(in srgb, var(--color-red) 45%, var(--divider)); }
-.canvas-block.has-errors .canvas-pin-slab { background: color-mix(in srgb, var(--color-red) 12%, var(--panel)); border-color: color-mix(in srgb, var(--color-red) 30%, var(--divider)); }
+.canvas-block.has-errors { border-color: var(--error); background: color-mix(in srgb, var(--error) 18%, var(--panel)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--error) 50%, transparent), 0 2px 8px var(--shadow); }
+.canvas-block.has-errors.selected { border-color: var(--error); box-shadow: 0 0 0 2px var(--error), 0 2px 10px color-mix(in srgb, var(--error) 40%, transparent); }
+.canvas-block.has-errors .canvas-block-header { background: color-mix(in srgb, var(--error) 28%, var(--panel)); border-bottom-color: color-mix(in srgb, var(--error) 45%, var(--divider)); }
+.canvas-block.has-errors .canvas-pin-slab { background: color-mix(in srgb, var(--error) 12%, var(--panel)); border-color: color-mix(in srgb, var(--error) 30%, var(--divider)); }
 .canvas-block-header { position: relative; display: flex; flex: none; align-items: center; gap: 6px; height: 38px; padding: 0 12px; border-bottom: 1px solid var(--divider); border-radius: 5px 5px 0 0; background: color-mix(in srgb, var(--cat) 16%, var(--panel)); }
 .canvas-block-enable { position: absolute; z-index: 1; top: -1px; bottom: -1px; width: 5px; transition: background 150ms ease; }
-.canvas-block-enable.is-en { left: -1px; border-radius: 6px 0 0 6px; background: var(--color-orange); }
-.canvas-block-enable.is-eno { right: -1px; width: 7px; border-radius: 0 6px 6px 0; background: var(--color-orange); }
+.canvas-block-enable.is-en { left: -1px; border-radius: 6px 0 0 6px; background: var(--enable-bar); }
+.canvas-block-enable.is-eno { right: -1px; width: 7px; border-radius: 0 6px 6px 0; background: var(--enable-bar); }
 .canvas-block-heading { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
-.canvas-block-problem { display: inline-flex; flex: none; color: var(--color-red); }
+.canvas-block-problem { display: inline-flex; flex: none; color: var(--error); }
 .canvas-block-problem svg { width: 14px; height: 14px; }
 .canvas-block-title { overflow: hidden; font-size: var(--text-sm); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .canvas-block-value { font-style: italic; font-weight: 500; letter-spacing: 0.2px; }
@@ -39,7 +39,7 @@
 .canvas-pin-slab { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 7px; height: 21px; box-sizing: border-box; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--active) 6%, var(--panel)); border: 1px solid color-mix(in srgb, var(--active) 12%, var(--divider)); transition: background 120ms ease, border-color 120ms ease; user-select: none; }
 .canvas-pin-slab:hover { background: color-mix(in srgb, var(--active) 10%, var(--panel)); border-color: color-mix(in srgb, var(--active) 25%, var(--divider)); }
 .canvas-block-pin.is-connected .canvas-pin-slab { border-color: color-mix(in srgb, var(--cat) 40%, var(--divider)); }
-.canvas-block-pin.is-required .canvas-pin-slab { border-color: color-mix(in srgb, var(--color-red) 50%, var(--divider)); }
+.canvas-block-pin.is-required .canvas-pin-slab { border-color: color-mix(in srgb, var(--error) 50%, var(--divider)); }
 .canvas-pin-slab.is-in { margin-left: -7px; padding-right: 7px; }
 .canvas-pin-slab:not(:has(.canvas-block-pin-name)) { padding: 0; gap: 0; }
 .canvas-pin-slab.is-out { margin-right: -7px; padding-left: 7px; justify-content: flex-end; }
@@ -62,40 +62,40 @@
 .canvas-formula-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 5px; min-width: 0; white-space: nowrap; }
 .canvas-formula-op { color: var(--muted); font-weight: 600; }
 .canvas-formula-tok { color: var(--active); }
-.canvas-block-summary .expr-target { display: inline-flex; align-items: center; flex: none; max-width: 100%; height: 18px; padding: 0 6px; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--color-blue-bright) 45%, transparent); border-radius: 4px; background: color-mix(in srgb, var(--color-blue-bright) 16%, transparent); box-shadow: none; color: var(--active); font-family: inherit; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
-.canvas-block-summary .expr-target.is-output { border-color: color-mix(in srgb, var(--color-orange) 50%, transparent); background: color-mix(in srgb, var(--color-orange) 20%, transparent); }
+.canvas-block-summary .expr-target { display: inline-flex; align-items: center; flex: none; max-width: 100%; height: 18px; padding: 0 6px; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--pin-in) 45%, transparent); border-radius: 4px; background: color-mix(in srgb, var(--pin-in) 16%, transparent); box-shadow: none; color: var(--active); font-family: inherit; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.canvas-block-summary .expr-target.is-output { border-color: color-mix(in srgb, var(--pin-out) 50%, transparent); background: color-mix(in srgb, var(--pin-out) 20%, transparent); }
 .canvas-block-summary .expr-target.is-unwired { border: 1px dashed var(--divider); background: transparent; color: var(--muted); font-style: italic; outline: 0; }
 
 /* Wires */
 /* A scope: what runs under a branch or in a loop body (CanvasScopes.tsx) */
-.canvas-scope { --scope: var(--color-teal); position: absolute; border-radius: 14px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--scope) 35%, transparent); background: color-mix(in srgb, var(--scope) 9%, transparent); pointer-events: none; }
-.canvas-scope.hue-1 { --scope: var(--color-purple); }
-.canvas-scope.hue-2 { --scope: var(--color-blue); }
-.canvas-scope.hue-3 { --scope: var(--color-amber); }
-.canvas-scope.hue-4 { --scope: var(--color-green); }
-.canvas-scope.hue-5 { --scope: var(--color-red); }
+.canvas-scope { --scope: var(--scope-0); position: absolute; border-radius: 14px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--scope) 35%, transparent); background: color-mix(in srgb, var(--scope) 9%, transparent); pointer-events: none; }
+.canvas-scope.hue-1 { --scope: var(--scope-1); }
+.canvas-scope.hue-2 { --scope: var(--scope-2); }
+.canvas-scope.hue-3 { --scope: var(--scope-3); }
+.canvas-scope.hue-4 { --scope: var(--scope-4); }
+.canvas-scope.hue-5 { --scope: var(--scope-5); }
 .canvas-scope-label { position: absolute; left: 12px; top: 4px; max-width: calc(100% - 24px); overflow: hidden; color: color-mix(in srgb, var(--scope) 75%, var(--active)); font-size: var(--text-sm); font-weight: 600; letter-spacing: 0.2px; text-overflow: ellipsis; white-space: nowrap; }
 
 .canvas-wires { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .canvas-wire-line { fill: none; stroke: var(--active); stroke-opacity: 0.85; stroke-width: 3; }
-.canvas-wire.is-gate .canvas-wire-line { stroke: var(--color-red); stroke-dasharray: 6 4; }
-.canvas-wire.is-eno .canvas-wire-line { stroke: var(--color-green-strong); stroke-dasharray: 6 4; }
+.canvas-wire.is-gate .canvas-wire-line { stroke: var(--pin-gate); stroke-dasharray: 6 4; }
+.canvas-wire.is-eno .canvas-wire-line { stroke: var(--ok); stroke-dasharray: 6 4; }
 .canvas-wire.is-selected .canvas-wire-line { stroke: var(--accent); stroke-opacity: 1; stroke-width: 4; }
-.canvas-wire-line.is-variable { stroke: var(--color-orange); stroke-opacity: 0.8; }
+.canvas-wire-line.is-variable { stroke: var(--pin-out); stroke-opacity: 0.8; }
 .canvas-wire-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
 .canvas-wire-draft { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 4 3; }
 .canvas-wire-start { cursor: crosshair; }
 .canvas-wire-hint { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); padding: 5px 10px; border-radius: 6px; background: var(--panel); box-shadow: 0 1px 4px var(--shadow); color: var(--muted); font-size: var(--text-sm); pointer-events: none; }
-.canvas-ribbon { --ribbon: var(--color-orange); fill: var(--ribbon); fill-opacity: 0.32; stroke: var(--ribbon); stroke-opacity: 0.7; stroke-width: 1; pointer-events: fill; cursor: pointer; }
+.canvas-ribbon { --ribbon: var(--pin-out); fill: var(--ribbon); fill-opacity: 0.32; stroke: var(--ribbon); stroke-opacity: 0.7; stroke-width: 1; pointer-events: fill; cursor: pointer; }
 .canvas-wire.is-ribbon:hover .canvas-ribbon { fill-opacity: 0.26; }
 .canvas-wire.is-ribbon.is-selected .canvas-ribbon { fill-opacity: 0.34; stroke: var(--accent); stroke-opacity: 1; stroke-width: 1.5; }
 
 /* Variables on the pins: a chip docked beside the pin's slab */
-.canvas-block-pin.has-docked-chip { --chip: var(--color-blue-bright); }
+.canvas-block-pin.has-docked-chip { --chip: var(--pin-in); }
 .canvas-block-pin.has-docked-chip .canvas-pin-slab { border-color: color-mix(in srgb, var(--chip) 45%, var(--divider)); }
 .canvas-block-pin.has-docked-chip .canvas-pin-slab.is-in { border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .canvas-block-pin.has-docked-chip .canvas-pin-slab.is-out { border-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.canvas-chip { --chip: var(--color-blue-bright); display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--chip) 60%, var(--divider)); border-radius: 5px; background: color-mix(in srgb, var(--chip) 14%, var(--panel)); color: var(--active); font: var(--text-xs) var(--font-mono); white-space: nowrap; cursor: grab; user-select: none; touch-action: none; }
+.canvas-chip { --chip: var(--pin-in); display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--chip) 60%, var(--divider)); border-radius: 5px; background: color-mix(in srgb, var(--chip) 14%, var(--panel)); color: var(--active); font: var(--text-xs) var(--font-mono); white-space: nowrap; cursor: grab; user-select: none; touch-action: none; }
 .canvas-chip.is-docked { position: absolute; top: 50%; z-index: 3; max-width: 135px; height: 21px; line-height: 19px; font-size: var(--text-sm); padding: 0 8px; transform: translateY(-50%); border-color: color-mix(in srgb, var(--chip) 45%, var(--divider)); transition: background 120ms ease, border-color 120ms ease; }
 .canvas-chip.is-docked:hover { background: color-mix(in srgb, var(--chip) 24%, var(--panel)); }
 .canvas-chip-text { overflow: hidden; text-overflow: ellipsis; }
@@ -105,7 +105,7 @@
 .canvas-chip.is-docked.is-out { position: relative; top: auto; flex: none; transform: none; border-radius: 0 3px 3px 0; pointer-events: auto; }
 /* The variables a block runs on, on its Run when strip */
 .canvas-block-en-chips { position: absolute; z-index: 3; top: 9px; right: calc(100% + 4px); display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
-.canvas-chip.is-docked.is-en { --chip: var(--color-red); position: relative; top: auto; transform: none; border-radius: 3px 0 0 3px; }
+.canvas-chip.is-docked.is-en { --chip: var(--pin-gate); position: relative; top: auto; transform: none; border-radius: 3px 0 0 3px; }
 .canvas-chip.is-docked.is-constant { --chip: var(--muted); border-style: dashed; color: var(--active); cursor: inherit; }
 .canvas-chip.is-docked.is-selected { outline: 1.5px solid var(--accent); outline-offset: -1px; }
 /* A variable pulled off its pin: a label of its own on the canvas, with a dot to wire from */
@@ -121,8 +121,8 @@
 .wire-picker-head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shell .wire-picker-row { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; height: 30px; min-height: 0; padding: 0 10px; border-radius: 0; border-top: 1px solid var(--divider); color: var(--active); text-align: left; cursor: pointer; }
 .shell .wire-picker-head + .wire-picker-row { border-top: 0; }
-.shell .wire-picker-row.is-en { box-shadow: inset 3px 0 0 var(--color-red); }
-.shell .wire-picker-row.is-output { box-shadow: inset 3px 0 0 var(--color-orange); }
+.shell .wire-picker-row.is-en { box-shadow: inset 3px 0 0 var(--pin-gate); }
+.shell .wire-picker-row.is-output { box-shadow: inset 3px 0 0 var(--pin-out); }
 .shell .wire-picker-row:disabled { color: var(--muted); opacity: .4; cursor: not-allowed; }
 .shell .wire-picker-row.is-cancel { color: var(--muted); }
 .wire-picker-row .object-type-icon { width: 24px; height: 16px; }
@@ -131,33 +131,33 @@
 .wire-picker-detail { margin-left: auto; color: var(--muted); font-size: var(--text-xs); white-space: nowrap; }
 .wire-picker .message-field { padding: 6px 8px; border-top: 1px solid var(--divider); }
 .wire-picker-empty { padding: 10px; color: var(--muted); font-size: var(--text-sm); font-style: italic; text-align: center; }
-.wire-picker.is-source { border-color: var(--color-orange); }
-.shell .wire-picker-row.is-source-row.is-chosen { background: color-mix(in srgb, var(--color-orange) 16%, var(--panel)); box-shadow: inset 3px 0 0 var(--color-orange); }
+.wire-picker.is-source { border-color: var(--pin-out); }
+.shell .wire-picker-row.is-source-row.is-chosen { background: color-mix(in srgb, var(--pin-out) 16%, var(--panel)); box-shadow: inset 3px 0 0 var(--pin-out); }
 .wire-picker-head .wire-picker-icon { width: 24px; height: 24px; }
 .wire-picker-head .wire-picker-icon svg { width: 14px; height: 14px; }
 .wire-picker-head .wire-picker-select { width: auto; height: 22px; padding: 0 6px; font-size: var(--text-sm); color: var(--muted); }
 .wire-picker-head .wire-picker-select:hover { color: var(--active); }
 /* The arrow from the chosen source to the target window, over the whole canvas */
 .link-arrow { position: absolute; inset: 0; z-index: 21; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.link-arrow-line { fill: none; stroke: var(--color-orange); stroke-width: 4; stroke-linecap: round; stroke-opacity: 0.9; }
-.link-arrow-head { fill: var(--color-orange); stroke: var(--color-orange); stroke-width: 1; stroke-linejoin: round; }
+.link-arrow-line { fill: none; stroke: var(--pin-out); stroke-width: 4; stroke-linecap: round; stroke-opacity: 0.9; }
+.link-arrow-head { fill: var(--pin-out); stroke: var(--pin-out); stroke-width: 1; stroke-linejoin: round; }
 
 @media (max-width: 600px) {
 }
 
 /* Live: a program watched on the board (run/live.ts). A block lights while it acts and for the hold time after; its wires and the values they carry with it. */
-.canvas-block.is-pulse { border-color: var(--status-ok); box-shadow: 0 0 0 2px var(--status-ok), 0 0 14px color-mix(in srgb, var(--status-ok) 55%, transparent); }
-.canvas-block.is-pulse .canvas-block-header { background: color-mix(in srgb, var(--status-ok) 26%, var(--panel)); }
+.canvas-block.is-pulse { border-color: var(--ok); box-shadow: 0 0 0 2px var(--ok), 0 0 14px color-mix(in srgb, var(--ok) 55%, transparent); }
+.canvas-block.is-pulse .canvas-block-header { background: color-mix(in srgb, var(--ok) 26%, var(--panel)); }
 .canvas-block.is-watched { transition: box-shadow 220ms ease, border-color 220ms ease; }
-.canvas-block.is-pulse .canvas-block-enable.is-eno { background: var(--status-ok); box-shadow: 0 0 8px var(--status-ok); }
-.canvas-wire.is-live .canvas-wire-line { stroke: var(--status-ok); stroke-opacity: 1; stroke-width: 4.5; filter: drop-shadow(0 0 3px var(--status-ok)); }
-.canvas-wire.is-live .canvas-ribbon { --ribbon: var(--status-ok); fill-opacity: 0.55; }
+.canvas-block.is-pulse .canvas-block-enable.is-eno { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.canvas-wire.is-live .canvas-wire-line { stroke: var(--ok); stroke-opacity: 1; stroke-width: 4.5; filter: drop-shadow(0 0 3px var(--ok)); }
+.canvas-wire.is-live .canvas-ribbon { --ribbon: var(--ok); fill-opacity: 0.55; }
 .canvas-pin-live { flex: none; max-width: 120px; padding: 1px 6px; overflow: hidden; border: 1px solid var(--divider); border-radius: 4px; background: var(--panel); box-shadow: 0 1px 3px var(--shadow); color: var(--active); font: var(--text-sm)/16px var(--font-mono); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; transition: background 250ms ease; }
-.canvas-pin-live.is-changed { border-color: var(--status-ok); background: color-mix(in srgb, var(--status-ok) 30%, var(--panel)); }
+.canvas-pin-live.is-changed { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 30%, var(--panel)); }
 /* Stepping by block: the block the board is parked before, the one that runs on the next Next block. */
 .canvas-block.is-next { outline: 2px dashed var(--accent); outline-offset: 3px; }
 /* A boolean the board holds colours its wire like the lead of the pin: green while true, red while false (a selected wire keeps its colour). */
-.canvas-wire.is-true:not(.is-selected) .canvas-wire-line { stroke: var(--status-ok); stroke-opacity: 1; }
-.canvas-wire.is-false:not(.is-selected) .canvas-wire-line { stroke: var(--status-lost); stroke-opacity: 1; }
-.canvas-wire.is-true:not(.is-selected) .canvas-ribbon { --ribbon: var(--status-ok); }
-.canvas-wire.is-false:not(.is-selected) .canvas-ribbon { --ribbon: var(--status-lost); }
+.canvas-wire.is-true:not(.is-selected) .canvas-wire-line { stroke: var(--ok); stroke-opacity: 1; }
+.canvas-wire.is-false:not(.is-selected) .canvas-wire-line { stroke: var(--error); stroke-opacity: 1; }
+.canvas-wire.is-true:not(.is-selected) .canvas-ribbon { --ribbon: var(--ok); }
+.canvas-wire.is-false:not(.is-selected) .canvas-ribbon { --ribbon: var(--error); }

@@ -71,9 +71,9 @@
 .wiring-part[data-part='board'] { cursor: inherit; }
 .wiring-part [data-turn] { transition: transform 180ms linear; }
 .wiring-part-tint { fill: transparent; stroke: transparent; stroke-width: 2; }
-.wiring-part.is-driven .wiring-part-tint { fill: color-mix(in srgb, var(--color-green) 14%, transparent); stroke: color-mix(in srgb, var(--color-green) 60%, transparent); }
-.wiring-part.has-warnings .wiring-part-tint { stroke: var(--color-amber); }
-.wiring-part.has-errors .wiring-part-tint { fill: color-mix(in srgb, var(--color-red) 10%, transparent); stroke: var(--color-red); stroke-width: 3; }
+.wiring-part.is-driven .wiring-part-tint { fill: color-mix(in srgb, var(--ok) 14%, transparent); stroke: color-mix(in srgb, var(--ok) 60%, transparent); }
+.wiring-part.has-warnings .wiring-part-tint { stroke: var(--warn); }
+.wiring-part.has-errors .wiring-part-tint { fill: color-mix(in srgb, var(--error) 10%, transparent); stroke: var(--error); stroke-width: 3; }
 .wiring-part.is-selected .wiring-part-tint { stroke: var(--accent); stroke-width: 3; }
 /* The names keep their size on the screen as the view goes farther, as far as they have room (--far: 1 / zoom, at least 1). */
 .wiring-part-name { fill: var(--active); font-size: calc(var(--text-md) * min(var(--far), 2.2)); font-weight: 600; }
@@ -89,8 +89,8 @@
 .wiring-pin.is-supply { fill: var(--wire-supply); }
 .wiring-pin.is-ground { fill: var(--wire-ground); }
 .wiring-pin.is-low { fill: var(--part-dark); stroke: var(--part-gold); }
-.wiring-pin.is-high { fill: var(--color-green); stroke: var(--part-gold); }
-.wiring-pin.is-adrift { stroke: var(--color-amber); stroke-dasharray: 3 2; }
+.wiring-pin.is-high { fill: var(--ok); stroke: var(--part-gold); }
+.wiring-pin.is-adrift { stroke: var(--warn); stroke-dasharray: 3 2; }
 .wiring-pin.is-off { opacity: 0.25; }
 .wiring-pin.is-fit { stroke: var(--accent); stroke-width: 3.4; }
 .wiring-pin.is-over { stroke: var(--active); stroke-width: 3; }
@@ -105,7 +105,7 @@
 .wiring-wire.is-supply { --wire: var(--wire-supply); }
 .wiring-wire.is-ground { --wire: var(--wire-ground); }
 .wiring-wire.is-ground { --edge: var(--wire-ground-edge); }
-.wiring-wire.is-high { --wire: var(--color-green); }
+.wiring-wire.is-high { --wire: var(--ok); }
 .wiring-wire { --thick: 5px; }
 /* A battery's leads and a whole USB cable: thicker */
 .wiring-wire.is-lead { --thick: 24px; }
@@ -159,10 +159,10 @@
 .wiring-net-value { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
 .wiring-net-bar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--hover); overflow: hidden; }
 .wiring-net-bar i { display: block; height: 100%; background: var(--wire-bus); }
-.wiring-net.is-over .wiring-net-value { color: var(--color-red); }
-.wiring-net.is-over .wiring-net-bar i { background: var(--color-red); }
+.wiring-net.is-over .wiring-net-value { color: var(--error); }
+.wiring-net.is-over .wiring-net-bar i { background: var(--error); }
 .wiring-hint { display: grid; grid-template-columns: 16px 1fr auto; gap: 6px 8px; padding-top: 8px; border-top: 1px solid var(--divider); overflow-wrap: anywhere; }
 .wiring-hint > svg { width: 15px; height: 15px; margin-top: 2px; color: var(--muted); }
-.wiring-hint.is-error > svg { color: var(--color-red); }
-.wiring-hint.is-warning > svg { color: var(--color-amber); }
+.wiring-hint.is-error > svg { color: var(--error); }
+.wiring-hint.is-warning > svg { color: var(--warn); }
 .wiring-hint .wiring-hint-offer { grid-column: 2; justify-self: start; }

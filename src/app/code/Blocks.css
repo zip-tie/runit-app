@@ -23,9 +23,9 @@
 .block-palette-swatch, .block-details-swatch { flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--cat); }
 .block-palette-ops { margin: 0 0 4px 16px; padding: 2px 0 2px 6px; border-left: 1px solid color-mix(in srgb, var(--cat) 35%, var(--divider)); }
 .block-palette-op-kind { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-.block-palette-op-kind.is-change { background: var(--color-blue); }
-.block-palette-op-kind.is-edge { background: var(--color-amber); }
-.block-palette-op-kind.is-read { background: var(--color-green); }
+.block-palette-op-kind.is-change { background: var(--op-change); }
+.block-palette-op-kind.is-edge { background: var(--op-edge); }
+.block-palette-op-kind.is-read { background: var(--op-read); }
 
 /* Centre: one entry per block, in the project's order (the order they run in where the wiring leaves it open) */
 .block-list { display: flex; flex-direction: column; gap: 6px; height: 100%; overflow: auto; padding: 16px 20px 32px; }
@@ -73,11 +73,11 @@
 .block-pin-source:hover, .block-pin-target:hover { border-color: var(--accent); border-style: solid; color: var(--active); }
 .block-pin-source.is-missing { border-color: var(--error); color: var(--error); background: var(--error-bg); }
 .block-pin-source.is-missing:hover { border-color: var(--error); color: var(--error); }
-.block-pin-source.is-wired { border-style: solid; border-color: color-mix(in srgb, var(--color-blue-bright) 45%, var(--divider)); color: var(--active); }
-.block-pin-target.is-wired { border-style: solid; border-color: color-mix(in srgb, var(--color-orange) 45%, var(--divider)); background: color-mix(in srgb, var(--color-orange) 10%, var(--background)); color: var(--active); }
+.block-pin-source.is-wired { border-style: solid; border-color: color-mix(in srgb, var(--pin-in) 45%, var(--divider)); color: var(--active); }
+.block-pin-target.is-wired { border-style: solid; border-color: color-mix(in srgb, var(--pin-out) 45%, var(--divider)); background: color-mix(in srgb, var(--pin-out) 10%, var(--background)); color: var(--active); }
 .block-pin-target em { font-style: italic; }
 .block-pin-arrow { flex: none; font-weight: 700; }
-.block-pin-target.is-wired .block-pin-arrow { color: var(--color-orange); }
+.block-pin-target.is-wired .block-pin-arrow { color: var(--pin-out); }
 .block-pin-setting { min-width: 0; }
 .block-pin-clear { width: 24px; height: 24px; }
 .block-pin-clear svg { width: 13px; height: 13px; }
@@ -86,7 +86,7 @@
 .block-gates li > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .block-gates button { width: 22px; height: 22px; }
 .block-gates svg { width: 13px; height: 13px; }
-.block-gate-dot { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--color-red); }
+.block-gate-dot { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--pin-gate); }
 
 /* The channel of a message block: its choice beside a button that makes one, and under it for MQTT the picker / creator by topic. */
 .block-mqtt-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -97,7 +97,7 @@
 .block-mqtt-input-row > input { flex: 1; min-width: 0; }
 .block-mqtt-icon { flex: none; width: 14px; height: 14px; color: var(--muted); }
 .block-mqtt-match { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border-radius: 5px; font-size: var(--text-sm); color: var(--active); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--divider)); }
-.block-mqtt-match.is-exact { background: color-mix(in srgb, var(--color-green) 12%, var(--panel)); border-color: color-mix(in srgb, var(--color-green) 45%, var(--divider)); }
+.block-mqtt-match.is-exact { background: color-mix(in srgb, var(--ok) 12%, var(--panel)); border-color: color-mix(in srgb, var(--ok) 45%, var(--divider)); }
 .block-mqtt-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .block-mqtt-suggestions { display: flex; flex-direction: column; gap: 4px; }
 .block-mqtt-chip { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 5px 8px; border: 1px solid var(--divider); border-radius: 5px; background: var(--panel); color: var(--active); font-size: var(--text-sm); text-align: left; cursor: pointer; }

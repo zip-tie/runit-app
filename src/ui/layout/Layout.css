@@ -75,6 +75,6 @@ html { font-family: var(--font-sans); line-height: 1.5; -webkit-text-size-adjust
 .view-placeholder p { margin: 0; font-size: var(--text-sm); }
 /* a view with something to see (the console's unread errors): a red dot in the icon's corner, blinking until the errors are read */
 .view-tab { position: relative; }
-.view-tab .view-mark { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--error, var(--color-red)); box-shadow: 0 0 0 2px var(--panel); animation: view-mark-blink 1s ease-in-out infinite; }
+.view-tab .view-mark { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--error); box-shadow: 0 0 0 2px var(--panel); animation: view-mark-blink 1s ease-in-out infinite; }
 @keyframes view-mark-blink { 50% { opacity: .15; } }
 @media (prefers-reduced-motion: reduce) { .view-tab .view-mark { animation: none; } }

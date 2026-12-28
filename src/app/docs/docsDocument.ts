@@ -1,5 +1,6 @@
 import theme from '@ui/styles/theme.css?inline'
-import look from './docsFrame.css?inline'
+import frame from './docsFrame.css?inline'
+import { FOLLOW_LOOK } from '../appSettings/look'
 import type { Docs } from './docs'
 
 /*
@@ -36,7 +37,6 @@ addEventListener('click', (event) => {
 })
 addEventListener('message', (event) => {
   if (event.source !== parent) return
-  if (typeof event.data?.light === 'boolean') document.documentElement.classList.toggle('theme-light', event.data.light)
   if (typeof event.data?.show === 'string') show(event.data.show)
 })
 for (const type of ['dragover', 'drop']) addEventListener(type, (event) => event.preventDefault())
@@ -54,7 +54,7 @@ export const readDocsMessage = (data: unknown): DocsMessage | undefined => {
 }
 
 /** `part`: a piece of a page inside a page of the app, as wide as there is room. */
-export const docsDocument = ({ css, scripts, simulation }: Pick<Docs, 'css' | 'scripts' | 'simulation'>, html: string, { light, part = false }: { light: boolean; part?: boolean }): string => {
-  const classes = [light ? 'theme-light' : '', part ? 'is-part' : ''].filter(Boolean).join(' ')
-  return `<!doctype html><html${classes ? ` class="${classes}"` : ''}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><style>${css}</style><style>${theme}</style><style>${look}</style>${[BRIDGE, ...scripts, ...(html.includes('<figure class="sim"') ? simulation : [])].map((s) => `<script>${s}</script>`).join('')}</head><body><main>${html}</main></body></html>`
+export const docsDocument = ({ css, scripts, simulation }: Pick<Docs, 'css' | 'scripts' | 'simulation'>, html: string, { look, part = false }: { look: string; part?: boolean }): string => {
+  const classes = [look, part ? 'is-part' : ''].filter(Boolean).join(' ')
+  return `<!doctype html><html${classes ? ` class="${classes}"` : ''}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><style>${css}</style><style>${theme}</style><style>${frame}</style>${[BRIDGE, FOLLOW_LOOK, ...scripts, ...(html.includes('<figure class="sim"') ? simulation : [])].map((s) => `<script>${s}</script>`).join('')}</head><body><main>${html}</main></body></html>`
 }

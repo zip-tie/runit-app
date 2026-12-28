@@ -10,7 +10,7 @@
   width: max-content;
   max-width: min(640px, 90vw);
   padding: 8px 8px 8px 14px;
-  border: 1px solid color-mix(in srgb, var(--color-red) 55%, var(--divider));
+  border: 1px solid color-mix(in srgb, var(--error) 55%, var(--divider));
   border-radius: 10px;
   background: var(--panel);
   color: var(--active);
@@ -22,7 +22,7 @@
   flex: none;
   width: 16px;
   height: 16px;
-  color: var(--color-red);
+  color: var(--error);
 }
 
 .ui-error-toast-text {
@@ -30,7 +30,7 @@
   min-width: 0;
   font-size: var(--text-sm);
   line-height: 1.4;
-  color: var(--color-red-soft);
+  color: var(--error-text);
   word-break: break-word;
 }
 

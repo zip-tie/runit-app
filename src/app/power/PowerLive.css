@@ -2,7 +2,7 @@
 .power-live { display: flex; align-items: center; gap: 2px; color: var(--active); font: 600 var(--text-xs)/14px var(--font-mono); font-variant-numeric: tabular-nums; }
 .power-live.is-column { flex-direction: column; width: 100%; margin-top: auto; padding: 8px 0 4px; border-top: 1px solid var(--divider); }
 .power-live.is-row { flex-wrap: wrap; gap: 4px 12px; padding: 6px 12px; border-bottom: 1px solid var(--divider); }
-.power-live-icon { flex: none; width: 14px; height: 14px; color: var(--color-amber); }
+.power-live-icon { flex: none; width: 14px; height: 14px; color: var(--power); }
 .power-live.is-column .power-live-icon { margin-bottom: 2px; }
 .power-live-group { display: flex; align-items: center; gap: 6px; }
 .power-live.is-column .power-live-group { flex-direction: column; gap: 0; margin-top: 4px; }
@@ -14,4 +14,4 @@
 
 /* The Live power display tab (PowerDisplayScreen.tsx). */
 .power-display-row-actions { display: inline-flex; align-items: center; gap: 4px; }
-.power-display-now { margin-right: 6px; color: var(--color-amber); font: 600 var(--text-sm) var(--font-mono); font-variant-numeric: tabular-nums; }
+.power-display-now { margin-right: 6px; color: var(--power); font: 600 var(--text-sm) var(--font-mono); font-variant-numeric: tabular-nums; }

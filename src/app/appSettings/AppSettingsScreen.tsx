@@ -18,7 +18,7 @@ const percent = (factor: number) => `${Math.round(factor * 100)} %`
 
 export function AppSettingsScreen() {
   const prefs = useAppPrefs()
-  const { theme, setTheme: onTheme, zoom } = prefs
+  const { theme, setTheme: onTheme, accent, setAccent, zoom } = prefs
   const [bundle, setBundle] = useState(() => getRuntimeBundle())
   const [packKb, setPackKb] = useState<string | undefined>()
   const [status, setStatus] = useState<string | undefined>()
@@ -94,6 +94,9 @@ export function AppSettingsScreen() {
             <FormGrid>
               <FormRow label="Theme">
                 <SegmentedSwitch label="Theme" value={theme} options={[['dark', 'Dark'], ['light', 'Light']]} onChange={onTheme} />
+              </FormRow>
+              <FormRow label="Leading colour">
+                <SegmentedSwitch label="Leading colour" value={accent} options={[['orange', 'Orange'], ['blue', 'Blue']]} onChange={setAccent} />
               </FormRow>
               <FormRow label="Interface scale" note="Ctrl + / Ctrl − also change it, Ctrl 0 resets to 130 %.">
                 {zoom.zoom === undefined

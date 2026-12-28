@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { rootLook } from '../appSettings/look'
 import type { Docs } from './docs'
 import { docsDocument, readDocsMessage } from './docsDocument'
 import './Docs.css'
-
-const isLight = (): boolean => document.documentElement.classList.contains('theme-light')
 
 /**
  * HTML of the docs in a frame of its own. A whole page fills its place and scrolls in it, `show` is the heading it opens on; a `part`
@@ -12,7 +11,7 @@ const isLight = (): boolean => document.documentElement.classList.contains('them
 export function DocsFrame({ docs, html, title, part = false, show, onLink }: { docs: Docs; html: string; title: string; part?: boolean; show?: { readonly id?: string }; onLink: (href: string) => void }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = useState(0)
-  const page = useMemo(() => docsDocument(docs, html, { light: isLight(), part }), [docs, html, part])
+  const page = useMemo(() => docsDocument(docs, html, { look: rootLook(), part }), [docs, html, part])
   const latest = useRef(onLink)
   latest.current = onLink
   const go = () => { if (show) frame.current?.contentWindow?.postMessage({ show: show.id ?? '' }, '*') }
@@ -25,7 +24,7 @@ export function DocsFrame({ docs, html, title, part = false, show, onLink }: { d
       if ('height' in message) setHeight(message.height)
       else latest.current(message.link)
     }
-    const theme = new MutationObserver(() => frame.current?.contentWindow?.postMessage({ light: isLight() }, '*'))
+    const theme = new MutationObserver(() => frame.current?.contentWindow?.postMessage({ look: rootLook() }, '*'))
     window.addEventListener('message', told)
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
     return () => {

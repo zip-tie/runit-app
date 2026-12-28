@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { openPage } from '../pages/pages'
+import { rootLook } from '../appSettings/look'
 import { guideDocument, readGuideMessage } from './guideDocument'
 
 /* A package's guide in its frame (guideDocument.ts): as tall as its page, so the app's page scrolls and the frame does not. */
 
-const isLight = (): boolean => document.documentElement.classList.contains('theme-light')
 
 export function GuideView({ title, html, pictures, drawing }: { title: string; html: string; pictures?: Readonly<Record<string, Uint8Array>> | undefined; drawing?: string | undefined }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = useState(0)
-  const page = useMemo(() => guideDocument(html, pictures, isLight(), drawing), [html, pictures, drawing])
+  const page = useMemo(() => guideDocument(html, pictures, rootLook(), drawing), [html, pictures, drawing])
 
   useEffect(() => {
     const told = (event: MessageEvent) => {
@@ -20,7 +20,7 @@ export function GuideView({ title, html, pictures, drawing }: { title: string; h
       // Only for a click of the user: a script cannot open a page by itself.
       else if (navigator.userActivation?.isActive !== false) openPage(message.open)
     }
-    const theme = new MutationObserver(() => frame.current?.contentWindow?.postMessage({ light: isLight() }, '*'))
+    const theme = new MutationObserver(() => frame.current?.contentWindow?.postMessage({ look: rootLook() }, '*'))
     window.addEventListener('message', told)
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
     return () => {

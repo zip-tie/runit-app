@@ -19,15 +19,15 @@
 .badge.is-compact { min-height: 0; padding: 1px 3px; border: 0; border-radius: 3px; font-size: var(--text-xs); font-weight: 700; line-height: 1; }
 .badge.is-detail { padding: 3px 7px; font-family: inherit; font-size: var(--text-sm); }
 .badge.is-caps { padding: 2px 6px; font-family: inherit; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
-.badge.is-filled { color: var(--on-accent); background: var(--badge-color); border-color: var(--badge-color); }
-.badge.is-count { --badge-color: var(--color-teal); }
+.badge.is-filled { color: var(--on-status); background: var(--badge-color); border-color: var(--badge-color); }
+.badge.is-count { --badge-color: var(--accent-second); }
 .badge.is-number { --badge-color: var(--type-number); }
 .badge.is-boolean { --badge-color: var(--type-boolean); }
 .badge.is-text { --badge-color: var(--type-text); }
 .badge.is-other { --badge-color: var(--type-other); }
-.badge.is-success { --badge-color: var(--color-green); }
-.badge.is-warning { --badge-color: var(--color-amber); }
-.badge.is-danger { --badge-color: var(--color-red); }
-.badge.is-info { --badge-color: var(--color-blue); }
+.badge.is-success { --badge-color: var(--ok); }
+.badge.is-warning { --badge-color: var(--warn); }
+.badge.is-danger { --badge-color: var(--error); }
+.badge.is-info { --badge-color: var(--info); }
 .badge.is-accent { --badge-color: var(--accent); }
 .badge.is-mono { font-family: var(--font-mono); }

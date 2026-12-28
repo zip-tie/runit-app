@@ -32,33 +32,45 @@
   --hover: #3a3a3a;
   --selected: #454545;
   --grip: #888888;
-  --accent: #0e86d4;
-  --accent-hover: #0b6eb0;
-  --on-accent: #ffffff;
   --shadow: #0006;
   --canvas-dot: #444444;
   --canvas-dot-major: #5c5c5c;
 
-  /* Core palette */
+  /* The palette: only this file names it. The rest of the app takes the roles below, so a colour changes in one place. */
   --color-blue: #4aa8ff;
-  --color-blue-bright: #4fc1ff;
   --color-amber: #e9ad50;
-  --color-amber-soft: #dfa84f;
   --color-orange: #e5933a;
   --color-red: #e5484d;
   --color-red-soft: #ef6565;
-  --color-green: #50d782;
-  --color-green-strong: #35b970;
+  --color-green: #35b970;
   --color-teal: #2dd4bf;
   --color-purple: #bf91f3;
 
-  /* Semantic status & error */
-  --status-ok: var(--color-green-strong);
-  --status-warn: var(--color-orange);
-  --status-lost: var(--color-red);
-  --status-on: var(--on-accent);
+  /* Accents. The leading one is what is chosen or pressed. */
+  --accent: var(--color-orange);
+  --accent-hover: #f0a550;
+  --on-accent: #1f1a14;
+  /* Beside it: what only shows or links (icons of the lists, counts, links). */
+  --accent-second: var(--color-blue);
+  /* What is selected on a canvas: its blocks and wires have orange of their own. */
+  --selection: #0e86d4;
+  /* A board that is not the connected one: its frame, its tab and its mark. */
+  --other-board: var(--color-blue);
+  /* A board's profile is open instead of a project. */
+  --profile: var(--color-purple);
+
+  /* States: works, true or high; needs a look; wrong, lost, false or deletes; only tells. */
+  --ok: var(--color-green);
+  --warn: #bd9a1c;
   --error: var(--color-red);
+  --error-text: var(--color-red-soft);
   --error-bg: color-mix(in srgb, var(--color-red) 14%, var(--panel));
+  --info: var(--color-blue);
+  /* On a filled state, and the knobs of switches and sliders. */
+  --on-status: #ffffff;
+  /* A row the search found. */
+  --match: var(--color-amber);
+  --power: var(--color-amber);
 
   /* Syntax highlighting (expressions, C) */
   --syntax-number: #b5cea8;
@@ -75,6 +87,22 @@
   --type-boolean: var(--color-teal);
   --type-text: var(--color-purple);
   --type-other: var(--color-amber);
+  --type-folder: var(--color-teal);
+
+  /* The code canvas: a block's pins with their wires and chips, its enable bars, the tints of nested scopes, the kinds of operations */
+  --pin-in: var(--color-blue);
+  --pin-out: var(--color-orange);
+  --pin-gate: var(--color-red);
+  --enable-bar: var(--color-orange);
+  --scope-0: var(--color-teal);
+  --scope-1: var(--color-purple);
+  --scope-2: var(--color-blue);
+  --scope-3: var(--color-amber);
+  --scope-4: var(--color-green);
+  --scope-5: var(--color-red);
+  --op-change: var(--color-blue);
+  --op-edge: var(--color-amber);
+  --op-read: var(--color-green);
 
   /* The device canvas: what boards and devices are made of. A thing has its own colour, whatever the theme. */
   --part-pcb-green: #2f7d46;
@@ -118,7 +146,7 @@
 
   /* Block categories */
   --category-flow: #c586c0;
-  --category-data: var(--color-blue-bright);
+  --category-data: var(--color-blue);
   --category-logic: #dcdcaa;
   --category-time: #4ec9b0;
   --category-io: #ce9178;
@@ -142,22 +170,20 @@
   --hover: #eef1f6;
   --selected: #e2e6ed;
   --grip: #888888;
-  --accent: #0078d4;
-  --accent-hover: #0063b1;
+  --accent-hover: #a14c0c;
   --on-accent: #ffffff;
+  --selection: #0078d4;
+  --warn: #94760a;
   --shadow: #0002;
   --canvas-dot: #e2e5eb;
   --canvas-dot-major: #c4c9d2;
 
   --color-blue: #0a6fb0;
-  --color-blue-bright: #0a6fb0;
   --color-amber: #a96b05;
-  --color-amber-soft: #96670f;
-  --color-orange: #b35a2b;
+  --color-orange: #bd5b12;
   --color-red: #c23b2b;
   --color-red-soft: #b62d35;
   --color-green: #187a48;
-  --color-green-strong: #187a48;
   --color-teal: #087c71;
   --color-purple: #824cb1;
 
@@ -178,10 +204,23 @@
   --wire-ground-edge: #0e1012;
 
   --category-flow: #9b3d95;
-  --category-data: var(--color-blue-bright);
+  --category-data: var(--color-blue);
   --category-logic: #8a7a00;
   --category-time: #1a8a78;
   --category-io: #b35a2b;
   --category-system: #c23b2b;
 
+}
+
+/* Blue leads instead of orange (AppPrefs.tsx): both accents are blue then, and orange is left to another board. */
+:root.accent-blue,
+:root.accent-blue .shell {
+  --accent: var(--selection);
+  --accent-hover: #0b6eb0;
+  --on-accent: #ffffff;
+  --other-board: var(--color-orange);
+}
+:root.accent-blue.theme-light,
+:root.accent-blue .shell.theme-light {
+  --accent-hover: #0063b1;
 }

@@ -4,7 +4,7 @@
 .form-field-control:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .form-field-control:disabled { opacity: .65; cursor: not-allowed; }
 .form-field-control[readonly] { background-color: color-mix(in srgb, var(--panel) 55%, var(--background)); cursor: text; }
-.form-field-control[aria-invalid='true'] { border-color: var(--color-red); }
+.form-field-control[aria-invalid='true'] { border-color: var(--error); }
 .adorned-field-wrap { position: relative; display: inline-flex; align-items: center; flex: 1; width: 100%; box-sizing: border-box; }
 .adorned-field-wrap.is-selected .form-field-control { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .field-adornment-slot { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; pointer-events: none; user-select: none; }
