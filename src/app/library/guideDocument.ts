@@ -1,6 +1,8 @@
 import theme from '@ui/styles/theme.css?inline'
 import parts from '../wiring/Wiring.css?inline'
 import { FOLLOW_LOOK } from '../appSettings/look'
+import { readKeyMessage, tellKeys } from '../shell/keys'
+import type { KeyMessage } from '../shell/keys'
 import frame from './guideFrame.css?inline'
 
 /*
@@ -13,7 +15,7 @@ import frame from './guideFrame.css?inline'
 
 const POLICY = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
 
-/** What a guide's page tells the app: how tall it is, and a link the user clicked. */
+/** What a guide's page tells the app: how tall it is, a link the user clicked, and the app's keys (tellKeys). */
 const BRIDGE = `
 addEventListener('DOMContentLoaded', () => {
   new ResizeObserver(() => parent.postMessage({ height: document.body.getBoundingClientRect().height }, '*')).observe(document.body)
@@ -36,15 +38,15 @@ for (const type of ['dragover', 'drop']) addEventListener(type, (event) => event
 /** No page is taller: a script of a guide cannot stretch the app's page without end. */
 const TALLEST = 20000
 
-export type GuideMessage = { readonly height: number } | { readonly open: string }
+export type GuideMessage = { readonly height: number } | { readonly open: string } | KeyMessage
 
-/** What came from a guide's page, held to what it may ask: a height, or a link to https. */
+/** What came from a guide's page, held to what it may ask: a height, a link to https, or a key of the app. */
 export const readGuideMessage = (data: unknown): GuideMessage | undefined => {
   if (typeof data !== 'object' || data === null) return undefined
   const { height, open } = data as { height?: unknown; open?: unknown }
   if (typeof height === 'number' && Number.isFinite(height) && height > 0) return { height: Math.min(Math.ceil(height), TALLEST) }
   if (typeof open === 'string' && /^https:\/\//i.test(open)) return { open }
-  return undefined
+  return readKeyMessage(data)
 }
 
 /** Where a guide asks for the drawing of its part. */
@@ -66,5 +68,5 @@ export const guideDocument = (html: string, pictures: Readonly<Record<string, Ui
     const bytes = pictures?.[name]
     return bytes ? `${attribute}${quote}${dataUrl(name, bytes)}${quote}` : whole
   }).replace(PART_FIGURE, (figure) => figure + drawing)
-  return `<!doctype html><html${look ? ` class="${look}"` : ''}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><style>${theme}${parts}${frame}</style><script>${BRIDGE}${FOLLOW_LOOK}</script></head><body>${body}</body></html>`
+  return `<!doctype html><html${look ? ` class="${look}"` : ''}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><style>${theme}${parts}${frame}</style><script>${BRIDGE}${FOLLOW_LOOK}${tellKeys()}</script></head><body>${body}</body></html>`
 }

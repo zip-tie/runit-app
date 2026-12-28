@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { openPage } from '../pages/pages'
 import { rootLook } from '../appSettings/look'
+import { pressKey } from '../shell/keys'
 import { guideDocument, readGuideMessage } from './guideDocument'
 
 /* A package's guide in its frame (guideDocument.ts): as tall as its page, so the app's page scrolls and the frame does not. */
@@ -17,8 +18,10 @@ export function GuideView({ title, html, pictures, drawing }: { title: string; h
       const message = readGuideMessage(event.data)
       if (!message) return
       if ('height' in message) setHeight(message.height)
-      // Only for a click of the user: a script cannot open a page by itself.
-      else if (navigator.userActivation?.isActive !== false) openPage(message.open)
+      // Only for a click or a key of the user: a script cannot open a page or press a key by itself.
+      else if (navigator.userActivation?.isActive === false) return
+      else if ('chord' in message) pressKey(message)
+      else openPage(message.open)
     }
     const theme = new MutationObserver(() => frame.current?.contentWindow?.postMessage({ look: rootLook() }, '*'))
     window.addEventListener('message', told)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boardTabs, changeView, chooseView, closeBoard, closeView, noTabs, renumberTabs, shownView, viewTabs, withBoardTab, withViewTab } from './boardTabs'
+import { boardTabs, changeView, chooseView, closeBoard, closeView, noTabs, openedWith, renumberTabs, shownView, viewTabs, withBoardTab, withViewTab } from './boardTabs'
 
 const none = noTabs('a')
 const two = withBoardTab(withBoardTab(none, 'a', 3), 'a', 2)
@@ -49,6 +49,14 @@ describe('the tabs of the views', () => {
   it('take another view alone', () => {
     const changed = changeView(both, shownView(both, 'a', 1)!.id, { view: 'Devices' })
     expect(views(changed)).toEqual(['Code', 'Devices'])
+  })
+
+  it('are found by their view, and the board\'s own tab by what it shows', () => {
+    const own = { view: 'Project', profile: false } as const
+    const wanted = (view: 'Code' | 'Project' | 'Docs', profile = false) => openedWith(viewTabs(both, 'a', 1), own, { view, profile })
+    expect(wanted('Code')).toMatchObject({ view: 'Code' })
+    expect(wanted('Project')).toBe('board')
+    expect([wanted('Docs'), wanted('Project', true)]).toEqual([undefined, undefined])
   })
 
   it('leave the board shown when the one that is on is closed', () => {

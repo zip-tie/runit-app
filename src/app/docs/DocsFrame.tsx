@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { rootLook } from '../appSettings/look'
+import { pressKey } from '../shell/keys'
 import type { Docs } from './docs'
 import { docsDocument, readDocsMessage } from './docsDocument'
 import './Docs.css'
@@ -22,6 +23,7 @@ export function DocsFrame({ docs, html, title, part = false, show, onLink }: { d
       const message = readDocsMessage(event.data)
       if (!message) return
       if ('height' in message) setHeight(message.height)
+      else if ('chord' in message) pressKey(message)
       else latest.current(message.link)
     }
     const theme = new MutationObserver(() => frame.current?.contentWindow?.postMessage({ look: rootLook() }, '*'))

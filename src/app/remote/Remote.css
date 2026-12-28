@@ -29,9 +29,6 @@
 .remote-corner { position: absolute; right: -6px; bottom: -6px; width: 14px; height: 14px; border: 2px solid var(--on-accent); border-radius: 50%; background: var(--accent); box-sizing: border-box; cursor: nwse-resize; touch-action: none; }
 
 .remote-details { display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 24px; }
-.remote-bind { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.remote-bind > :first-child { flex: 1; min-width: 0; justify-content: flex-start; }
-.remote-bind-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The toolbar's switch keeps its track where the room is short, and gives up its text first. */
 .remote-guard { display: flex; flex: 0 1 auto; min-width: 56px; }

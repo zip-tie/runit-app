@@ -110,6 +110,7 @@ describe('the frame of a page', () => {
   it('may only say its height and a link', () => {
     expect(readDocsMessage({ height: 12.2 })).toEqual({ height: 13 })
     expect(readDocsMessage({ link: 'vm.html' })).toEqual({ link: 'vm.html' })
+    expect(readDocsMessage({ chord: 'Ctrl+F' })).toEqual({ chord: 'Ctrl+F' })
     expect([readDocsMessage({ link: 3 }), readDocsMessage({ height: -1 }), readDocsMessage('x'), readDocsMessage(null)]).toEqual([undefined, undefined, undefined, undefined])
   })
 })

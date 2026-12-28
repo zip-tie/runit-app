@@ -33,6 +33,7 @@ describe('the page of a guide', () => {
     expect(readGuideMessage({ height: 420.2 })).toEqual({ height: 421 })
     expect(readGuideMessage({ height: 1e9 })).toEqual({ height: 20000 })
     expect(readGuideMessage({ open: 'https://example.com/a' })).toEqual({ open: 'https://example.com/a' })
+    expect(readGuideMessage({ chord: 'Ctrl+F' })).toEqual({ chord: 'Ctrl+F' })
     for (const data of [null, 'height', { height: -1 }, { height: Number.NaN }, { open: 'javascript:go()' }, { open: 'file:///c' }, { run: 'x' }]) {
       expect(readGuideMessage(data)).toBeUndefined()
     }

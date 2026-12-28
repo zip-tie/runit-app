@@ -48,6 +48,7 @@ Aplikacja trzyma się dyscypliny braku surowych tagów HTML w `src/app/` (jedyny
 
 | Komponent | Plik | Zastosowanie | Użycia w `src/app/` |
 | --- | --- | --- | --- |
+| `BindField` | `BindField/BindField.tsx` | A key or an input that does something: a press waits for another, a cross takes it off |
 | `Button` | `src/ui/components/Button/Button.tsx` | Przycisk (`default`, `primary`, `danger`, rozmiary) | 29 plików |
 | `Badge` | `src/ui/components/Badge/Badge.tsx` | Etykieta statusu / licznika (`info`, `success`, `warning`, `error`, `count`) | 20 plików |
 | `DeviceTile` | `src/ui/components/DeviceTile/DeviceTile.tsx` | Kafelek ikony urządzenia / magistrali | 5 plików |

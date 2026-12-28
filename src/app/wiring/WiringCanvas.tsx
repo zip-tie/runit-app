@@ -267,7 +267,7 @@ export function WiringCanvas({ state, devices, desk, hardware, onOpenDetails, on
     if (!from) onRemove?.()
   }
   const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key.toLowerCase() === 'r' && !event.ctrlKey && !event.metaKey && selected) state.turn(selected)
+    if (event.key.toLowerCase() === 'r' && !event.ctrlKey && !event.metaKey && selected) { event.preventDefault(); state.turn(selected) }
     if (event.key === 'Escape') { drop(); setNote(undefined); selectLine(undefined) }
     if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); remove() }
   }

@@ -8,6 +8,7 @@ import workspaceSpec from '../ui-specs/workspace.json'
 import { useAppPrefs } from './AppPrefs'
 import { FirstFlashCard } from './FirstFlashCard'
 import { RestApiCard } from './RestApiCard'
+import { ShortcutsCard } from './ShortcutsCard'
 
 /*
  * The Project view's App settings tab: rendered declaratively from `ui-specs/workspace.json` (`appSettingsLayout`) via
@@ -105,6 +106,7 @@ export function AppSettingsScreen() {
               </FormRow>
             </FormGrid>
           ),
+          shortcuts: () => <ShortcutsCard />,
           'rest-api': () => <RestApiCard />,
           'first-flash': () => <FirstFlashCard />,
           descriptors: () => (

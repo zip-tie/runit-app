@@ -265,6 +265,14 @@
         },
         {
           "kind": "card",
+          "title": "Keyboard shortcuts",
+          "help": "They work in every view, but not while you type or drive with the Remote. Press one to change it, then the key you want.",
+          "children": [
+            { "kind": "slot", "id": "shortcuts" }
+          ]
+        },
+        {
+          "kind": "card",
           "title": "Controls",
           "help": "Fields marked by descriptors as ranges or two-state choices can render as sliders or switches.",
           "children": [

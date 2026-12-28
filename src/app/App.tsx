@@ -102,7 +102,7 @@ import { PowerLive } from './power/PowerLive'
 import { SafeStateButton, SafeStateNotice } from './SafeState'
 import { PowerDisplayScreen } from './power/PowerDisplayScreen'
 import { OtherProject } from './boards/OtherProject'
-import { boardTabs, changeView, chooseView, closeBoard, closeView, noTabs, renumberTabs, shownView, viewTabs, withBoardTab, withViewTab } from './boards/boardTabs'
+import { boardTabs, changeView, chooseView, closeBoard, closeView, noTabs, openedWith, renumberTabs, shownView, viewTabs, withBoardTab, withViewTab } from './boards/boardTabs'
 import type { OpenedTabs, ViewTab } from './boards/boardTabs'
 import { BoardIdQuestion } from './boards/BoardIdQuestion'
 import { defaultReadings, readablePower } from './power/powerDisplay'
@@ -142,7 +142,8 @@ import { linkView } from './shell/linkView'
 import { RunButtons } from './shell/RunButtons'
 import { SummaryCard } from './shell/SummaryCard'
 import { ToolbarButton } from './shell/ToolbarButton'
-import { leftViews, VIEW_NAMES, ViewButton, ViewTabs } from './shell/ViewTabs'
+import { actionsOf, chordOf, isBare, keepKeys, keysAreTaken, nextOf, useAppKeys, withKeys } from './shell/keys'
+import { leftViews, RIGHT_VIEWS, VIEW_NAMES, ViewButton, ViewTabs } from './shell/ViewTabs'
 import type { ViewName } from './shell/ViewTabs'
 import { CodeTools, ConsoleTools, DocsTools, RemoteBar, RemoteTools, ScreensTools, WiringTools } from './shell/ViewTools'
 
@@ -277,20 +278,21 @@ function AppContent() {
   // The errors not read of each board, for its tab: every board's console listens, also while its view is hidden.
   const [unread, setUnread] = useState<ReadonlyMap<number, number>>(new Map())
   const onUnread = useCallback((id: number, count: number) => setUnread((all) => ((all.get(id) ?? 0) === count ? all : new Map(all).set(id, count))), [])
+  const onChooseView = (tab: ViewTab) => showTab(tab.board, (o) => chooseView(o, tab.id))
   const common = {
     whole: project, connected, remotes, linked, reach, away, twins, choices, linkedRows, main, auto, onAuto: setAuto, connectionOpen, onConnectionOpen: setConnectionOpen,
-    onShow: show, onOpenOn: openOn, onOpened, onLinkedWritten: refreshBoards, onViewTab, onUnread,
+    onShow: show, onOpenOn: openOn, onOpened, onLinkedWritten: refreshBoards, onViewTab, onUnread, onChooseView,
     devicesMode, onDevicesMode: setDevicesMode, deskState,
     // The tabs are in the window's bar, which a browser has not.
     ...(desktop?.window ? { onOpenView: (tab: Omit<ViewTab, 'id'>) => showTab(tab.board, (o) => withViewTab(o, current, tab)) } : {}),
   }
   return (
     <>
-      <WindowControls board={shown} view={viewTab?.id} onBoard={show} onView={(tab) => showTab(tab.board, (o) => chooseView(o, tab.id))} onCloseView={(id) => setOpenedTabs((o) => closeView(o, id))}
+      <WindowControls board={shown} view={viewTab?.id} onBoard={show} onView={onChooseView} onCloseView={(id) => setOpenedTabs((o) => closeView(o, id))}
         boards={tabs.map((id) => ({ id, name: boards.length > 1 ? boards.find((b) => b.id === id)!.name : 'runIT', behind: own !== undefined && id !== own, unread: unread.get(id) ?? 0, views: viewTabs(openedTabs, current, id) }))}
         onCloseBoard={(id) => { setOpenedTabs((o) => closeBoard(o, id)); if (id === shown) setPicked(tabs[0]) }} />
       {boards.map((b) => (
-        <Workspace key={keys.current!.keys.get(b.id)} id={b.id} conn={connOf(b.id)} active={b.id === shown} {...(b.id === shown && viewTab ? { viewTab } : {})} {...(opened?.board === b.id ? { opened } : {})} {...common} />
+        <Workspace key={keys.current!.keys.get(b.id)} id={b.id} conn={connOf(b.id)} active={b.id === shown} openViews={viewTabs(openedTabs, current, b.id)} {...(b.id === shown && viewTab ? { viewTab } : {})} {...(opened?.board === b.id ? { opened } : {})} {...common} />
       ))}
       {idQuestion && <BoardIdQuestion question={idQuestion} />}
       {connected.question && (
@@ -302,7 +304,7 @@ function AppContent() {
 }
 
 /** The screens over one board of the project, by its own link. */
-function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, conn, choices, active, opened, main, linkedRows, connectionOpen, onConnectionOpen: setConnectionOpen, auto, onAuto, onShow, onOpenOn, onOpened, onLinkedWritten, viewTab, onViewTab, onOpenView, onUnread, devicesMode, onDevicesMode: setDevicesMode, deskState }: {
+function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, conn, choices, active, opened, main, linkedRows, connectionOpen, onConnectionOpen: setConnectionOpen, auto, onAuto, onShow, onOpenOn, onOpened, onLinkedWritten, viewTab, onViewTab, openViews, onChooseView, onOpenView, onUnread, devicesMode, onDevicesMode: setDevicesMode, deskState }: {
   /** Which board of the project it is. */
   id: number
   whole: ProjectState
@@ -341,6 +343,9 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   /** The tab of one view that is on (boards/boardTabs.ts); none: the board's own, whose view is remembered. */
   viewTab?: ViewTab
   onViewTab: (id: number, change: Partial<Pick<ViewTab, 'view' | 'profile'>>) => void
+  /** The board's views open in tabs of their own. */
+  openViews: readonly ViewTab[]
+  onChooseView: (tab: ViewTab) => void
   /** Opens a view in a tab of its own; none in a browser. */
   onOpenView?: (tab: Omit<ViewTab, 'id'>) => void
   /** How many of the board's errors are not read. */
@@ -361,6 +366,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   /** It runs a power manager: read from the connected board; a linked one is taken to. */
   const powerRuns = !direct || connected.read?.power === true
   const prefs = useAppPrefs()
+  const appKeys = useAppKeys()
   const { theme } = prefs
   const runSettings = useRunSettings()
   const [usedIds] = useState(() => new UsedIds())
@@ -386,7 +392,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // So does the search over the app (find/).
   const [findOpen, setFindOpen] = useState(false)
   const findKept = useRef<FindKept>({ query: '', read: new Map(), indexes: new Map() })
-  /** Ctrl+K while it is open: the letters go to it again. */
+  /** Its keys while it is open: the letters go to it again. */
   const [findAsked, setFindAsked] = useState(0)
   /** The block the search leads to in the palette. */
   const [shownBlock, setShownBlock] = useState<{ readonly block: string }>()
@@ -582,16 +588,24 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const toRedo = nextRedo(undoStores)
   const runUndo = () => toUndo?.undo()
   const runRedo = () => toRedo?.redo()
-  // Ctrl+Z / Ctrl+Y (and Ctrl+Shift+Z) undo and redo in the active workspace; native text fields keep their own undo.
+  // The keys of the app (shell/keys.ts). Ctrl+Z / Ctrl+Y (and Ctrl+Shift+Z) undo and redo in the active workspace; native text fields keep their own undo.
   useEffect(() => {
     if (!active) return
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey) return
-      if (event.key.toLowerCase() === 'k' && !event.shiftKey) {
+      const chord = chordOf(event)
+      const actions = chord ? actionsOf(chord) : []
+      if (chord && actions.length > 0) {
+        if (event.repeat || (isBare(chord) && keysAreTaken(event))) return
+        const alike = [...leftViews(profileMode).map((v) => v.name), ...RIGHT_VIEWS].filter((name) => actions.includes(name))
+        const next = nextOf(leftView, alike)
+        if (actions.includes('find')) openFind(true)
+        else if (actions.includes('mode') && hasModes) switchMode()
+        else if (next !== undefined) { goToView(next); keepKeys() }
+        else return
         event.preventDefault()
-        openFind(true)
         return
       }
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return
       if (isTyping(event)) return
       const key = event.key.toLowerCase()
       if (key === 'z' && !event.shiftKey) { event.preventDefault(); runUndo() }
@@ -635,6 +649,15 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const showView = (next: ViewName) => {
     if (next === 'Project' && view !== 'Project') setProjectTab(PROJECT_TAB)
     setView(next)
+  }
+  /** A view by its key: in the tab it is open in, else in this one. */
+  const goToView = (next: ViewName) => {
+    pages.show(undefined)
+    if (next === leftView) return setCentre(undefined)
+    const there = openedWith(openViews, { view: ownView, profile: ownProfile }, { view: next, profile: profileMode })
+    if (there === 'board') onShow(id)
+    else if (there) onChooseView(there)
+    else showView(next)
   }
   // The settings the open Project tab shows: a section's own tab, or those shown on Bluetooth or Power, each under its name.
   const tabSettings = sectionsOn(settingTabs, projectTab)
@@ -765,7 +788,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     panels.setRightOpen(true)
     frame.widenRight()
   }
-  /** The search over the app: with its button it opens and closes, with Ctrl+K it opens, or takes the letters again. */
+  /** The search over the app: with its button it opens and closes, with its keys it opens, or takes the letters again. */
   const openFind = (stays = false) => {
     if (findOpen && panels.rightOpen) return stays ? setFindAsked((n) => n + 1) : detailsKey !== undefined ? setFindOpen(false) : closeDetails()
     uncover()
@@ -790,6 +813,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   })
   // The button that switches a view between its lists and its drawing: Code's and Devices' own.
   const [mode, setMode] = view === 'Code' ? [codeMode, setCodeMode] : [devicesMode, setDevicesMode]
+  const hasModes = view === 'Code' || (view === 'Devices' && !profileMode)
+  const switchMode = () => setMode(mode === 'canvas' ? 'details' : 'canvas')
   const wiringCard = (device: DeviceInfo) => (
     <DeviceWiringCard state={wiring} device={device} blocks={blocks.program.blocks.filter((b) => b.device === device.id).map((b) => ({ id: b.id, name: blocks.nameOf(b.id) ?? 'Block' }))}
       onOpenBlock={(block) => { showCentre('Code'); blocks.select(block) }} {...(onDevicesCanvas ? { onOpenSettings: () => setDevicesMode('details') } : {})} />
@@ -819,7 +844,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // Every mistake that keeps a Write off the board, before it is pressed (the same two pages).
   const problemsCard = ed.problems.length > 0 && <WriteProblems problems={ed.problems} />
   const findButton = (
-    <ToolbarButton selected={findOpen && panels.rightOpen} label="Search the app" help="Finds anything in the app: a block, a setting, a device, a page of the docs. It shows where each is, and a click goes there (Ctrl+K)." title="Search the app (Ctrl+K)" pressed={findOpen && panels.rightOpen} onClick={() => openFind()}>
+    <ToolbarButton selected={findOpen && panels.rightOpen} label="Search the app" help="Finds anything in the app: a block, a setting, a device, a page of the docs. It shows where each is, and a click goes there." title={withKeys('Search the app', appKeys.find)} pressed={findOpen && panels.rightOpen} onClick={() => openFind()}>
       <Search aria-hidden="true" />
     </ToolbarButton>
   )
@@ -1049,9 +1074,9 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
           label="Main screen"
           toolbar={
             <>
-              {(view === 'Code' || (view === 'Devices' && !profileMode)) && (
+              {hasModes && (
                 // One button, a full touch target: it shows the screen it switches to.
-                <ToolbarButton className="bar-mode-toggle" label={mode === 'canvas' ? 'Show the details' : 'Show the canvas'} help="Switches between the lists and settings of this screen and its drawing." title={mode === 'canvas' ? 'Details: lists and settings' : 'Canvas: the drawing'} onClick={() => setMode(mode === 'canvas' ? 'details' : 'canvas')}>
+                <ToolbarButton className="bar-mode-toggle" label={mode === 'canvas' ? 'Show the details' : 'Show the canvas'} help="Switches between the lists and settings of this screen and its drawing." title={withKeys(mode === 'canvas' ? 'Details: lists and settings' : 'Canvas: the drawing', appKeys.mode)} onClick={switchMode}>
                   {mode === 'canvas' ? <SlidersHorizontal aria-hidden="true" /> : <Workflow aria-hidden="true" />}
                 </ToolbarButton>
               )}

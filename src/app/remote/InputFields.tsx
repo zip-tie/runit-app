@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Gamepad2, Keyboard, X } from 'lucide-react'
-import { Button, FormRow } from '@ui/components'
+import { Gamepad2, Keyboard } from 'lucide-react'
+import { BindField, FormRow } from '@ui/components'
 import { keyName, movedInput, padInputName, readPad } from './inputs'
 import { withInput } from './panel'
 import type { ChannelInput } from './panel'
@@ -55,12 +55,8 @@ export function InputFields({ rows, input, onChange }: { rows: readonly InputRow
         const value = nameOf(part)
         return (
           <FormRow key={part} label={label}>
-            <span className="remote-bind">
-              <Button size="sm" aria-pressed={waiting === part} variant={waiting === part ? 'primary' : 'default'} title={ask} onClick={() => setWaiting(waiting === part ? undefined : part)}>
-                {isPad(part) ? <Gamepad2 aria-hidden="true" /> : <Keyboard aria-hidden="true" />}<span className="remote-bind-name">{waiting === part ? ask : value ?? 'None'}</span>
-              </Button>
-              <Button size="sm" aria-label={`Clear ${label}`} title="Clear" disabled={value === undefined} onClick={() => onChange(withInput(input, part, undefined))}><X aria-hidden="true" /></Button>
-            </span>
+            <BindField label={label} value={value} icon={isPad(part) ? <Gamepad2 aria-hidden="true" /> : <Keyboard aria-hidden="true" />} ask={ask} waiting={waiting === part}
+              onPress={() => setWaiting(waiting === part ? undefined : part)} onClear={() => onChange(withInput(input, part, undefined))} />
           </FormRow>
         )
       })}

@@ -5,6 +5,7 @@
  */
 export { Badge } from './Badge/Badge'
 export type { BadgeSize, BadgeTone } from './Badge/Badge'
+export { BindField } from './BindField/BindField'
 export { Button, ToggleChip, buttonClass } from './Button/Button'
 export type { ButtonProps, ButtonSize, ButtonVariant } from './Button/Button'
 export { Card, CardStack } from './Card/Card'

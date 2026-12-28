@@ -3,6 +3,7 @@ import type { KeyboardEvent, RefObject } from 'react'
 import { CornerDownLeft } from 'lucide-react'
 import { Button, PaletteSearch, ScreenNote } from '@ui/components'
 import { marked } from '../library/search'
+import { useAppKeys } from '../shell/keys'
 import { viewLook } from '../shell/ViewTabs'
 import { findIndexes, found, hitKey } from './find'
 import type { Hit, Place, PlaceIndex, Thing } from './find'
@@ -17,7 +18,7 @@ import './Find.css'
 /*
  * The search over the whole app, in the right panel. With nothing looked for it is a map: every place as it looks now. A word shows the
  * places it is in, lit in their pictures; the arrows move through what was found and the camera goes with them, Enter or a click goes
- * there. Everything is there from the keyboard: Ctrl+K from anywhere.
+ * there. Everything is there from the keyboard, from anywhere (shell/keys.ts).
  */
 
 /** Reading a page takes about so long, ms; one is read at the latest after this much waiting. */
@@ -49,6 +50,7 @@ export const FindPanel = memo(function FindPanel({ sources, kept, asked }: {
   asked: number
 }) {
   const panel = useRef<HTMLDivElement>(null)
+  const findKeys = useAppKeys().find
   const input = useRef<HTMLInputElement>(null)
   const [typed, setTyped] = useState(kept.current.query)
   // The letters come first, what is found by them right after.
@@ -117,7 +119,7 @@ export const FindPanel = memo(function FindPanel({ sources, kept, asked }: {
   return (
     <div ref={panel} className="find-panel">
       <div className="find-head">
-        <PaletteSearch size="lg" autoFocus inputRef={input} value={typed} onChange={(next) => { kept.current.query = next; setTyped(next); setPicked(undefined) }} onKey={onKey} label="Search the app" placeholder="Find anything" hint="Ctrl K" />
+        <PaletteSearch size="lg" autoFocus inputRef={input} value={typed} onChange={(next) => { kept.current.query = next; setTyped(next); setPicked(undefined) }} onKey={onKey} label="Search the app" placeholder="Find anything" hint={(findKeys.find(Boolean) ?? '').replaceAll('+', ' ')} />
       </div>
       {!looking
         ? (

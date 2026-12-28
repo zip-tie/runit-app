@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { TabStrip } from '@ui/components'
 import { WindowBar } from '@ui/layout/WindowBar'
 import { desktop } from './desktop'
 import type { ViewTab } from './boards/boardTabs'
+import { watchTabs } from './shell/keys'
 import { errorsNotRead, viewLook } from './shell/ViewTabs'
 import { pages, usePages } from './pages/pages'
 
@@ -37,6 +38,8 @@ export function WindowControls({ boards, board, view, onBoard, onCloseBoard, onV
     void bridge.isMaximized().then(setMaximized, () => undefined)
     return bridge.onMaximized(setMaximized)
   }, [bridge])
+  const step = useRef<(by: 1 | -1) => boolean>(() => false)
+  useEffect(() => watchTabs((by) => step.current(by)), [])
   if (!bridge) return null
   const tabs = [
     ...boards.flatMap((b, i) => {
@@ -55,11 +58,17 @@ export function WindowControls({ boards, board, view, onBoard, onCloseBoard, onV
     ...open.map((p) => ({ id: `page-${p.id}`, name: p.title, title: p.about ?? p.url, closes: true, onChange: () => pages.show(p.id), onClose: () => pages.close(p.id) })),
   ]
   const at = (id: string) => tabs.find((t) => t.id === id)
+  const value = shown !== undefined ? `page-${shown}` : view !== undefined ? `view-${view}` : `board-${board}`
+  step.current = (by) => {
+    if (tabs.length < 2) return false
+    tabs[(tabs.findIndex((t) => t.id === value) + by + tabs.length) % tabs.length]!.onChange()
+    return true
+  }
   // Called with nothing: a click's event does not pass the bridge.
   return (
     <WindowBar title="runIT" maximized={maximized} onMinimize={() => bridge.minimize()} onMaximize={() => bridge.maximize()} onClose={() => bridge.close()}
       tabs={tabs.length > 1 && (
-        <TabStrip label="Open boards, views and pages" value={shown !== undefined ? `page-${shown}` : view !== undefined ? `view-${view}` : `board-${board}`}
+        <TabStrip label="Open boards, views and pages" value={value}
           tabs={tabs} onChange={(id) => at(id)?.onChange()} onClose={(id) => at(id)?.onClose()} />
       )} />
   )

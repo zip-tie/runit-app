@@ -42,6 +42,12 @@ export const withViewTab = (opened: OpenedTabs, project: string, wanted: Omit<Vi
   return { ...tabs, views: [...tabs.views, { id, ...wanted }], chosen: id }
 }
 
+/** Where a view of a board is open already: a tab of its own, the board's tab (`own`: what that shows); undefined: nowhere. */
+export const openedWith = (views: readonly ViewTab[], own: Pick<ViewTab, 'view' | 'profile'>, wanted: Pick<ViewTab, 'view' | 'profile'>): ViewTab | 'board' | undefined => {
+  const same = (tab: Pick<ViewTab, 'view' | 'profile'>) => tab.view === wanted.view && tab.profile === wanted.profile
+  return views.find(same) ?? (same(own) ? 'board' : undefined)
+}
+
 export const chooseView = (opened: OpenedTabs, id: number): OpenedTabs => ({ ...opened, chosen: id })
 
 /** Another view in the tab. */

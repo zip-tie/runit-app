@@ -1,6 +1,8 @@
 import theme from '@ui/styles/theme.css?inline'
 import frame from './docsFrame.css?inline'
 import { FOLLOW_LOOK } from '../appSettings/look'
+import { readKeyMessage, tellKeys } from '../shell/keys'
+import type { KeyMessage } from '../shell/keys'
 import type { Docs } from './docs'
 
 /*
@@ -44,17 +46,17 @@ for (const type of ['dragover', 'drop']) addEventListener(type, (event) => event
 
 const TALLEST = 60000
 
-export type DocsMessage = { readonly height: number } | { readonly link: string }
+export type DocsMessage = { readonly height: number } | { readonly link: string } | KeyMessage
 
 export const readDocsMessage = (data: unknown): DocsMessage | undefined => {
   if (typeof data !== 'object' || data === null) return undefined
   const { height, link } = data as { height?: unknown; link?: unknown }
   if (typeof height === 'number' && Number.isFinite(height) && height > 0) return { height: Math.min(Math.ceil(height), TALLEST) }
-  return typeof link === 'string' ? { link } : undefined
+  return typeof link === 'string' ? { link } : readKeyMessage(data)
 }
 
 /** `part`: a piece of a page inside a page of the app, as wide as there is room. */
 export const docsDocument = ({ css, scripts, simulation }: Pick<Docs, 'css' | 'scripts' | 'simulation'>, html: string, { look, part = false }: { look: string; part?: boolean }): string => {
   const classes = [look, part ? 'is-part' : ''].filter(Boolean).join(' ')
-  return `<!doctype html><html${classes ? ` class="${classes}"` : ''}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><style>${css}</style><style>${theme}</style><style>${frame}</style>${[BRIDGE, FOLLOW_LOOK, ...scripts, ...(html.includes('<figure class="sim"') ? simulation : [])].map((s) => `<script>${s}</script>`).join('')}</head><body><main>${html}</main></body></html>`
+  return `<!doctype html><html${classes ? ` class="${classes}"` : ''}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><style>${css}</style><style>${theme}</style><style>${frame}</style>${[BRIDGE, FOLLOW_LOOK, tellKeys(), ...scripts, ...(html.includes('<figure class="sim"') ? simulation : [])].map((s) => `<script>${s}</script>`).join('')}</head><body><main>${html}</main></body></html>`
 }
