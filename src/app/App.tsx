@@ -738,12 +738,12 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     panels.setRightOpen(false)
   }
   // A click outside the open right panel closes it, except in Devices and the board profile (the chosen device's test stays beside it); a menu,
-  // a dialog or a grip is not outside. Listening on `click` (not `pointerdown`) ensures right-aligned buttons like Console's Clear / Remove
+  // a dialog, a grip or the help is not outside. Listening on `click` (not `pointerdown`) ensures right-aligned buttons like Console's Clear / Remove
   // are never shifted out from under the pointer before `pointerup`.
   useEffect(() => {
     if (!active || !panels.rightOpen || view === 'Devices' || view === 'Screens' || view === 'Remote') return
     const press = (event: MouseEvent) => {
-      if (event.target instanceof Element && event.target.closest('.right-panel, .panel-resize-handle, .dd-menu, [role="dialog"], [role="menu"], [role="listbox"]')) return
+      if (event.target instanceof Element && event.target.closest('.right-panel, .panel-resize-handle, .help-toggle, .help-overlay, .dd-menu, [role="dialog"], [role="menu"], [role="listbox"]')) return
       closeDetails()
     }
     document.addEventListener('click', press, true)

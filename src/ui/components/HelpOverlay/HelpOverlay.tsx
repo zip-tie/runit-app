@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { inSight } from '../../inSight'
 import './HelpOverlay.css'
 
 /** An element marked for help: where it is on the screen now, and the text it carries (`data-help`). */
@@ -7,16 +8,17 @@ interface Mark { readonly text: string; readonly top: number; readonly left: num
 /** What has help: an element with a `data-help` text, and a button with a title (the Help button itself is left out). */
 const HELPED = '.shell [data-help], .shell button[title]'
 
-/** The elements that have help and are on the screen now, in the order of the page. */
+/** The elements that have help and are on the screen now, as much of each as its panel shows, in the order of the page. */
 const measure = (): Mark[] =>
   [...document.querySelectorAll<HTMLElement>(HELPED)].flatMap((el) => {
-    if (el.classList.contains('help-toggle') || el.closest('.help-overlay')) return []
+    // What takes no clicks (a picture of a screen) is not explained: the screen itself is.
+    if (el.classList.contains('help-toggle') || el.closest('.help-overlay, [inert]')) return []
     // A control inside a form row is explained by that row.
     if (!el.hasAttribute('data-help') && el.closest('.form-row[data-help]')) return []
     const text = (el.dataset.help ?? el.getAttribute('title') ?? '').trim()
-    const r = el.getBoundingClientRect()
-    const shown = r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth
-    return text && shown ? [{ text, top: r.top, left: r.left, width: r.width, height: r.height }] : []
+    const r = text ? inSight(el) : undefined
+    const shown = r && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth
+    return shown ? [{ text, top: r.top, left: r.left, width: r.right - r.left, height: r.bottom - r.top }] : []
   })
 
 /**
@@ -67,13 +69,13 @@ export function HelpOverlay({ on }: { on: boolean }) {
   )
 }
 
-/** The text of a marked element, beside it: below it, or above it when it is in the lower half of the screen. */
+/** The room the text needs above or below its element, px. */
+const CARD_ROOM = 200
+
+/** The text of a marked element, beside it: on the side with more room, or in it when it takes most of the window (a canvas). */
 function HelpCard({ mark }: { mark: Mark }) {
-  const lower = mark.top + mark.height / 2 > innerHeight / 2
-  const side = { left: Math.max(8, Math.min(mark.left, innerWidth - 316)) }
-  return (
-    <div className="help-card" role="note" style={lower ? { ...side, bottom: innerHeight - mark.top + 8 } : { ...side, top: mark.top + mark.height + 8 }}>
-      {mark.text}
-    </div>
-  )
+  const above = mark.top
+  const below = innerHeight - mark.top - mark.height
+  const at = Math.max(above, below) < CARD_ROOM ? { top: Math.max(8, mark.top + 8) } : above > below ? { bottom: innerHeight - mark.top + 8 } : { top: mark.top + mark.height + 8 }
+  return <div className="help-card" role="note" style={{ left: Math.max(8, Math.min(mark.left, innerWidth - 316)), ...at }}>{mark.text}</div>
 }

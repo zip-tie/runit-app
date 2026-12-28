@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { inSight } from '@ui/inSight'
 import { closeUp, whole } from './find'
 import type { Box, Mark, Place } from './find'
 import { locate, PICTURE } from './picture'
@@ -19,14 +20,8 @@ const Markup = memo(function Markup({ html }: { html: string }) {
 const boxOf = (el: Element, world: Element): Box | undefined => {
   const at = world.getBoundingClientRect()
   const scale = at.width / PICTURE.w
-  let { left, top, right, bottom } = el.getBoundingClientRect()
-  for (let up = el.parentElement; up && up !== world; up = up.parentElement) {
-    if (getComputedStyle(up).overflowY === 'visible') continue
-    const edge = up.getBoundingClientRect()
-    left = Math.max(left, edge.left); right = Math.min(right, edge.right)
-    top = Math.max(top, edge.top); bottom = Math.min(bottom, edge.bottom)
-  }
-  return right - left < 1 || bottom - top < 1 ? undefined : { x: (left - at.left) / scale, y: (top - at.top) / scale, w: (right - left) / scale, h: (bottom - top) / scale }
+  const seen = inSight(el, world)
+  return seen && { x: (seen.left - at.left) / scale, y: (seen.top - at.top) / scale, w: (seen.right - seen.left) / scale, h: (seen.bottom - seen.top) / scale }
 }
 
 /** Turns the lists the element is in until it is in their middle; nothing outside the picture moves. */
