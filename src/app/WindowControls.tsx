@@ -3,7 +3,7 @@ import { TabStrip } from '@ui/components'
 import { WindowBar } from '@ui/layout/WindowBar'
 import { desktop } from './desktop'
 import type { ViewTab } from './boards/boardTabs'
-import { viewLook } from './shell/ViewTabs'
+import { errorsNotRead, viewLook } from './shell/ViewTabs'
 import { pages, usePages } from './pages/pages'
 
 /** A board of the project with a tab (boards/boardTabs.ts); the first is the app's own and stays. */
@@ -12,6 +12,8 @@ export interface BoardTab {
   readonly name: string
   /** Another board is the connected one. */
   readonly behind: boolean
+  /** Its errors that are not read. */
+  readonly unread: number
   /** Its views with a tab of their own. */
   readonly views: readonly ViewTab[]
 }
@@ -39,12 +41,14 @@ export function WindowControls({ boards, board, view, onBoard, onCloseBoard, onV
   const tabs = [
     ...boards.flatMap((b, i) => {
       const tone = b.behind ? { tone: 'other' as const } : {}
+      const alert = b.unread > 0 ? { alert: true } : {}
+      const about = [...(b.behind ? ['not the connected board'] : []), ...(b.unread > 0 ? [errorsNotRead(b.unread)] : [])].join(', ')
       return [
-        { id: `board-${b.id}`, name: b.name, closes: i > 0, ...tone, ...(b.behind ? { title: `${b.name}: not the connected board` } : {}), onChange: () => onBoard(b.id), onClose: () => onCloseBoard(b.id) },
+        { id: `board-${b.id}`, name: b.name, closes: i > 0, ...tone, ...alert, ...(about ? { title: `${b.name}: ${about}` } : {}), onChange: () => onBoard(b.id), onClose: () => onCloseBoard(b.id) },
         ...b.views.map((v) => {
           const { icon: Icon, title } = viewLook(v.view)
           const name = v.profile ? `${title}, profile` : title
-          return { id: `view-${v.id}`, name, icon: <Icon aria-hidden="true" />, sub: true, closes: true, ...tone, title: `${b.name}: ${name}`, onChange: () => onView(v), onClose: () => onCloseView(v.id) }
+          return { id: `view-${v.id}`, name, icon: <Icon aria-hidden="true" />, sub: true, closes: true, ...tone, ...(v.view === 'Console' ? alert : {}), title: `${b.name}: ${name}`, onChange: () => onView(v), onClose: () => onCloseView(v.id) }
         }),
       ]
     }),

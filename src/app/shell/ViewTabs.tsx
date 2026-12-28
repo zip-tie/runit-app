@@ -17,6 +17,8 @@ const LEFT_VIEWS = VIEWS.filter((v) => !['Console', 'Remote'].includes(v.name))
 /** A view's name and icon, for its tab in the window's bar. */
 export const viewLook = (name: ViewName) => VIEWS.find((v) => v.name === name)!
 
+export const errorsNotRead = (count: number): string => (count === 1 ? '1 error not read' : `${count} errors not read`)
+
 /**
  * One screen's tab. `unread`: the console's unread errors, a red dot that blinks in the icon's corner. `onOpenTab`: a right click or a
  * long press, which opens the view in a tab of its own.
@@ -24,7 +26,7 @@ export const viewLook = (name: ViewName) => VIEWS.find((v) => v.name === name)!
 export function ViewButton({ name, selected, unread = 0, onSelect, onOpenTab }: { name: ViewName; selected: boolean; unread?: number; onSelect: () => void; onOpenTab?: (() => void) | undefined }) {
   const { icon: Icon, title } = viewLook(name)
   const hold = useHold(onOpenTab)
-  const tip = unread ? `${title}: ${unread} errors not read` : title
+  const tip = unread ? `${title}: ${errorsNotRead(unread)}` : title
   return (
     <button // ui-raw: a tab of the shell's view menu, which styles its own
       type="button" className={`view-tab ${selected ? 'selected' : ''}`.trim()} role="tab" aria-selected={selected} title={onOpenTab ? `${tip} (right click: in a tab of its own)` : tip} aria-label={title} onClick={onSelect} {...hold}>

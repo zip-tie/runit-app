@@ -255,16 +255,19 @@ function AppContent() {
   // its id: a click shows it).
   const linkedRows = remotes.boards.map((r) => ({ key: r.key, state: r.state, ...(r.board !== undefined ? { board: r.board } : {}), ...linkedBoardRow(r.made, boardNameOf(project.project, r.board)) }))
   const [connectionOpen, setConnectionOpen] = useState(false)
+  // The errors not read of each board, for its tab: every board's console listens, also while its view is hidden.
+  const [unread, setUnread] = useState<ReadonlyMap<number, number>>(new Map())
+  const onUnread = useCallback((id: number, count: number) => setUnread((all) => ((all.get(id) ?? 0) === count ? all : new Map(all).set(id, count))), [])
   const common = {
     whole: project, connected, remotes, linked, reach, away, twins, choices, linkedRows, main, auto, onAuto: setAuto, connectionOpen, onConnectionOpen: setConnectionOpen,
-    onShow: show, onOpenOn: openOn, onOpened, onLinkedWritten: refreshBoards, onViewTab,
+    onShow: show, onOpenOn: openOn, onOpened, onLinkedWritten: refreshBoards, onViewTab, onUnread,
     // The tabs are in the window's bar, which a browser has not.
     ...(desktop?.window ? { onOpenView: (tab: Omit<ViewTab, 'id'>) => showTab(tab.board, (o) => withViewTab(o, current, tab)) } : {}),
   }
   return (
     <>
       <WindowControls board={shown} view={viewTab?.id} onBoard={show} onView={(tab) => showTab(tab.board, (o) => chooseView(o, tab.id))} onCloseView={(id) => setOpenedTabs((o) => closeView(o, id))}
-        boards={tabs.map((id) => ({ id, name: boards.length > 1 ? boards.find((b) => b.id === id)!.name : 'runIT', behind: own !== undefined && id !== own, views: viewTabs(openedTabs, current, id) }))}
+        boards={tabs.map((id) => ({ id, name: boards.length > 1 ? boards.find((b) => b.id === id)!.name : 'runIT', behind: own !== undefined && id !== own, unread: unread.get(id) ?? 0, views: viewTabs(openedTabs, current, id) }))}
         onCloseBoard={(id) => { setOpenedTabs((o) => closeBoard(o, id)); if (id === shown) setPicked(tabs[0]) }} />
       {boards.map((b) => (
         <Workspace key={keys.current!.keys.get(b.id)} id={b.id} conn={connOf(b.id)} active={b.id === shown} {...(b.id === shown && viewTab ? { viewTab } : {})} {...(opened?.board === b.id ? { opened: opened.selection } : {})} {...common} />
@@ -279,7 +282,7 @@ function AppContent() {
 }
 
 /** The screens over one board of the project, by its own link. */
-function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, conn, choices, active, opened, main, linkedRows, connectionOpen, onConnectionOpen: setConnectionOpen, auto, onAuto, onShow, onOpenOn, onOpened, onLinkedWritten, viewTab, onViewTab, onOpenView }: {
+function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, conn, choices, active, opened, main, linkedRows, connectionOpen, onConnectionOpen: setConnectionOpen, auto, onAuto, onShow, onOpenOn, onOpened, onLinkedWritten, viewTab, onViewTab, onOpenView, onUnread }: {
   /** Which board of the project it is. */
   id: number
   whole: ProjectState
@@ -320,6 +323,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   onViewTab: (id: number, change: Partial<Pick<ViewTab, 'view' | 'profile'>>) => void
   /** Opens a view in a tab of its own; none in a browser. */
   onOpenView?: (tab: Omit<ViewTab, 'id'>) => void
+  /** How many of the board's errors are not read. */
+  onUnread: (board: number, count: number) => void
 }) {
   const { showError } = useErrorToast()
   const project = useBoardView(whole, id)
@@ -614,6 +619,11 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const powerReadings = useMemo(() => readablePower(project.project.powerDisplay ?? defaultReadings(devices.board, project.project.powerManager === true), powerRuns && project.project.powerManager === true), [project.project.powerDisplay, project.project.powerManager, devices.board, powerRuns])
   // The board's logs and errors (Console view); the errors are also shown on what they are about (devices, pins, settings tabs).
   const board = useConsole(link, state, devices.interpreter, `runit.errors.seen.${id}`)
+  const unread = board.unread()
+  useEffect(() => {
+    onUnread(id, unread)
+    return () => onUnread(id, 0)
+  }, [onUnread, id, unread])
   const [consoleShow, setConsoleShow] = usePersistedChoice<ConsoleShow>('runit.console.show', CONSOLE_SHOWS, 'all')
   const [consoleSubject, setConsoleSubject] = useState<string | undefined>()
   const jumps = consoleJumps({
@@ -767,7 +777,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const problemsCard = ed.problems.length > 0 && <WriteProblems problems={ed.problems} />
   // The Console's tab, on the right beside Run: its red dot blinks while an error is not read.
   const consoleButton = (
-    <ViewButton name="Console" selected={leftView === 'Console'} unread={board.unread()} onSelect={() => { setView('Console'); openLeft() }} onOpenTab={openInTab && (() => openInTab('Console'))} />
+    <ViewButton name="Console" selected={leftView === 'Console'} unread={unread} onSelect={() => { setView('Console'); openLeft() }} onOpenTab={openInTab && (() => openInTab('Console'))} />
   )
   // Beside it the Remote's: what runs the board is on the right. The board profile mode has no program to drive.
   const remoteButton = !profileMode && (
