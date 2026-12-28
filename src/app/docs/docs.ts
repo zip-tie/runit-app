@@ -122,9 +122,9 @@ export const driverText = (docs: Pick<Docs, 'pages' | 'drivers'>, type: string):
 
 const escaped = (text: string): string => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 
-/** The page as it is shown: the map of the first one, which the website draws with a script, is made here. */
+/** The page as it is shown: the map of the first one, which the website draws with a script (tree.js, two levels of a layer), is made here. */
 export const pageHtml = ({ pages, tree }: Pick<Docs, 'pages' | 'tree'>, page: string): string => {
-  const list = (nodes: readonly DocsNode[]): string => `<ul>${nodes.map((n) => `<li><a href="${escaped(n.href)}">${escaped(n.title)}</a>${n.children ? list(n.children) : ''}</li>`).join('')}</ul>`
+  const list = (nodes: readonly DocsNode[], levels = 2): string => `<ul>${nodes.map((n) => `<li><a href="${escaped(n.href)}">${escaped(n.title)}</a>${n.children && levels > 1 ? list(n.children, levels - 1) : ''}</li>`).join('')}</ul>`
   const map = (): string => `<div class="box root"><strong>${escaped(tree.title)}</strong></div><ul class="layers">${(tree.children ?? []).map((n) =>
     `<li class="layer"><a class="box" href="${escaped(n.href)}"><strong>${escaped(n.title)}</strong><span>${escaped(n.note ?? '')}</span></a>${list(n.children ?? [])}</li>`).join('')}</ul>`
   return (pages[page] ?? '').replace('<div id="map"></div>', () => `<div id="map">${map()}</div>`)
