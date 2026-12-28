@@ -10,6 +10,7 @@ import type { LinkedRow } from './connection/ConnectionPanel'
 import { useLink } from './connection/useLink'
 import { FirmwareScreen } from './firmware/FirmwareScreen'
 import { useFirmware } from './firmware/useFirmware'
+import { desktop } from './desktop'
 import { PagesFrame } from './pages/PagesFrame'
 import { pages } from './pages/pages'
 import { WindowControls } from './WindowControls'
@@ -96,8 +97,8 @@ import { PowerLive } from './power/PowerLive'
 import { SafeStateButton, SafeStateNotice } from './SafeState'
 import { PowerDisplayScreen } from './power/PowerDisplayScreen'
 import { OtherProject } from './boards/OtherProject'
-import { boardTabs, renumberOpened, withOpened, withoutOpened } from './boards/boardTabs'
-import type { OpenedBoards } from './boards/boardTabs'
+import { boardTabs, changeView, chooseView, closeBoard, closeView, noTabs, renumberTabs, shownView, viewTabs, withBoardTab, withViewTab } from './boards/boardTabs'
+import type { OpenedTabs, ViewTab } from './boards/boardTabs'
 import { BoardIdQuestion } from './boards/BoardIdQuestion'
 import { defaultReadings, readablePower } from './power/powerDisplay'
 import type { CodeState } from './code/useCode'
@@ -180,7 +181,7 @@ function AppContent() {
   const { edit, editReported, current } = project
   const { boards, mqtt } = project.project
   const [picked, setPicked] = useState<number | undefined>()
-  const [openedBoards, setOpenedBoards] = useState<OpenedBoards>({ project: current, boards: [] })
+  const [openedTabs, setOpenedTabs] = useState<OpenedTabs>(() => noTabs(current))
   const shownBoard = boards.find((b) => b.id === picked) ?? boards[0]!
   const shown = shownBoard.id
   // The MQTT broker and its login are the project's, and the shown board's address names the topics of the session
@@ -213,18 +214,20 @@ function AppContent() {
     renumberInProject(from, to)
     renumbered(from, to)
     setPicked((p) => (p === from ? to : p))
-    setOpenedBoards((o) => renumberOpened(o, from, to))
+    setOpenedTabs((o) => renumberTabs(o, from, to))
   }, [renumberInProject, renumbered])
   const [boardsRefresh, setBoardsRefresh] = useState(0)
   const refreshBoards = useCallback(() => setBoardsRefresh((n) => n + 1), [])
   const { read: linked, ask: idQuestion } = useBoards(project, main.link, connected, remotes, catalog, renumber, boardsRefresh)
   const { board: own, last } = connected
-  const show = useCallback((id: number) => {
+  /** Shows the board, on the tab `change` leaves chosen. */
+  const showTab = useCallback((id: number, change: (tabs: OpenedTabs) => OpenedTabs) => {
     setPicked(id)
-    setOpenedBoards((o) => withOpened(o, current, id))
+    setOpenedTabs(change)
     pages.show(undefined) // a page of the web is not over it
     if (id === own) refreshBoards()
-  }, [own, current, refreshBoards])
+  }, [own, refreshBoards])
+  const show = useCallback((id: number) => showTab(id, (o) => withBoardTab(o, current, id)), [showTab, current])
   // What the view of a board opens on when another view leads there: a device of it, or the choice of one to add.
   const [opened, setOpened] = useState<{ readonly board: number; readonly selection: DeviceSelection } | undefined>()
   const openOn = useCallback((board: number, selection: DeviceSelection) => { setOpened({ board, selection }); show(board) }, [show])
@@ -233,7 +236,7 @@ function AppContent() {
   // The others work on their part of the project alone, over a link that never opens: a Write needs the board.
   const away = useMemo(() => new RunitLink(AWAY_PLATFORM, { defs: main.link.defs }), [main.link])
   const place = last ?? shown
-  const tabs = boardTabs(openedBoards, current, boards.map((b) => b.id), last ?? boards[0]!.id, shown)
+  const tabs = boardTabs(openedTabs, current, boards.map((b) => b.id), last ?? boards[0]!.id, shown)
   const connOf = (id: number): Conn => {
     if (id === place) return { link: main.link, state: mainState }
     const remote = remotes.boards.find((r) => r.board === id)
@@ -241,6 +244,8 @@ function AppContent() {
   }
   const reach = reachOf(own, main.link, remotes.boards)
   const choices: BoardChoice[] = boards.length < 2 ? [] : boards.map((b) => ({ id: b.id, name: b.name, ready: connOf(b.id).state === 'connected' }))
+  const viewTab = shownView(openedTabs, current, shown)
+  const onViewTab = useCallback((id: number, change: Partial<Pick<ViewTab, 'view' | 'profile'>>) => setOpenedTabs((o) => changeView(o, id, change)), [])
   // The values of other boards' programs on a board's twin (boardTwins.ts).
   const twins = useMemo(() => new BoardTwins(), [])
   // The boards linked with the connected one, listed under it in the connection panel (one it is known which it is with
@@ -249,15 +254,17 @@ function AppContent() {
   const [connectionOpen, setConnectionOpen] = useState(false)
   const common = {
     whole: project, connected, remotes, linked, reach, away, twins, choices, linkedRows, main, auto, onAuto: setAuto, connectionOpen, onConnectionOpen: setConnectionOpen,
-    onShow: show, onOpenOn: openOn, onOpened, onLinkedWritten: refreshBoards,
+    onShow: show, onOpenOn: openOn, onOpened, onLinkedWritten: refreshBoards, onViewTab,
+    // The tabs are in the window's bar, which a browser has not.
+    ...(desktop?.window ? { onOpenView: (tab: Omit<ViewTab, 'id'>) => showTab(tab.board, (o) => withViewTab(o, current, tab)) } : {}),
   }
   return (
     <>
-      <WindowControls board={shown} onBoard={show}
-        boards={tabs.map((id) => ({ id, name: boards.length > 1 ? boards.find((b) => b.id === id)!.name : 'runIT', behind: own !== undefined && id !== own }))}
-        onCloseBoard={(id) => { setOpenedBoards((o) => withoutOpened(o, id)); if (id === shown) setPicked(tabs[0]) }} />
+      <WindowControls board={shown} view={viewTab?.id} onBoard={show} onView={(tab) => showTab(tab.board, (o) => chooseView(o, tab.id))} onCloseView={(id) => setOpenedTabs((o) => closeView(o, id))}
+        boards={tabs.map((id) => ({ id, name: boards.length > 1 ? boards.find((b) => b.id === id)!.name : 'runIT', behind: own !== undefined && id !== own, views: viewTabs(openedTabs, current, id) }))}
+        onCloseBoard={(id) => { setOpenedTabs((o) => closeBoard(o, id)); if (id === shown) setPicked(tabs[0]) }} />
       {boards.map((b) => (
-        <Workspace key={keys.current!.keys.get(b.id)} id={b.id} conn={connOf(b.id)} active={b.id === shown} {...(opened?.board === b.id ? { opened: opened.selection } : {})} {...common} />
+        <Workspace key={keys.current!.keys.get(b.id)} id={b.id} conn={connOf(b.id)} active={b.id === shown} {...(b.id === shown && viewTab ? { viewTab } : {})} {...(opened?.board === b.id ? { opened: opened.selection } : {})} {...common} />
       ))}
       {idQuestion && <BoardIdQuestion question={idQuestion} />}
       {connected.question && (
@@ -269,7 +276,7 @@ function AppContent() {
 }
 
 /** The screens over one board of the project, by its own link. */
-function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, conn, choices, active, opened, main, linkedRows, connectionOpen, onConnectionOpen: setConnectionOpen, auto, onAuto, onShow, onOpenOn, onOpened, onLinkedWritten }: {
+function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, conn, choices, active, opened, main, linkedRows, connectionOpen, onConnectionOpen: setConnectionOpen, auto, onAuto, onShow, onOpenOn, onOpened, onLinkedWritten, viewTab, onViewTab, onOpenView }: {
   /** Which board of the project it is. */
   id: number
   whole: ProjectState
@@ -305,6 +312,11 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   onOpenOn: (board: number, selection: DeviceSelection) => void
   /** A board linked with the connected one was written: what it holds is read again. */
   onLinkedWritten: () => void
+  /** The tab of one view that is on (boards/boardTabs.ts); none: the board's own, whose view is remembered. */
+  viewTab?: ViewTab
+  onViewTab: (id: number, change: Partial<Pick<ViewTab, 'view' | 'profile'>>) => void
+  /** Opens a view in a tab of its own; none in a browser. */
+  onOpenView?: (tab: Omit<ViewTab, 'id'>) => void
 }) {
   const { showError } = useErrorToast()
   const project = useBoardView(whole, id)
@@ -323,12 +335,17 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // The left panel's view (`leftView`, its tabs) and the centre's (`view`): what a link opens in another view (a Project page: an
   // interface, the display, a settings tab; a device, a pin, a block, a variable) shows in the centre alone (`centre`), the left panel
   // stays as it was; any click in it, or a view chosen, brings the centre back to the left panel's view.
-  const [leftView, setLeftView] = usePersistedChoice<ViewName>('runit.shell.view', ['Project', 'Devices', 'Library', 'Code', 'Screens', 'Remote', 'Console'], 'Project')
-  const [centre, setCentre] = useState<ViewName | undefined>()
+  const [ownView, setOwnView] = usePersistedChoice<ViewName>('runit.shell.view', ['Project', 'Devices', 'Library', 'Code', 'Screens', 'Remote', 'Console'], 'Project')
+  const tabId = viewTab?.id
+  const leftView = viewTab?.view ?? ownView
+  const setLeftView = (next: ViewName) => { if (tabId === undefined) setOwnView(next); else onViewTab(tabId, { view: next }) }
+  const [centreOf, setCentreOf] = useState<{ readonly tab: number | undefined; readonly view: ViewName } | undefined>()
+  const centre = centreOf?.tab === tabId ? centreOf?.view : undefined
+  const setCentre = useCallback((next: ViewName | undefined) => setCentreOf(next === undefined ? undefined : { tab: tabId, view: next }), [tabId])
   const view: ViewName = centre ?? leftView
-  const setView = useCallback((next: ViewName) => { setCentre(undefined); setLeftView(next) }, [setLeftView])
+  const setView = (next: ViewName) => { setCentre(undefined); setLeftView(next) }
   /** `next` in the centre, the left panel kept in its view. */
-  const showCentre = useCallback((next: ViewName) => setCentre(next === leftView ? undefined : next), [leftView])
+  const showCentre = useCallback((next: ViewName) => setCentre(next === leftView ? undefined : next), [leftView, setCentre])
   const [codeMode, setCodeMode] = usePersistedChoice<ScreenMode>('runit.code.mode', SCREEN_MODES, 'details')
   const [devicesMode, setDevicesMode] = usePersistedChoice<ScreenMode>('runit.devices.mode', SCREEN_MODES, 'details')
   // The bug button's panel (debug) takes the right panel the way the connection does; one covers the other.
@@ -494,7 +511,9 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // The board profile mode (the board profile's card enters it, the project's leaves it; the frame in its colour): what the board is, apart from the project. Devices
   // is the profile's devices (only the board's own, no actions), Project its page (the profile as a file) and the board's tabs
   // (Display, Interfaces); no Code, no program, no project settings (Bluetooth, Power). Read and Write act on the profile.
-  const [profileMode, setProfileMode] = useState(false)
+  const [ownProfile, setOwnProfile] = useState(false)
+  const profileMode = viewTab?.profile ?? ownProfile
+  const setProfileMode = (on: boolean) => { if (tabId === undefined) setOwnProfile(on); else onViewTab(tabId, { profile: on }) }
   const interfaceFree = { uart: freeCount(devices.catalog, devices.devices, project.project, 'uart', devices.board.platform), i2c: freeCount(devices.catalog, devices.devices, project.project, 'i2c', devices.board.platform), spi: freeCount(devices.catalog, devices.devices, project.project, 'spi', devices.board.platform) }
   const ed = profileMode ? boardEditor : devices
   /** The selected device is an alias that would come back by itself. */
@@ -708,6 +727,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     <DeviceWiringCard state={wiring} device={device} blocks={blocks.program.blocks.filter((b) => b.device === device.id).map((b) => ({ id: b.id, name: blocks.nameOf(b.id) ?? 'Block' }))}
       onOpenBlock={(block) => { showCentre('Code'); blocks.select(block) }} {...(onDevicesCanvas ? { onOpenSettings: () => setDevicesMode('details') } : {})} />
   )
+  const openInTab = onOpenView && ((name: ViewName) => onOpenView({ board: id, view: name, profile: profileMode && leftViews(true).some((v) => v.name === name) }))
   /** Opens the left panel; where the window has no room for both, the right one closes for it. */
   const openLeft = () => {
     if (!frame.leftFits) closeDetails()
@@ -733,7 +753,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   const problemsCard = ed.problems.length > 0 && <WriteProblems problems={ed.problems} />
   // The Console's tab, on the right beside Run: its red dot blinks while an error is not read.
   const consoleButton = (
-    <ViewButton name="Console" selected={leftView === 'Console'} unread={board.unread()} onSelect={() => { setView('Console'); openLeft() }} />
+    <ViewButton name="Console" selected={leftView === 'Console'} unread={board.unread()} onSelect={() => { setView('Console'); openLeft() }} onOpenTab={openInTab && (() => openInTab('Console'))} />
   )
 
   return (
@@ -742,7 +762,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     <WorkspaceShell hidden={!active} className={`theme-${theme} ${panels.resizing ? 'is-resizing' : ''} ${behind ? 'is-remote' : ''} ${profileMode ? 'is-profile' : ''}`}>
       <ExplorerPanel open={frame.leftShown} width={frame.left}>
         <div className="side-panel-header left-strip">
-          {frame.leftShown && <ViewTabs view={leftView} onView={showView} profile={profileMode} />}
+          {frame.leftShown && <ViewTabs view={leftView} onView={showView} onOpenTab={openInTab} profile={profileMode} />}
           <PanelToggle label={frame.leftShown ? 'Collapse left panel' : 'Expand left panel'} onToggle={() => (frame.leftShown ? panels.setLeftOpen(false) : openLeft())}
             onDrag={(x) => { if (!frame.leftShown) openLeft(); frame.dragLeft(x) }} onStart={() => panels.setResizing(true)} onEnd={() => panels.setResizing(false)}>
             <PanelLeft aria-hidden="true" />
@@ -800,7 +820,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
                 )}
             </div>
           )
-          : <div className="side-panel-icons"><ViewTabs view={leftView} onView={(next) => { showView(next); if (next === leftView || next !== 'Screens' || !pictured) openLeft() }} profile={profileMode} /></div>}
+          : <div className="side-panel-icons"><ViewTabs view={leftView} onView={(next) => { showView(next); if (next === leftView || next !== 'Screens' || !pictured) openLeft() }} onOpenTab={openInTab} profile={profileMode} /></div>}
       </ExplorerPanel>
 
       {frame.leftShown && (

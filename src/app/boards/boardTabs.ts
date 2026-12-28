@@ -1,24 +1,69 @@
+import type { ViewName } from '../shell/ViewTabs'
+
 /*
- * The boards of the project with a tab in the window's bar: the app's own (the connected one, or the one connected last) first and
- * always, then each the user opened from there.
+ * The tabs of the project's boards in the window's bar: the app's own board (the connected one, or the one connected last) first and
+ * always, then each the user opened from there; after each board the views of it the user opened in a tab of their own.
  */
 
-/** The boards the user opened, of one project: the ids of another one's boards say nothing here. */
-export interface OpenedBoards {
+/** A view of a board in a tab of its own: it keeps its view while the board's tab and the others keep theirs. */
+export interface ViewTab {
+  readonly id: number
+  readonly board: number
+  readonly view: ViewName
+  /** The board profile's view, not the project's. */
+  readonly profile: boolean
+}
+
+/** The tabs the user opened, of one project: the ids of another one's boards say nothing here. */
+export interface OpenedTabs {
   readonly project: string
   readonly boards: readonly number[]
+  readonly views: readonly ViewTab[]
+  /** The view tab chosen last; none: the board's own tab. */
+  readonly chosen?: number
 }
 
-export const withOpened = (opened: OpenedBoards, project: string, board: number): OpenedBoards => {
-  const boards = opened.project === project ? opened.boards : []
-  return { project, boards: boards.includes(board) ? boards : [...boards, board] }
+export const noTabs = (project: string): OpenedTabs => ({ project, boards: [], views: [] })
+const tabsOf = (opened: OpenedTabs, project: string): OpenedTabs => (opened.project === project ? opened : noTabs(project))
+const without = ({ chosen: _, ...rest }: OpenedTabs): OpenedTabs => rest
+
+/** The board's own tab, opened and chosen. */
+export const withBoardTab = (opened: OpenedTabs, project: string, board: number): OpenedTabs => {
+  const tabs = without(tabsOf(opened, project))
+  return tabs.boards.includes(board) ? tabs : { ...tabs, boards: [...tabs.boards, board] }
 }
 
-export const withoutOpened = (opened: OpenedBoards, board: number): OpenedBoards => ({ ...opened, boards: opened.boards.filter((b) => b !== board) })
+/** A tab with that view of the board, chosen: the one there is, else a new one. */
+export const withViewTab = (opened: OpenedTabs, project: string, wanted: Omit<ViewTab, 'id'>): OpenedTabs => {
+  const tabs = withBoardTab(opened, project, wanted.board)
+  const there = tabs.views.find((v) => v.board === wanted.board && v.view === wanted.view && v.profile === wanted.profile)
+  if (there) return { ...tabs, chosen: there.id }
+  const id = Math.max(0, ...tabs.views.map((v) => v.id)) + 1
+  return { ...tabs, views: [...tabs.views, { id, ...wanted }], chosen: id }
+}
+
+export const chooseView = (opened: OpenedTabs, id: number): OpenedTabs => ({ ...opened, chosen: id })
+
+/** Another view in the tab. */
+export const changeView = (opened: OpenedTabs, id: number, change: Partial<Pick<ViewTab, 'view' | 'profile'>>): OpenedTabs =>
+  ({ ...opened, views: opened.views.map((v) => (v.id === id ? { ...v, ...change } : v)) })
+
+/** The board's own tab is shown after the one of its view. */
+export const closeView = (opened: OpenedTabs, id: number): OpenedTabs => ({ ...(opened.chosen === id ? without(opened) : opened), views: opened.views.filter((v) => v.id !== id) })
+
+/** The board's tab with those of its views. */
+export const closeBoard = (opened: OpenedTabs, board: number): OpenedTabs =>
+  ({ ...opened, boards: opened.boards.filter((b) => b !== board), views: opened.views.filter((v) => v.board !== board) })
 
 /** Board `from` has the id `to` now. */
-export const renumberOpened = (opened: OpenedBoards, from: number, to: number): OpenedBoards => ({ ...opened, boards: opened.boards.map((b) => (b === from ? to : b)) })
+export const renumberTabs = (opened: OpenedTabs, from: number, to: number): OpenedTabs =>
+  ({ ...opened, boards: opened.boards.map((b) => (b === from ? to : b)), views: opened.views.map((v) => (v.board === from ? { ...v, board: to } : v)) })
 
-/** The tabs from the left. `own`: the app's own board; `shown`: the one shown, which has a tab however it came to be shown. */
-export const boardTabs = (opened: OpenedBoards, project: string, existing: readonly number[], own: number, shown: number): number[] =>
-  [...new Set([own, ...(opened.project === project ? opened.boards : []), shown])].filter((b) => existing.includes(b))
+/** The boards with a tab, from the left. `own`: the app's own board; `shown`: the one shown, which has a tab however it came to be shown. */
+export const boardTabs = (opened: OpenedTabs, project: string, existing: readonly number[], own: number, shown: number): number[] =>
+  [...new Set([own, ...tabsOf(opened, project).boards, shown])].filter((b) => existing.includes(b))
+
+export const viewTabs = (opened: OpenedTabs, project: string, board: number): readonly ViewTab[] => tabsOf(opened, project).views.filter((v) => v.board === board)
+
+/** The view tab that is on while the board `shown` is shown; undefined: the board's own. */
+export const shownView = (opened: OpenedTabs, project: string, shown: number): ViewTab | undefined => viewTabs(opened, project, shown).find((v) => v.id === opened.chosen)

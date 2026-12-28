@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { TabStrip } from '@ui/components'
 import { WindowBar } from '@ui/layout/WindowBar'
 import { desktop } from './desktop'
+import type { ViewTab } from './boards/boardTabs'
+import { viewLook } from './shell/ViewTabs'
 import { pages, usePages } from './pages/pages'
 
 /** A board of the project with a tab (boards/boardTabs.ts); the first is the app's own and stays. */
@@ -10,10 +12,21 @@ export interface BoardTab {
   readonly name: string
   /** Another board is the connected one. */
   readonly behind: boolean
+  /** Its views with a tab of their own. */
+  readonly views: readonly ViewTab[]
 }
 
-/** The bar of the desktop app's window, with a tab for each open board and each open page of the web; nothing in a browser. */
-export function WindowControls({ boards, board, onBoard, onCloseBoard }: { boards: readonly BoardTab[]; board: number; onBoard: (id: number) => void; onCloseBoard: (id: number) => void }) {
+/** The bar of the desktop app's window, with a tab for each open board, its views opened apart, and each open page of the web; nothing in a browser. */
+export function WindowControls({ boards, board, view, onBoard, onCloseBoard, onView, onCloseView }: {
+  boards: readonly BoardTab[]
+  /** The board shown, and the tab of its view when that is on. */
+  board: number
+  view?: number | undefined
+  onBoard: (id: number) => void
+  onCloseBoard: (id: number) => void
+  onView: (tab: ViewTab) => void
+  onCloseView: (id: number) => void
+}) {
   const bridge = desktop?.window
   const { open, shown } = usePages()
   const [maximized, setMaximized] = useState(false)
@@ -23,19 +36,27 @@ export function WindowControls({ boards, board, onBoard, onCloseBoard }: { board
     return bridge.onMaximized(setMaximized)
   }, [bridge])
   if (!bridge) return null
-  const pageOf = (tab: string) => open.find((p) => `page-${p.id}` === tab)
-  const boardOf = (tab: string) => boards.find((b) => `board-${b.id}` === tab)
+  const tabs = [
+    ...boards.flatMap((b, i) => {
+      const tone = b.behind ? { tone: 'other' as const } : {}
+      return [
+        { id: `board-${b.id}`, name: b.name, closes: i > 0, ...tone, ...(b.behind ? { title: `${b.name}: not the connected board` } : {}), onChange: () => onBoard(b.id), onClose: () => onCloseBoard(b.id) },
+        ...b.views.map((v) => {
+          const { icon: Icon, title } = viewLook(v.view)
+          const name = v.profile ? `${title}, profile` : title
+          return { id: `view-${v.id}`, name, icon: <Icon aria-hidden="true" />, sub: true, closes: true, ...tone, title: `${b.name}: ${name}`, onChange: () => onView(v), onClose: () => onCloseView(v.id) }
+        }),
+      ]
+    }),
+    ...open.map((p) => ({ id: `page-${p.id}`, name: p.title, title: p.about ?? p.url, closes: true, onChange: () => pages.show(p.id), onClose: () => pages.close(p.id) })),
+  ]
+  const at = (id: string) => tabs.find((t) => t.id === id)
   // Called with nothing: a click's event does not pass the bridge.
   return (
     <WindowBar title="runIT" maximized={maximized} onMinimize={() => bridge.minimize()} onMaximize={() => bridge.maximize()} onClose={() => bridge.close()}
-      tabs={open.length + boards.length > 1 && (
-        <TabStrip label="Open boards and pages" value={shown === undefined ? `board-${board}` : `page-${shown}`}
-          onChange={(tab) => { const page = pageOf(tab); if (page) pages.show(page.id); else onBoard(boardOf(tab)!.id) }}
-          onClose={(tab) => { const page = pageOf(tab); if (page) pages.close(page.id); else onCloseBoard(boardOf(tab)!.id) }}
-          tabs={[
-            ...boards.map((b, i) => ({ id: `board-${b.id}`, name: b.name, closes: i > 0, ...(b.behind ? { tone: 'other' as const, title: `${b.name}: not the connected board` } : {}) })),
-            ...open.map((p) => ({ id: `page-${p.id}`, name: p.title, title: p.about ?? p.url, closes: true })),
-          ]} />
+      tabs={tabs.length > 1 && (
+        <TabStrip label="Open boards, views and pages" value={shown !== undefined ? `page-${shown}` : view !== undefined ? `view-${view}` : `board-${board}`}
+          tabs={tabs} onChange={(id) => at(id)?.onChange()} onClose={(id) => at(id)?.onClose()} />
       )} />
   )
 }
