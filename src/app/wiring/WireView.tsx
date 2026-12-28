@@ -1,3 +1,5 @@
+import { endPaths } from './placement'
+import type { WireEndAt } from './placement'
 import type { CanvasPin, WireKind } from './wiring'
 
 /*
@@ -5,15 +7,20 @@ import type { CanvasPin, WireKind } from './wiring'
  * light on it.
  */
 
-export function WireLine({ d, kind, className = '' }: { d: string; kind: WireKind | 'cable'; className?: string }) {
-  return (
-    <g className={`wiring-wire is-${kind} ${className}`.trim()}>
-      <path className="wiring-wire-edge" d={d} />
-      <path className="wiring-wire-line" d={d} />
-      <path className="wiring-wire-light" d={d} />
-    </g>
-  )
-}
+interface WireLook { kind: WireKind | 'cable'; className?: string }
+
+const Strokes = ({ edge, line, light, kind, className = '' }: ReturnType<typeof endPaths> & WireLook) => (
+  <g className={`wiring-wire is-${kind} ${className}`.trim()}>
+    <path className="wiring-wire-edge" d={edge} />
+    <path className="wiring-wire-line" d={line} />
+    <path className="wiring-wire-light" d={light} />
+  </g>
+)
+
+export const WireLine = ({ d, ...look }: { d: string } & WireLook) => <Strokes edge={d} line={d} light={d} {...look} />
+
+/** The end of a wire on its connector, over the part the rest of it is under: with the look of that rest, or the two come apart. */
+export const WireEnd = ({ at, className = '', ...look }: { at: WireEndAt } & WireLook) => <Strokes {...endPaths(at)} {...look} className={`is-end ${className}`} />
 
 /** The size of a pin's dot, canvas units: one a wire may go to keeps a size on the screen, as far as its neighbours leave room. */
 export const dotSize = (look: string, zoom: number): number => {

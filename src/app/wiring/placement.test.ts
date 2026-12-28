@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { overlaps } from '@ui/canvas/geometry'
 import { seen, servo, withDevices } from '../../test/wiringScene'
-import { asTurned, facing, freePlace, outsidePath, partRect, placesOf, PX, stubPath, turned, turnedOnce, wireEnd, wirePath } from './placement'
+import { asTurned, endPaths, facing, freePlace, outsidePath, partRect, placesOf, PX, stubPath, turned, turnedOnce, wireEnd, wirePath } from './placement'
 import { BOARD_PART } from './wiring'
 
 const strip = (id: number, pin: number) => ({ id, type: 'led_strip', name: `Strip ${id}`, config: { count: 21, pin: { device: 0, pin } } })
@@ -87,10 +87,15 @@ describe('a wire', () => {
     expect(Math.min(...next)).toBeGreaterThan(Math.max(...row.map((p) => p.y)))
   })
 
-  it('is seen over the edge of the board, but only just out of a connector farther in', () => {
-    const seenFor = (is: (p: (typeof board.pins)[number]) => boolean) => { const { pin, exit } = wireEnd(board, board.pins.find(is)!, { x: 0, y: 0 }); return Math.abs(exit.x - pin.x) / PX }
-    expect(seenFor((p) => p.connector === 'i2c')).toBeCloseTo(2.8, 6)
-    expect(seenFor((p) => p.connector === 'io')).toBeLessThan(2.54 / 2 + 0.1)
+  it('comes out over the edge of the board, from a pin farther in too, between the pins in its way', () => {
+    const endOn = (connector: string) => wireEnd(board, board.pins.find((p) => p.connector === connector)!, { x: 0, y: 0 })
+    expect(Math.abs(endOn('i2c').exit.x - endOn('i2c').pin.x) / PX).toBeCloseTo(2.8, 6)
+    const { pin, exit, between } = endOn('io')
+    expect(exit.x).toBeLessThan(0)
+    expect(between!.y).toBe(exit.y)
+    const passed = board.pins.filter((p) => p.x * PX < pin.x && p.x * PX > exit.x).map((p) => Math.abs(p.y * PX - exit.y))
+    expect(Math.min(...passed)).toBeCloseTo(1.27 * PX, 6)
+    expect(endOn('i2c').between).toBeUndefined()
   })
 
   it('goes from pin to pin, its first piece the one on the connector; one being drawn ends at the pointer', () => {
@@ -98,6 +103,17 @@ describe('a wire', () => {
     expect(ends(wirePath(a, b))).toEqual([[a.pin.x, a.pin.y], [b.pin.x, b.pin.y]])
     expect(wirePath(a, b).startsWith(stubPath(a))).toBe(true)
     expect(ends(wirePath(a, { x: 5, y: 7 }))[1]).toEqual([5, 7])
+  })
+
+  it('has on the part ends that hide each other: the edge\'s under the colour, the light\'s where the colour\'s is', () => {
+    const at = wireEnd(board, board.pins[0]!, { x: 0, y: 0 })
+    for (const [side, x, y] of [['left', -1, 0], ['right', 1, 0], ['top', 0, -1], ['bottom', 0, 1]] as const) {
+      const { edge, line, light } = endPaths({ ...at, side })
+      const out = (d: string) => (ends(d)[1]![0]! - at.exit.x) * x + (ends(d)[1]![1]! - at.exit.y) * y
+      expect(out(line)).toBeGreaterThan(out(edge))
+      // The light is drawn 0.8 to the left and up of its path.
+      expect(out(light) - 0.8 * (x + y)).toBeCloseTo(out(line))
+    }
   })
 
   it('from outside comes from far beyond the screen, on the side of its connector', () => {

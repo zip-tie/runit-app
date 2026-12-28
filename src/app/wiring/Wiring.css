@@ -92,6 +92,7 @@
 .wiring-pin.is-high { fill: var(--ok); stroke: var(--part-gold); }
 .wiring-pin.is-adrift { stroke: var(--warn); stroke-dasharray: 3 2; }
 .wiring-pin.is-off { opacity: 0.25; }
+.wiring-pin.is-covered:not(.is-over, .is-fit, .is-picked) { opacity: 0; }
 .wiring-pin.is-fit { stroke: var(--accent); stroke-width: 3.4; }
 .wiring-pin.is-over { stroke: var(--active); stroke-width: 3; }
 .wiring-pin.is-fit.is-over { fill: var(--accent); stroke: var(--on-accent); stroke-width: 3; }
@@ -119,9 +120,10 @@
 .wiring-wire.is-end path { stroke-linecap: butt; }
 .wiring-wire.is-selected .wiring-wire-edge { stroke: var(--accent); stroke-width: calc(var(--thick) + 7px); }
 .wiring-wire-hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
-.wiring-wire-hit:hover + .wiring-wire .wiring-wire-edge { stroke: var(--accent); }
+/* The one asked about, seen through the parts it runs under */
+.wiring-wire.is-above { opacity: 0.45; }
+.wiring-wire.is-hover .wiring-wire-edge { stroke: var(--accent); }
 .wiring-cable { cursor: pointer; }
-.wiring-cable:hover .wiring-wire-edge { stroke: var(--accent); }
 .wiring-cable-name { fill: var(--active); font-size: calc(var(--text-sm) * min(var(--far), 1.6)); font-weight: 600; dominant-baseline: central; paint-order: stroke; stroke: var(--background); stroke-width: 5; stroke-linejoin: round; }
 .wiring-cable-name tspan { fill: var(--muted); }
 .wiring-draft { fill: none; stroke: var(--accent); stroke-width: 3; stroke-dasharray: 6 4; pointer-events: none; }

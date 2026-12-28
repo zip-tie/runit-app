@@ -82,9 +82,13 @@ export const facing = (parts: readonly CanvasPart[], places: ReadonlyMap<string,
 
 /* ---- wires ---- */
 
-/** How far past its connector's last pin a wire is seen before it goes under the parts, mm: over the part's edge, or just out of a connector farther in, so that it covers no names. */
+/** How far past its connector's last pin a wire is seen before it may go under the parts, mm: over the part's edge. */
 const EXIT = 2.8
-const EXIT_INSIDE = 1.3
+/** The same of a connector farther in, from the part's edge: it stands on the part, so its wire lies on the part up to there. */
+const PAST_EDGE = 1.5
+/** Where the pins of another connector are in the way the wire runs between their rows, mm: how far beside its own, and after how much it is there. */
+const BETWEEN = 1.27
+const TURN_IN = 2
 /** How far apart those of one row run, mm: as a flat cable. */
 const LANE = 0.85
 
@@ -93,6 +97,8 @@ export interface WireEndAt {
   readonly pin: Point
   readonly exit: Point
   readonly side: CanvasPin['side']
+  /** Where it has turned in between the pins that are in its way. */
+  readonly between?: Point
 }
 
 /** Pins in a line with the way their wires leave (a servo header) would have them on top of each other: each gets a lane of its own. */
@@ -104,23 +110,43 @@ export const wireEnd = (part: CanvasPart, pin: CanvasPin, at: Point): WireEndAt 
   const lane = (row.findIndex((p) => p.key === pin.key) - (row.length - 1) / 2) * LANE
   const last = row[row.length - 1]!
   const edge = out.x ? (out.x > 0 ? part.w - last.x : last.x) : out.y > 0 ? part.h - last.y : last.y
-  const reach = far(last) - far(pin) + (edge <= EXIT ? EXIT : EXIT_INSIDE)
+  const reach = far(last) - far(pin) + (edge <= EXIT ? EXIT : edge + PAST_EDGE)
+  const blocked = part.pins.some((p) => p.connector !== pin.connector && Math.abs(off(p) - off(pin)) < BETWEEN && far(p) > far(pin))
+  const aside = blocked ? BETWEEN : lane
   const from = pinPoint(pin, at)
-  return { pin: from, side: pin.side, exit: { x: from.x + (out.x * reach + (out.x ? 0 : lane)) * PX, y: from.y + (out.y * reach + (out.x ? lane : 0)) * PX } }
+  const on = (by: number): Point => ({ x: from.x + (out.x * by + (out.x ? 0 : aside)) * PX, y: from.y + (out.y * by + (out.x ? aside : 0)) * PX })
+  return { pin: from, side: pin.side, exit: on(reach), ...(blocked ? { between: on(TURN_IN) } : {}) }
 }
 
 const ahead = (p: Point, side: CanvasPin['side'], by: number): Point => ({ x: p.x + OUTWARDS[side].x * by, y: p.y + OUTWARDS[side].y * by })
 const xy = (p: Point): string => `${p.x} ${p.y}`
 
 /** The piece of a wire on its connector, from the pin out. */
-export const stubPath = ({ pin, exit, side }: WireEndAt): string => `M ${xy(pin)} C ${xy(ahead(pin, side, PX))}, ${xy(ahead(exit, side, -PX))}, ${xy(exit)}`
+export const stubPath = ({ pin, exit, side, between }: WireEndAt): string => {
+  const out = between ?? exit
+  return `M ${xy(pin)} C ${xy(ahead(pin, side, PX))}, ${xy(ahead(out, side, -PX))}, ${xy(out)}${between ? ` L ${xy(exit)}` : ''}`
+}
+
+/** How far the light on a wire stands from its middle, to the left and up, px (Wiring.css: 0.16 of its thickness). */
+const LIGHT_OFF = 0.8
+/**
+ * The same piece as it is drawn over the part, its edge, its colour and its light each to an end of its own. It lies on the wire that
+ * goes on under the part, and every end is a soft line: the edge's is under the colour, and the light's is where the colour's is, so
+ * none of them shows.
+ */
+export const endPaths = (at: WireEndAt): { readonly edge: string; readonly line: string; readonly light: string } => {
+  const edge = stubPath(at)
+  const out = OUTWARDS[at.side]
+  const on = (by: number) => `${edge} L ${xy(ahead(at.exit, at.side, by))}`
+  return { edge, line: on(1), light: on(1 + (out.x + out.y) * LIGHT_OFF) }
+}
 
 /** A wire from end to end; `to` a point: it is being drawn and just arrives there. */
 export const wirePath = (from: WireEndAt, to: WireEndAt | Point): string => {
   const end = 'pin' in to ? to : undefined
   const last = end?.exit ?? (to as Point)
   const reach = Math.min(160, Math.max(12, Math.hypot(last.x - from.exit.x, last.y - from.exit.y) / 2.5))
-  const back = end ? ` C ${xy(ahead(end.exit, end.side, -PX))}, ${xy(ahead(end.pin, end.side, PX))}, ${xy(end.pin)}` : ''
+  const back = !end ? '' : `${end.between ? ` L ${xy(end.between)}` : ''} C ${xy(ahead(end.between ?? end.exit, end.side, -PX))}, ${xy(ahead(end.pin, end.side, PX))}, ${xy(end.pin)}`
   return `${stubPath(from)} C ${xy(ahead(from.exit, from.side, reach))}, ${xy(end ? ahead(last, end.side, reach) : last)}, ${xy(last)}${back}`
 }
 

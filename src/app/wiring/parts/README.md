@@ -58,7 +58,8 @@ or `bottom`. Its `label` (optional) names it. Its `shape` is drawn by the app:
 | `tab` | the long pads at the end of a strip |
 | `screw`, `terminal` | a blue block with screws every 5 mm, a green one every 3.5 mm |
 | `lead` | the plug of a cable |
-| `usb_c`, `usb_micro`, `xt60` | these sockets |
+| `usb_c`, `usb_micro` | these sockets, their plug beside the board |
+| `xt60` | this socket, standing: its plug goes in from above |
 
 | In `pins` of a device | Is |
 |---|---|

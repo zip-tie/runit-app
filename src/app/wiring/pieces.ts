@@ -194,28 +194,38 @@ export const connectorSvg = (c: ConnectorPins): string => {
   }
   const turn = DOWN_TO[side]
   if (shape === 'usb_c' || shape === 'usb_micro') return at.map((p) => `<g transform="translate(${n(p.x)} ${n(p.y)}) rotate(${turn})">${PIECES[shape]!({})}</g>`).join('')
-  // XT60: two round contacts in a yellow case with one end cut off.
-  const [x, y, w, h] = round(c, 4.3, 4.2, 4.2)
-  return `<path class="part-yellow" d="M${n(x - w / 2 + 0.6)} ${n(y - h / 2)}H${n(x + w / 2 - 2.4)}L${n(x + w / 2)} ${n(y - h / 2 + 2.4)}V${n(y + h / 2 - 2.4)}L${n(x + w / 2 - 2.4)} ${n(y + h / 2)}H${n(x - w / 2 + 0.6)}Z"/>`
-    + at.map((p) => disc('shadow', p.x, p.y, 2.6) + disc('gold', p.x, p.y, 2.1) + line('slot', `M${n(p.x - 1.3)} ${n(p.y)}h2.6M${n(p.x)} ${n(p.y - 1.3)}v2.6`)).join('')
+  return xt60Case(c) + at.map((p) => disc('shadow', p.x, p.y, 2.6) + disc('gold', p.x, p.y, 2.1) + line('slot', `M${n(p.x - 1.3)} ${n(p.y)}h2.6M${n(p.x)} ${n(p.y - 1.3)}v2.6`)).join('')
+}
+
+/** The case of an XT60 round its two contacts: yellow, with one end cut off. It stands on the board, so both halves are this from above. */
+const xt60Case = (c: ConnectorPins, grow = 0, material = 'yellow'): string => {
+  const [x, y, w, h] = round(c, 4.3 + grow, 4.2 + grow, 4.2 + grow)
+  return `<path class="part-${material}" d="M${n(x - w / 2 + 0.6)} ${n(y - h / 2)}H${n(x + w / 2 - 2.4)}L${n(x + w / 2)} ${n(y - h / 2 + 2.4)}V${n(y + h / 2 - 2.4)}L${n(x + w / 2 - 2.4)} ${n(y + h / 2)}H${n(x - w / 2 + 0.6)}Z"/>`
 }
 
 /** From a socket's middle to where its plug is seen, mm. */
 const PLUG_AT = 3.9
-/** The plug of a cable from outside, on the connector it is in; its leads are the canvas's. Undefined: bare leads. */
-export const plugSvg = ({ shape, side, at }: ConnectorPins): string | undefined => {
-  const middle = { x: at.reduce((sum, p) => sum + p.x, 0) / at.length, y: at.reduce((sum, p) => sum + p.y, 0) / at.length }
-  const placed = (svg: string) => `<g transform="translate(${n(middle.x)} ${n(middle.y)}) rotate(${DOWN_TO[side]})">${svg}</g>`
+/** The plug of a cable from outside. Its leads are the canvas's (CableView.tsx). */
+export interface Plug {
+  readonly svg: string
+  /** It goes in from above, so it is on the board: `svg` under its leads, this over their ends. Without it the plug is beside the board, over its cable. */
+  readonly sleeves?: string
+}
+
+/** Undefined: bare leads. */
+export const plugSvg = (c: ConnectorPins): Plug | undefined => {
+  const { shape, side, at } = c
+  const placed = (p: { readonly x: number; readonly y: number }, svg: string) => `<g transform="translate(${n(p.x)} ${n(p.y)}) rotate(${DOWN_TO[side]})">${svg}</g>`
   if (shape === 'usb_c' || shape === 'usb_micro') {
+    const middle = { x: at.reduce((sum, p) => sum + p.x, 0) / at.length, y: at.reduce((sum, p) => sum + p.y, 0) / at.length }
     const ribs = [18.6, 20.1, 21.6].map((y) => `M-2.6 ${y}H2.6`).join('')
-    return placed(box('silver', 0, PLUG_AT - 0.2, 7.6, 1.8, 0.4) + box('dark', 0, PLUG_AT + 6.8, 11, 13, 2) + box('shadow', 4.4, PLUG_AT + 6.8, 1.6, 12.4, 0.8) + box('shadow', -4.2, PLUG_AT + 6.8, 1.2, 10.6, 0.6)
-      + box('dark', 0, PLUG_AT + 15.6, 5.6, 5.4, 1.2) + line('seam', ribs))
+    return { svg: placed(middle, box('silver', 0, PLUG_AT - 0.2, 7.6, 1.8, 0.4) + box('dark', 0, PLUG_AT + 6.8, 11, 13, 2) + box('shadow', 4.4, PLUG_AT + 6.8, 1.6, 12.4, 0.8) + box('shadow', -4.2, PLUG_AT + 6.8, 1.2, 10.6, 0.6)
+      + box('dark', 0, PLUG_AT + 15.6, 5.6, 5.4, 1.2) + line('seam', ribs)) }
   }
   if (shape !== 'xt60') return undefined
-  // The other half of an XT60: its print in a frame, the cups of its contacts with the leads in heat shrink.
-  const wide = 16
-  const cups = [-3.65, 3.65].map((x, i) => box('gold', x, PLUG_AT + 10.2, 4.2, 2.4) + box(i ? 'black' : 'red', x, PLUG_AT + 15.4, 4.4, 9, 0.8) + box('shine', x - 1.2, PLUG_AT + 15.4, 0.7, 8.2, 0.3))
-  const flip = at.length > 1 && (side === 'bottom' || side === 'left' ? at[0]!.x + at[0]!.y > at[1]!.x + at[1]!.y : at[0]!.x + at[0]!.y < at[1]!.x + at[1]!.y)
-  return placed(`<g transform="scale(${flip ? -1 : 1} 1)">${cups.join('')}</g>` + `<path class="part-yellow" d="M${-wide / 2 + 2} ${PLUG_AT}H${wide / 2 - 0.6}V${PLUG_AT + 9.4}H${-wide / 2 + 0.6}V${PLUG_AT + 1.6}Z"/>` + box('shade', 0, PLUG_AT + 0.7, wide - 2, 1.2)
-    + line('seam', `M-5 ${PLUG_AT + 3.2}H5V${PLUG_AT + 7.8}H-5Z`) + print('shade', 'XT60', 2.6, 0, PLUG_AT + 5.5) + box('shine', 0, PLUG_AT + 9, wide - 2, 0.5))
+  // The other half from its back: a lead stands on each contact in its heat shrink, and bends over to the edge of the board.
+  return {
+    svg: xt60Case(c, 0.45) + xt60Case(c, -0.45, 'seam') + at.map((p) => disc('shade', p.x, p.y, 2.95)).join(''),
+    sleeves: at.map((p, i) => placed(p, box(i ? 'black' : 'red', 0, 2, 4.7, 8.7, 2.3) + disc('shine', 0, 0, 1.7) + box('shine', -1.2, 3.9, 0.7, 3.6, 0.35))).join(''),
+  }
 }

@@ -14,7 +14,7 @@ import { CableView } from './CableView'
 import { FEED_LABELS, feedName } from './feeds'
 import { PartView } from './PartView'
 import { PinLens } from './PinLens'
-import { cableRect, partRect, pinPoint, PX, stubPath, wireEnd, wirePath } from './placement'
+import { cableRect, partRect, pinPoint, PX, wireEnd, wirePath } from './placement'
 import type { WireEndAt } from './placement'
 import { SupplyPanel } from './SupplyPanel'
 import { openPins } from './supply'
@@ -23,8 +23,8 @@ import { useWiringLive } from './useWiringLive'
 import type { WiringState } from './useWiring'
 import { choicesOn, linkView, partAt, pinName, pinNear, pinTitle } from './view'
 import { BOARD_PART, feedFits, intakeOf } from './wiring'
-import type { CanvasPart, CanvasPin, Wire } from './wiring'
-import { PinDots, WireLine } from './WireView'
+import type { Cable, CanvasPart, CanvasPin, Wire } from './wiring'
+import { PinDots, WireEnd, WireLine } from './WireView'
 import '@ui/canvas/canvas.css'
 import './Wiring.css'
 
@@ -43,6 +43,8 @@ const START_REACH = 2 * PX
 const FIT_REACH = 26
 /** The connectors a wire is pushed on from above: its end is seen on them. Into the others it goes from the side. */
 const OPEN_SHAPES: readonly CanvasPin['shape'][] = ['header', 'pad', 'tab', 'lead']
+/** A plug that goes in from above: its cable is over the board, and hides the contacts. */
+const isUpright = (cable: Cable): boolean => cable.pin.shape === 'xt60'
 const MENU = { width: 220, row: 34 }
 /** A long strip drawn whole is larger than anything on the Code canvas. */
 const LEAST_ZOOM = 0.1
@@ -71,6 +73,9 @@ export function WiringCanvas({ state, devices, hardware, onOpenDetails, onRemove
   const [guided, setGuided] = useState<string | undefined>()
   const [menu, setMenu] = useState<AskMenu | undefined>()
   const [over, setOver] = useState<string | undefined>()
+  /** The wire or the cable under the pointer: its ends on the parts light up with it. */
+  const [near, setNear] = useState<string | undefined>()
+  const hover = (key: string, on: boolean) => setNear((now) => (on ? key : now === key ? undefined : now))
   const press = useRef<{ readonly pin: CanvasPin; readonly id: number; readonly x: number; readonly y: number; moved: boolean } | undefined>(undefined)
 
   const partOf = (key: string): CanvasPart | undefined => parts.find((p) => p.key === key)
@@ -235,12 +240,13 @@ export function WiringCanvas({ state, devices, hardware, onOpenDetails, onRemove
 
   const wired = new Map([...wires.flatMap((w) => [[w.from.key, w.kind], [w.to.key, w.kind]] as const), ...cables.flatMap((c) => [[c.pin.key, 'supply'], ...(c.ground ? [[c.ground.key, 'ground']] : [])] as [string, string][])])
   const adrift = new Map(loose.map((l) => [l.pin.key, devices.pinName(l.at.device, l.at.pin)]))
+  const covered = new Set(cables.filter(isUpright).flatMap((c) => [c.pin.key, ...(c.ground ? [c.ground.key] : [])]))
   const pinClass = (pin: CanvasPin): string => {
     const value = live.pin(pin)
     return [
       `wiring-pin is-${pin.shape}`, wired.has(pin.key) ? `is-${wired.get(pin.key)}` : '', pin.role.kind === 'none' ? 'is-none' : '', adrift.has(pin.key) ? 'is-adrift' : '',
       value?.kind === 'level' && value.value !== undefined ? (value.value ? 'is-high' : 'is-low') : '',
-      from ? (pin.key === from.key ? 'is-picked' : fits.has(pin.key) ? 'is-fit' : 'is-off') : '', pin.key === over ? 'is-over' : '',
+      from ? (pin.key === from.key ? 'is-picked' : fits.has(pin.key) ? 'is-fit' : 'is-off') : '', pin.key === over ? 'is-over' : '', covered.has(pin.key) ? 'is-covered' : '',
     ].filter(Boolean).join(' ')
   }
   /** A supply of its own may go on the pin a wire starts from. */
@@ -251,13 +257,20 @@ export function WiringCanvas({ state, devices, hardware, onOpenDetails, onRemove
   const at = shown?.role.kind === 'pin' ? shown.role.at : undefined
 
   const dots = parts.flatMap((part) => part.pins.map((pin) => ({ pin, ...corner(pin), look: pinClass(pin) })))
+  const stateLook = (key: string, selected: string | undefined) => `${key === selected ? 'is-selected' : ''} ${key === near ? 'is-hover' : ''}`
   /** A wire: whole, or only its ends on their connectors. */
   const lookOf = (wire: Wire): string => {
     const level = live.pin(wire.to)
-    return `${selectedWire?.key === wire.key ? 'is-selected' : ''} ${level?.kind === 'level' && level.value ? 'is-high' : ''}`
+    return `${stateLook(wire.key, selectedWire?.key)} ${level?.kind === 'level' && level.value ? 'is-high' : ''}`
   }
   const isAbove = (wire: Wire): boolean => selectedWire?.key === wire.key || [wire.from.key, wire.to.key].includes(over ?? '')
+  // One that comes out between the pins of others is under theirs: their ends are over it anyway, and a wire is not over and under another.
   const lines = wires.map((wire) => { const [a, b] = [end(wire.from), end(wire.to)]; return { wire, a, b, d: wirePath(a, b), look: lookOf(wire) } })
+    .sort((one, other) => Number(!!(other.a.between ?? other.b.between)) - Number(!!(one.a.between ?? one.b.between)))
+  const cableView = (cable: Cable) => (
+    <CableView key={cable.key} cable={cable} part={partOf(cable.pin.part)!} plus={end(cable.pin)} minus={cable.ground && end(cable.ground)} places={places} mV={supply.nets.find((n) => n.id === cable.key)?.mV} look={stateLook(cable.key, selectedCable?.key)} onHover={(on) => hover(cable.key, on)}
+      onSelect={(event) => { if (event.button !== 0 || from || under(event)) return; event.stopPropagation(); setNote(undefined); state.selectLine(cable.key) }} />
+  )
   const target = pinOf(over)
   const aimed = target && fits.has(target.key) ? target : undefined
 
@@ -270,13 +283,10 @@ export function WiringCanvas({ state, devices, hardware, onOpenDetails, onRemove
         onPointerCancel={(event) => { if (press.current?.id === event.pointerId) { press.current = undefined; drop() } else view.release(event) }} onKeyDown={onKeyDown}>
         <div className="canvas-world" style={worldStyle(view.viewport)}>
           <svg className="wiring-world" style={{ '--far': Math.max(1, 1 / zoom) } as React.CSSProperties}>
-            {cables.map((cable) => (
-              <CableView key={cable.key} cable={cable} part={partOf(cable.pin.part)!} plus={end(cable.pin)} minus={cable.ground && end(cable.ground)} places={places} mV={supply.nets.find((n) => n.id === cable.key)?.mV} selected={selectedCable?.key === cable.key}
-                onSelect={(event) => { if (event.button !== 0 || from || under(event)) return; event.stopPropagation(); setNote(undefined); state.selectLine(cable.key) }} />
-            ))}
+            {cables.filter((c) => !isUpright(c)).map(cableView)}
             {lines.map(({ wire, d, look }) => (
               <g key={wire.key}>
-                <path className="wiring-wire-hit" d={d} onPointerDown={(event) => { if (event.button !== 0 || from || under(event)) return; event.stopPropagation(); setNote(undefined); state.selectLine(wire.key) }}>
+                <path className="wiring-wire-hit" d={d} onPointerEnter={() => hover(wire.key, true)} onPointerLeave={() => hover(wire.key, false)} onPointerDown={(event) => { if (event.button !== 0 || from || under(event)) return; event.stopPropagation(); setNote(undefined); state.selectLine(wire.key) }}>
                   <title>{`${titleOf(wire.from)} to ${titleOf(wire.to)}`}</title>
                 </path>
                 <WireLine d={d} kind={wire.kind} className={look} />
@@ -288,8 +298,9 @@ export function WiringCanvas({ state, devices, hardware, onOpenDetails, onRemove
                 onMoved={(to) => state.move(part, to)}
                 onClick={(event) => clickPart(part, event)} onOpen={onOpenDetails} />
             ))}
-            {lines.flatMap(({ wire, a, b, look }) => ([[wire.from, a], [wire.to, b]] as const).filter(([pin]) => OPEN_SHAPES.includes(pin.shape)).map(([pin, at]) => <WireLine key={`${wire.key}>${pin.key}`} d={stubPath(at)} kind={wire.kind} className={`is-end ${look}`} />))}
-            {cables.flatMap((c) => [[c.pin, 'supply'], [c.ground, 'ground']] as const).map(([pin, kind]) => (pin && OPEN_SHAPES.includes(pin.shape) ? <WireLine key={`cable>${pin.key}`} d={stubPath(end(pin))} kind={kind} className="is-end" /> : null))}
+            {lines.flatMap(({ wire, a, b, look }) => ([[wire.from, a], [wire.to, b]] as const).filter(([pin]) => OPEN_SHAPES.includes(pin.shape)).map(([pin, at]) => <WireEnd key={`${wire.key}>${pin.key}`} at={at} kind={wire.kind} className={look} />))}
+            {cables.flatMap((c) => [[c, c.pin, 'supply'], [c, c.ground, 'ground']] as const).map(([cable, pin, kind]) => (pin && OPEN_SHAPES.includes(pin.shape) ? <WireEnd key={`cable>${pin.key}`} at={end(pin)} kind={kind} className={stateLook(cable.key, selectedCable?.key)} /> : null))}
+            {cables.filter(isUpright).map(cableView)}
             {lines.filter(({ wire }) => isAbove(wire)).map(({ wire, d, look }) => <WireLine key={wire.key} d={d} kind={wire.kind} className={`is-above ${look}`} />)}
             {from && draft && <path className="wiring-draft" d={wirePath(end(from), aimed ? end(aimed) : draft)} />}
             <PinDots dots={dots} zoom={zoom} />
