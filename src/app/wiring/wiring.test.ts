@@ -307,6 +307,10 @@ describe('what feeds the project', () => {
   it('feeds the motors from the rail their mux is set to, and tells when it is set to none', () => {
     const on = (source: number) => supply('pcb', plug('pcb', { ...withDevices(track), boardDefaults: [step(7, 'POWER_SUPPLY', 'SOURCE', { source }), { device: 11, steps: withVoltage([], catalog, 11, 6000) }] }, xt60, { kind: 'battery' }))
     expect(on(2).nets.map((n) => [n.name, n.set_mV])).toEqual([['LiPo 3S', 12600], ['Motor driver 1', 6000], ['Rail B', 6000]])
+    // The rail's line goes on through the driver to the motor.
+    const [, driver, rail] = on(2).nets
+    expect(driver!.wires.length).toBeGreaterThan(0)
+    expect(rail!.wires).toEqual(driver!.wires)
     expect(on(0).hints.map((h) => h.text)).toEqual(['Motor driver 1 has no source chosen: its motors stand still.'])
   })
 

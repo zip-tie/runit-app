@@ -128,6 +128,16 @@
 .wiring-cable-name tspan { fill: var(--muted); }
 .wiring-draft { fill: none; stroke: var(--accent); stroke-width: 3; stroke-dasharray: 6 4; pointer-events: none; }
 
+/* The line of one supply, picked in its panel: it glows, all the rest is greyed */
+.wiring-wire.is-lit { --thick: 7px; }
+.wiring-wire.is-lit.is-lead { --thick: 24px; }
+.wiring-wire.is-lit.is-cable { --thick: 30px; }
+.wiring-wire.is-lit .wiring-wire-edge { stroke: color-mix(in srgb, var(--accent) 75%, var(--background)); stroke-width: calc(var(--thick) + 9px); }
+.wiring-pin.is-lit { stroke: var(--accent); stroke-width: 3; }
+.wiring-part.is-dim { filter: grayscale(1); opacity: 0.28; }
+.wiring-wire.is-dim, .wiring-pin.is-dim, .wiring-cable.is-dim { filter: grayscale(1); opacity: 0.16; }
+.wiring-cable.is-dim .wiring-wire { filter: none; opacity: 1; }
+
 /* The place a wire would end on, enlarged beside the pointer, with the pin's name */
 .wiring-lens { position: absolute; z-index: 7; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
 .wiring-lens svg { display: block; flex: none; width: 100%; height: auto; aspect-ratio: 1; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 50%; background: var(--background); box-shadow: 0 4px 14px var(--shadow); --far: 1; }

@@ -30,6 +30,8 @@ export interface SupplyNet {
   readonly id: string
   readonly name: string
   readonly loads: readonly NetLoad[]
+  /** The wires that carry it (their keys), a motor's through its driver too. */
+  readonly wires: readonly string[]
   /** What the source is set to; undefined: not set, or the program sets it. */
   readonly set_mV: number | undefined
   /** What is left of it with these loads. */
@@ -65,6 +67,8 @@ export interface SupplyHint {
   readonly text: string
   /** The parts it is about (their keys). */
   readonly parts: readonly string[]
+  /** The supply it is about, where it is about one as a whole. */
+  readonly net?: string
   readonly offer?: VoltageOffer
   /** The pin to wire (its key), where that is what is missing. */
   readonly pin?: string
@@ -273,6 +277,8 @@ export const supplyOf = (ctx: WiringContext, part: BoardPart, parts: readonly Ca
 
   const groups = new Map<string, NetLoad[]>(cables.map((c) => [c.key, []]))
   const join = (id: string, load: NetLoad) => groups.set(id, [...(groups.get(id) ?? []), load])
+  const carriers = new Map<string, string[]>()
+  const carry = (id: string, wire: Wire) => carriers.set(id, [...(carriers.get(id) ?? []), wire.key])
   /** What the motors take from the board's input itself, mA. */
   let motors = 0
   const take = (pin: CanvasPin, supply: string) => {
@@ -283,7 +289,13 @@ export const supplyOf = (ctx: WiringContext, part: BoardPart, parts: readonly Ca
   for (const cable of cables) if (cable.pin.part !== BOARD_PART) take(cable.pin, cable.key)
   for (const wire of wires) {
     const supply = supplyAt(wire.to)
-    if (supply !== undefined) take(wire.from, supply)
+    if (supply !== undefined) { take(wire.from, supply); carry(supply, wire) }
+    if (wire.to.role.kind === 'output') {
+      const { device } = wire.to.role
+      carry(`bridge:${device}`, wire)
+      const { id } = bridgeSupply(device)
+      if (railOf(id)) carry(id, wire)
+    }
     // A motor draws through its driver: one load, whichever of its wires is asked.
     if (wire.to.role.kind === 'output' && wire.from.role.kind === 'motor' && wire.from.role.end === 0) {
       const item = itemOf(wire.from.part)
@@ -312,7 +324,7 @@ export const supplyOf = (ctx: WiringContext, part: BoardPart, parts: readonly Ca
     const set = setOf(bridge === undefined ? id : bridgeSupply(bridge).id)
     const sags = bridge === undefined && set !== undefined && limit !== undefined && mA > limit
     return {
-      id, name: rail?.name ?? (bridge === undefined ? (id === INPUT ? 'Input' : id) : source?.name ?? id), loads, set_mV: set, mV: set === undefined ? undefined : sags ? Math.round((set * limit) / mA) : set, mA,
+      id, name: rail?.name ?? (bridge === undefined ? (id === INPUT ? 'Input' : id) : source?.name ?? id), loads, wires: carriers.get(id) ?? [], set_mV: set, mV: set === undefined ? undefined : sags ? Math.round((set * limit) / mA) : set, mA,
       complete: known.length === loads.length, limit_mA: limit, ...(rail && source ? { regulator: source } : {}), ...(hold && !hold.shared ? { own_mA: hold.mA } : {}), ...(hold?.shared && limit === hold.mA ? { shared: true } : {}),
     }
   })
@@ -339,7 +351,7 @@ export const supplyOf = (ctx: WiringContext, part: BoardPart, parts: readonly Ca
     const off = cable.feed.kind === 'usb' && under.mA > limit_mA
     const sags = under.mA > limit_mA && mohm === 0
     return {
-      id: cable.key, name: feedName(cable.feed), loads, set_mV: mV, ...(off ? { off } : {}), mV: off ? 0 : Math.round(sags ? (mV * limit_mA) / under.mA : under.mV), mA: under.mA, complete: loads.every((l) => l.mA !== undefined), limit_mA, cable,
+      id: cable.key, name: feedName(cable.feed), loads, wires: carriers.get(cable.key) ?? [], set_mV: mV, ...(off ? { off } : {}), mV: off ? 0 : Math.round(sags ? (mV * limit_mA) / under.mA : under.mV), mA: under.mA, complete: loads.every((l) => l.mA !== undefined), limit_mA, cable,
       ...(mAh !== undefined && under.mA > 0 ? { lasts_min: (mAh / under.mA) * 60 } : {}),
     }
   })
@@ -348,7 +360,7 @@ export const supplyOf = (ctx: WiringContext, part: BoardPart, parts: readonly Ca
   for (const net of [...feeding, ...nets]) {
     const devices = net.loads.map((l) => l.device)
     const keys = [...(on(net) ? [BOARD_PART] : []), ...devices.map((d) => partKey(d.id))]
-    const say = (severity: SupplyHint['severity'], text: string, offer?: VoltageOffer) => hints.push({ severity, text, parts: keys, ...(offer ? { offer } : {}) })
+    const say = (severity: SupplyHint['severity'], text: string, offer?: VoltageOffer) => hints.push({ severity, text, parts: keys, net: net.id, ...(offer ? { offer } : {}) })
     const range = overlap(net.loads.map((l) => l.range))
     if (range === 'none') say('error', `${net.name}: ${names(devices)} need different voltages.`)
     else if (range) {
@@ -374,9 +386,9 @@ export const supplyOf = (ctx: WiringContext, part: BoardPart, parts: readonly Ca
     // One that falls by its load says so already.
     else if (takes && net.mV! < takes.min && !(net.limit_mA !== undefined && net.mA > net.limit_mA && net.set_mV! >= takes.min)) say('error', `${net.name} gives ${volts(net.mV!)}: too little for the board (${volts(takes.min)}).`)
     const silent = net.loads.filter((l) => l.mA === undefined).map((l) => l.device)
-    if (silent.length > 0) say('info', `${names(silent)}: the current is not known.`)
+    if (silent.length > 0) hints.push({ severity: 'info', text: `${names(silent)}: the current is not known.`, parts: silent.map((d) => partKey(d.id)) })
   }
-  if (main?.feed.kind === 'usb' && Number.isFinite(asked) && asked > input!.mV) hints.push({ severity: 'warning', text: `The charger has no ${volts(asked)}: it gives ${volts(input!.mV)}.`, parts: [BOARD_PART] })
+  if (main?.feed.kind === 'usb' && Number.isFinite(asked) && asked > input!.mV) hints.push({ severity: 'warning', text: `The charger has no ${volts(asked)}: it gives ${volts(input!.mV)}.`, parts: [BOARD_PART], net: main.key })
   if (inlets.length > 1 && !board.power.sourcePins) hints.push({ severity: 'error', text: 'Feed this board from one side only: nothing on it keeps two apart.', parts: [BOARD_PART] })
   const free = boardItem?.pins.find((p) => feedFits(p, 'supply') || feedFits(p, 'usb'))
   if (!main && free && nets.length > 0) hints.push({ severity: 'info', text: 'Nothing feeds the board yet.', parts: [BOARD_PART], pin: free.key })
@@ -390,7 +402,7 @@ export const supplyOf = (ctx: WiringContext, part: BoardPart, parts: readonly Ca
 
   const taken = (board_mW * 1000) / at_mV
   if (taken > limits.max_mA && ![...feeding, ...nets].some((n) => n.limit_mA !== undefined && n.mA > n.limit_mA)) {
-    hints.push({ severity: activity === 'peak' ? 'warning' : 'error', text: `The board is overloaded: ${amps(taken)} of ${amps(limits.max_mA)}.`, parts: [BOARD_PART] })
+    hints.push({ severity: activity === 'peak' ? 'warning' : 'error', text: `The board is overloaded: ${amps(taken)} of ${amps(limits.max_mA)}.`, parts: [BOARD_PART], ...(main ? { net: main.key } : {}) })
   }
   const order = { error: 0, warning: 1, info: 2 }
   return { nets: [...feeding, ...nets], hints: hints.sort((a, b) => order[a.severity] - order[b.severity]) }

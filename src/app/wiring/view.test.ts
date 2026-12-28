@@ -1,11 +1,38 @@
 import { describe, expect, it } from 'vitest'
 import { seen, servo, withDevices, pinOf, role } from '../../test/wiringScene'
 import { placesOf } from './placement'
-import { choicesOn, connectorsOf, drawingOf, fitting, linkView, namesOf, partAt, pinNear, pinTitle, shareOf, turnOf } from './view'
+import { choicesOn, connectorsOf, drawingOf, fitting, lineOf, lineView, linkView, namesOf, partAt, pinNear, pinTitle, shareOf, turnOf } from './view'
+import { supplyOf } from './supply'
 import { BOARD_PART, pinFit } from './wiring'
 import { dotSize } from './WireView'
 
 const strip = (count: number) => withDevices({ id: 20, type: 'led_strip', name: 'Strip', config: { count } })
+
+describe('the line of a supply', () => {
+  const plugged = withDevices(servo({ pwm_pin: { device: 3, pin: 0 } }))
+
+  it('is its wires with their pins and what they feed, not the signals beside them nor the board', () => {
+    const { ctx, parts, wires } = seen('pcb', plugged)
+    const { nets, hints } = supplyOf(ctx, plugged, parts, wires, 'run')
+    const line = lineOf(nets[0]!, wires)
+    const [load] = wires.filter((w) => w.from.role.kind === 'load')
+    expect([...line.wires]).toEqual([load!.key])
+    expect([...line.pins]).toEqual([load!.from.key, load!.to.key])
+    expect([...line.parts]).toEqual(['d20'])
+    expect(hints[0]!.net).toBe(nets[0]!.id)
+    // The view holds the part, and the pin on the board, not the whole board.
+    const places = placesOf(parts, wires, [])
+    expect(lineView(parts, places, line)).toHaveLength(2)
+  })
+
+  it('of a cable is its pins and the board it feeds', () => {
+    const { parts } = seen('pcb', plugged)
+    const pins = parts[0]!.pins.filter((p) => p.shape === 'xt60')
+    const line = lineOf({ wires: [], cable: { key: 'c', pin: pins[0]!, ground: pins[1]!, feed: { to: { pin: pins[0]!.id }, kind: 'battery' } } }, [])
+    expect([...line.pins]).toEqual(pins.slice(0, 2).map((p) => p.key))
+    expect([...line.parts]).toEqual([BOARD_PART])
+  })
+})
 
 describe('a drawing', () => {
   it('repeats the piece of a strip for every LED, inside its size', () => {

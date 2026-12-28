@@ -50,7 +50,7 @@ export function CableView({ cable, part, plus, minus, places, mV, look, onSelect
   const name = level ? { x: plus.exit.x + by, y: Math.min(plus.exit.y, minus?.exit.y ?? Infinity) - (under ? TURN : 0) - 10 } : { x: side, y: plus.exit.y + by }
   const drawn = (svg: string | undefined) => svg !== undefined && <g transform={`translate(${corner.x} ${corner.y}) scale(${PX})`}><Drawing svg={svg} /></g>
   return (
-    <g className="wiring-cable" onPointerDown={onSelect} onPointerEnter={() => onHover(true)} onPointerLeave={() => onHover(false)}>
+    <g className={`wiring-cable ${look}`} onPointerDown={onSelect} onPointerEnter={() => onHover(true)} onPointerLeave={() => onHover(false)}>
       {lines.map(({ d, kind }) => <path key={kind} className="wiring-wire-hit" d={d} />)}
       {upright && drawn(plug.svg)}
       {lines.map(({ d, kind }) => <WireLine key={kind} d={d} kind={kind} className={className} />)}

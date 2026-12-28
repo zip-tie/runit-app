@@ -128,20 +128,20 @@ function Net({ net, open, onOpen, children }: { net: SupplyNet; open: boolean; o
   )
 }
 
-function Hint({ hint, onShow, onOffer }: { hint: SupplyHint; onShow: () => void; onOffer: (offer: VoltageOffer) => void }) {
+function Hint({ hint, shown, onShow, onOffer }: { hint: SupplyHint; /** Its line is lit on the canvas. */ shown: boolean; onShow: () => void; onOffer: (offer: VoltageOffer) => void }) {
   const Icon = ICONS[hint.severity]
   return (
     <div className={`wiring-hint is-${hint.severity}`}>
       <Icon aria-hidden="true" />
       <span>{hint.text}</span>
-      <Button size="icon-sm" aria-label="Show it on the canvas" title="Show it on the canvas" onClick={onShow}><Crosshair aria-hidden="true" /></Button>
+      <Button size="icon-sm" aria-label="Show it on the canvas" title="Show it on the canvas" aria-pressed={shown} onClick={onShow}><Crosshair aria-hidden="true" /></Button>
       {hint.offer && <Button className="wiring-hint-offer" size="sm" variant="primary" onClick={() => onOffer(hint.offer!)}>Set {volts(hint.offer.mV)}…</Button>}
     </div>
   )
 }
 
 /** The supply of the canvas, simulated in a simple way (supply.ts): each source with its voltage and current, and what is wrong with it. */
-export function SupplyPanel({ state, onShow, onPlug }: { state: WiringState; onShow: (hint: SupplyHint) => void; onPlug: (kind: FeedKind) => void }) {
+export function SupplyPanel({ state, traced, onTrace, onShow, onPlug }: { state: WiringState; /** The supply whose line is lit on the canvas: its card is open. */ traced: string | undefined; onTrace: (net: string | undefined) => void; onShow: (hint: SupplyHint) => void; onPlug: (kind: FeedKind) => void }) {
   const [open, setOpen] = usePersistedFlag('runit.wiring.supply', true)
   const [offer, setOffer] = useState<VoltageOffer | undefined>()
   const { ctx, askCharger } = state
@@ -150,9 +150,8 @@ export function SupplyPanel({ state, onShow, onPlug }: { state: WiringState; onS
   const settings = useRef<HTMLDivElement>(null)
   const picked = state.selectedCable?.key
   useEffect(() => { if (picked) settings.current?.scrollIntoView({ block: 'nearest' }) }, [picked])
-  const [opened, setOpened] = useState<string | undefined>()
   const inside = nets.filter((n) => !n.cable)
-  const hintRow = (hint: SupplyHint) => <Hint key={hint.text} hint={hint} onShow={() => onShow(hint)} onOffer={setOffer} />
+  const hintRow = (hint: SupplyHint) => <Hint key={hint.text} hint={hint} shown={hint.net !== undefined && hint.net === traced} onShow={() => onShow(hint)} onOffer={setOffer} />
   const wrong = hints.filter((h) => h.severity !== 'info').length
   const Chevron = open ? ChevronDown : ChevronRight
   return (
@@ -175,12 +174,12 @@ export function SupplyPanel({ state, onShow, onPlug }: { state: WiringState; onS
             const chosen = picked === cable.key
             return [
               <div key={net.id} ref={chosen ? settings : undefined}>
-                <Net net={net} open={chosen} onOpen={() => state.selectLine(chosen ? undefined : cable.key)}><div className="wiring-net-settings"><FeedSettings feed={cable.feed} net={net} ask={askCharger && cable.pin.part === BOARD_PART ? { offers: offersOf(cable.feed, ctx.board.power.limits.max_mV), choose: askCharger } : undefined} onChange={state.setFeed} /></div></Net>
+                <Net net={net} open={chosen} onOpen={() => onTrace(chosen ? undefined : net.id)}><div className="wiring-net-settings"><FeedSettings feed={cable.feed} net={net} ask={askCharger && cable.pin.part === BOARD_PART ? { offers: offersOf(cable.feed, ctx.board.power.limits.max_mV), choose: askCharger } : undefined} onChange={state.setFeed} /></div></Net>
               </div>,
             ]
           })}
           {inside.length > 0 && <h4>Powers the parts</h4>}
-          {inside.map((net) => <Net key={net.id} net={net} open={opened === net.id} onOpen={() => setOpened(opened === net.id ? undefined : net.id)}>{net.regulator && <RailSettings net={net} state={state} />}</Net>)}
+          {inside.map((net) => <Net key={net.id} net={net} open={traced === net.id} onOpen={() => onTrace(net.id)}>{net.regulator && <RailSettings net={net} state={state} />}</Net>)}
           {hints.filter((h) => h.severity === 'info').map(hintRow)}
         </div>
       )}

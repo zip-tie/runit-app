@@ -1,7 +1,9 @@
 import type { Point, Rect } from '@ui/canvas/geometry'
 import { OUTWARDS } from './pieces'
 import { partRect, pinPoint, PX } from './placement'
-import type { CanvasPart, CanvasPin, PinFit, PinRole } from './wiring'
+import type { SupplyNet } from './supply'
+import { BOARD_PART } from './wiring'
+import type { CanvasPart, CanvasPin, PinFit, PinRole, Wire } from './wiring'
 
 /*
  * What the screen of the device canvas works out, pure: a part's whole drawing, where its names go, what is under a finger and which
@@ -149,6 +151,33 @@ export const linkView = (parts: readonly CanvasPart[], places: Places, pin: Canv
   const to = pinNear(parts, places, at, Infinity, (p) => fits.has(p.key))
   const room = 15 * PX
   return [at, ...(to ? [pinPoint(to, places.get(to.part)!)] : [])].map((p) => ({ x: p.x - room, y: p.y - room, width: 2 * room, height: 2 * room }))
+}
+
+/** The line of a supply: what stays lit on the canvas while the rest is greyed. All by their keys. */
+export interface SupplyLine {
+  readonly wires: ReadonlySet<string>
+  readonly pins: ReadonlySet<string>
+  /** What is fed; the board only where the supply feeds the board itself. */
+  readonly parts: ReadonlySet<string>
+}
+
+export const lineOf = (net: Pick<SupplyNet, 'wires' | 'cable'>, wires: readonly Wire[]): SupplyLine => {
+  const { cable } = net
+  const carrying = wires.filter((w) => net.wires.includes(w.key))
+  return {
+    wires: new Set(net.wires),
+    pins: new Set([...carrying.flatMap((w) => [w.from.key, w.to.key]), ...(cable ? [cable.pin.key, ...(cable.ground ? [cable.ground.key] : [])] : [])]),
+    parts: new Set([...carrying.flatMap((w) => [w.from.part, w.to.part]).filter((key) => key !== BOARD_PART), ...(cable ? [cable.pin.part] : [])]),
+  }
+}
+
+/** What the view goes to for the line of a supply: the parts on it, and round its pins on the others. */
+export const lineView = (parts: readonly CanvasPart[], places: Places, line: SupplyLine): Rect[] => {
+  const room = 8 * PX
+  return parts.flatMap((part) => (line.parts.has(part.key) ? [partRect(part, places.get(part.key)!)] : part.pins.filter((p) => line.pins.has(p.key)).map((pin) => {
+    const { x, y } = pinPoint(pin, places.get(part.key)!)
+    return { x: x - room, y: y - room, width: 2 * room, height: 2 * room }
+  })))
 }
 
 /** The size of a part on the canvas. */
