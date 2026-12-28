@@ -1,13 +1,13 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen } from 'lucide-react'
-import type { CatalogEntry, PackageFile, ServiceCatalog } from '@backend'
+import type { CatalogEntry, ServiceCatalog } from '@backend'
 import { Button, ScreenNote, SegmentedSwitch } from '@ui/components'
 import type { DocsState } from '../docs/useDocs'
 import { cLines } from './cSource'
 import { operationsOf } from './operations'
 import type { Operation } from './operations'
 
-/* What a package's driver does and the C it does it with: a click on an operation goes to its lines. */
+/* What a driver does, a package's or one of the firmware, and the C it does it with: a click on an operation goes to its lines. */
 
 const CodeLines = memo(function CodeLines({ source, marked }: { source: string; marked: number | undefined }) {
   const lines = useMemo(() => cLines(source), [source])
@@ -34,8 +34,7 @@ function OperationRow({ operation, onGo }: { operation: Operation; onGo: (at: No
   )
 }
 
-export function PackageCode({ file, type, catalog, docs }: { file: PackageFile; type: CatalogEntry; catalog: ServiceCatalog; docs: DocsState }) {
-  const { sources } = file
+export function DriverCode({ sources, type, catalog, docs }: { sources: Readonly<Record<string, string>>; type: CatalogEntry; catalog: ServiceCatalog; docs: DocsState }) {
   const names = Object.keys(sources)
   const [name, setName] = useState(names[0])
   // A new object with every click, so that a second one on the same operation goes there again.
@@ -68,10 +67,10 @@ export function PackageCode({ file, type, catalog, docs }: { file: PackageFile; 
       </table>
       <h3 className="package-code-title">Source</h3>
       {name === undefined
-        ? <ScreenNote>There is no source in this package.</ScreenNote>
+        ? <ScreenNote>The app has no source of it.</ScreenNote>
         : (
           <>
-            {names.length > 1 && <SegmentedSwitch className="package-files" label="The file shown" value={name} options={names.map((n) => [n, n] as const)} onChange={(next) => { setName(next); setMarked(undefined); box.current?.scrollTo({ top: 0 }) }} />}
+            {names.length > 1 && <SegmentedSwitch className="package-files" label="The file shown" value={name} options={names.map((n) => [n, n.slice(n.lastIndexOf('/') + 1)] as const)} onChange={(next) => { setName(next); setMarked(undefined); box.current?.scrollTo({ top: 0 }) }} />}
             <div ref={box} className="package-code" tabIndex={0} role="region" aria-label={name}>
               <CodeLines source={sources[name]!} marked={marked?.file === name ? marked.line : undefined} />
             </div>

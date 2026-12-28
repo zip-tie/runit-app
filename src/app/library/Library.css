@@ -79,7 +79,8 @@
 .shell .package-operations .is-link button { height: auto; padding: 0; border: 0; background: none; color: var(--color-blue); font-size: var(--text-sm); }
 .package-operations .is-link { cursor: pointer; }
 .package-operations .is-link:hover { background: var(--hover); }
-.package-files { width: fit-content; max-width: 100%; margin-bottom: 8px; }
+.package-files { flex-wrap: wrap; width: fit-content; max-width: 100%; margin-bottom: 8px; }
+.shell .package-files button { flex: none; padding-inline: 10px; }
 .package-code { position: relative; height: 60vh; overflow: auto; padding: 10px 0; border: 1px solid var(--divider); border-radius: 8px; background: var(--background); color: var(--active); font: var(--text-sm)/1.55 var(--font-mono); tab-size: 2; user-select: text; }
 .code-line { width: max-content; min-width: 100%; min-height: 1.55em; padding-right: 16px; white-space: pre; }
 .code-line::before { content: attr(data-line); position: sticky; left: 0; display: inline-block; width: 46px; margin-right: 14px; padding-right: 8px; background: var(--background); color: var(--muted); text-align: right; user-select: none; }

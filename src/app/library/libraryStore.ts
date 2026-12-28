@@ -27,6 +27,8 @@ export interface LibraryStore {
   readonly remove: (name: string) => Promise<void>
   /** The package with its images: the user's own, else the one the app came with. */
   readonly file: (name: string) => Promise<PackageFile>
+  /** The C of a device type's driver in the firmware, by file name; none for a type it does not have. */
+  readonly driver: (type: string) => Promise<Readonly<Record<string, string>>>
 }
 
 const cameWith = async (path: string): Promise<Uint8Array> => {
@@ -41,6 +43,7 @@ export const libraryStore = (files: OwnFiles = ownFiles, load: (path: string) =>
   let joining = false
   const listeners = new Set<() => void>()
   const read = new Map<string, Promise<PackageFile>>()
+  let drivers: Promise<Readonly<Record<string, Readonly<Record<string, string>>>>> | undefined
 
   const change = (own: ReadonlyMap<string, PackageFile>, problems: readonly string[] = state.problems) => {
     state = { own, problems }
@@ -111,6 +114,11 @@ export const libraryStore = (files: OwnFiles = ownFiles, load: (path: string) =>
         read.set(name, known)
       }
       return known
+    },
+    driver: async (type) => {
+      drivers ??= load('drivers.json').then((bytes) => JSON.parse(new TextDecoder().decode(bytes)) as Readonly<Record<string, Readonly<Record<string, string>>>>)
+      drivers.catch(() => { drivers = undefined })
+      return (await drivers)[type] ?? {}
     },
   }
 }

@@ -5,6 +5,8 @@ import { packageOf } from '../../backend/library/testPackage'
 import { bundledProfiles } from '../devices/profileLibrary'
 import { libraryStore } from './libraryStore'
 import type { OwnFiles } from './ownFiles'
+// @ts-expect-error: a plain module of the build tools, without types
+import { driversOf } from '../../../tools/sync-library.mjs'
 
 const before: ActiveBundle = getRuntimeBundle()
 const utf8 = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
@@ -65,5 +67,24 @@ describe('the library', () => {
     await store.add(packageOf({ version: '2.0.0' }))
     expect((await store.file('anna/fan')).about.version).toBe('2.0.0')
     await expect(store.file('bob/pump')).rejects.toThrow('add its file')
+  })
+
+  it("has the C of the firmware's drivers, read once, and none of a type it does not know", async () => {
+    let reads = 0
+    const store = libraryStore(memory(), async () => { reads++; return utf8({ servo: { 'device_servo.c': 'int x;' } }) })
+    expect(await store.driver('servo')).toEqual({ 'device_servo.c': 'int x;' })
+    expect(await store.driver('fan')).toEqual({})
+    expect(reads).toBe(1)
+  })
+})
+
+describe('the C of the drivers put together', () => {
+  it('is that of each type: the driver first, then its headers, then what is deeper, without the tests', () => {
+    const files = {
+      'soc/device_led/device_led.json': '{"id":"led"}', 'soc/device_led/device_led_ops.h': 'ops', 'soc/device_led/a.c': 'a', 'soc/device_led/device_led.c': 'main',
+      'soc/device_led/effects/e.h': 'e', 'soc/device_led/host_test/test_led.c': 't', 'soc/device_ledger/device_ledger.c': 'other',
+    }
+    expect(driversOf(files)).toEqual({ led: { 'device_led.c': 'main', 'a.c': 'a', 'device_led_ops.h': 'ops', 'effects/e.h': 'e' } })
+    expect(Object.keys(driversOf(files).led)[0]).toBe('device_led.c')
   })
 })

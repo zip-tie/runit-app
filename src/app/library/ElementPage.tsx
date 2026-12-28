@@ -7,13 +7,13 @@ import { NEEDS_BOARD } from '../connection/needsBoard'
 import { driverText, pathTo } from '../docs/docs'
 import { DocsFrame } from '../docs/DocsFrame'
 import { openPage } from '../pages/pages'
+import { DriverCode } from './DriverCode'
 import { ElementPicture } from './ElementPicture'
 import { connectionOf, supplyOf } from './elements'
 import type { LibraryElement } from './elements'
 import { showsPart } from './guideDocument'
 import { GuideView } from './GuideView'
 import { library, useLibraryState } from './libraryStore'
-import { PackageCode } from './PackageCode'
 import { partWithPins } from './partDrawing'
 import { StateBadge } from './StateBadge'
 import type { LibraryScreenProps } from './LibraryScreen'
@@ -39,6 +39,18 @@ const usePackageFile = (name: string | undefined, version: string | undefined): 
   return file
 }
 
+/** The C of a driver in the firmware; a package has its own in its file. */
+const useDriver = (type: string | undefined): Readonly<Record<string, string>> | undefined => {
+  const [sources, setSources] = useState<Readonly<Record<string, string>>>()
+  useEffect(() => {
+    let active = true
+    setSources(undefined)
+    if (type) library.driver(type).then((read) => { if (active) setSources(read) }, () => { if (active) setSources({}) })
+    return () => { active = false }
+  }, [type])
+  return sources
+}
+
 const INSTALL: Readonly<Record<ElementState, string>> = { 'built-in': 'Built in', unknown: 'Install', absent: 'Install', installed: 'Installed', update: 'Update', refused: 'Install again' }
 
 export const removeTitle = (connected: boolean, inUse: boolean): string => (!connected ? NEEDS_BOARD : inUse ? 'Devices on the board are made of it' : 'Remove from the board')
@@ -53,6 +65,8 @@ export function ElementPage({ element, state, docs, board, connected, blocks, on
   const { type, pack } = element
   const { own } = useLibraryState()
   const file = usePackageFile(pack?.name, pack?.version)
+  const driver = useDriver(pack ? undefined : type.id)
+  const sources = pack ? file?.sources : driver
   const [view, setView] = useState<View>('guide')
   const at = stateOf(element, board.on)
   const devices = state.devicesOf(element.id)
@@ -115,7 +129,7 @@ export function ElementPage({ element, state, docs, board, connected, blocks, on
           </div>
         </div>
         <div className="library-bar">
-          {pack && <SegmentedSwitch className="library-views" label="What of the package is shown" value={view} options={VIEWS} onChange={setView} />}
+          <SegmentedSwitch className="library-views" label="What of it is shown" value={view} options={VIEWS} onChange={setView} />
           <ActionRow className="is-inline">
             {chapter && <Button size="sm" title="The page of the docs it is on" onClick={() => docs.open({ page: place!.page }, type.id)}><BookOpen aria-hidden="true" />{chapter.title}</Button>}
             {type.datasheet && <Button size="sm" title={type.datasheet} onClick={() => openPage(type.datasheet!, `Datasheet: ${element.name}`)}><FileText aria-hidden="true" />Datasheet</Button>}
@@ -124,8 +138,8 @@ export function ElementPage({ element, state, docs, board, connected, blocks, on
           </ActionRow>
         </div>
         <Card className="library-text">
-          {pack && view === 'code'
-            ? (file ? <PackageCode key={`${pack.name} ${pack.version}`} file={file} type={type} catalog={state.catalog} docs={docs} /> : <ScreenNote>Reading the package…</ScreenNote>)
+          {view === 'code'
+            ? (sources ? <DriverCode key={`${type.id} ${pack?.version ?? ''}`} sources={sources} type={type} catalog={state.catalog} docs={docs} /> : <ScreenNote>Reading the code…</ScreenNote>)
             : (
               <>
                 {said && text(said.about, 'About')}
