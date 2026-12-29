@@ -103,6 +103,17 @@ export async function fetchBinary(relPath: string): Promise<Uint8Array> {
   return new Uint8Array(await res.arrayBuffer())
 }
 
+/**
+ * Starts the board from its flash. The hard reset of esptool-js 0.7.1 only lets go of RTS (the chip's reset), which nothing holds down
+ * any more, and sets DTR (its boot pin) as it last was, held down: the board would stay in the flasher. So DTR is let go of and RTS
+ * held first.
+ */
+const restart = async (transport: Transport, loader: ESPLoader): Promise<void> => {
+  await transport.setDTR(false)
+  await transport.setRTS(true)
+  await loader.after('hard_reset')
+}
+
 /** Connects over Web Serial, detects the ESP chip, writes the selected firmware image, and hard-resets the board. */
 export async function flashFirmware(req: FlashRequest): Promise<FlashResult> {
   const nav = navigator as unknown as WebSerialNavigator
@@ -216,7 +227,7 @@ export async function flashFirmware(req: FlashRequest): Promise<FlashResult> {
     })
 
     req.onProgress({ stage: 'Resetting board…', fraction: 0.99 })
-    await loader.after('hard_reset')
+    await restart(transport, loader)
     if (lineBuf) {
       req.onLog(lineBuf)
       lineBuf = ''
@@ -226,7 +237,7 @@ export async function flashFirmware(req: FlashRequest): Promise<FlashResult> {
     return { chip: detectedChip, imageLabel }
   } catch (err) {
     try {
-      await loader?.after('hard_reset') // else the board stays in the bootloader
+      if (loader) await restart(transport, loader) // else the board stays in the bootloader
     } catch {
       // The board is unplugged.
     }

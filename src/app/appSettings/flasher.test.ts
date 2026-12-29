@@ -3,10 +3,14 @@ import { flashFirmware } from './flasher'
 import type { FirmwareManifest } from './flasher'
 
 /** The connected chip as esptool-js tells it: `main()` answers a description, `chip.CHIP_NAME` is the name. */
-const board = vi.hoisted(() => ({ name: '', description: '', writeFlash: vi.fn(), after: vi.fn(), disconnect: vi.fn() }))
+const board = vi.hoisted(() => ({ name: '', description: '', writeFlash: vi.fn(), after: vi.fn(), line: vi.fn(), disconnect: vi.fn() }))
 
 vi.mock('esptool-js', () => ({
-  Transport: class { disconnect = board.disconnect },
+  Transport: class {
+    disconnect = board.disconnect
+    setDTR = async (on: boolean) => board.line('DTR', on)
+    setRTS = async (on: boolean) => board.line('RTS', on)
+  },
   ESPLoader: class {
     chip = { CHIP_NAME: board.name }
     main = async () => board.description
@@ -52,6 +56,10 @@ describe('flashFirmware', () => {
     expect(fetched).toEqual([`./firmware/${id}/runIT.bin`])
     expect(board.writeFlash).toHaveBeenCalledOnce()
     expect(done.chip).toBe(name)
+    expect(board.after).toHaveBeenCalledExactlyOnceWith('hard_reset')
+    // The boot pin let go of and the reset held, before the loader lets go of that.
+    expect(board.line.mock.calls).toEqual([['DTR', false], ['RTS', true]])
+    expect(board.line.mock.invocationCallOrder[1]!).toBeLessThan(board.after.mock.invocationCallOrder[0]!)
   })
 
   it('refuses the image of another chip, and starts the board again', async () => {
@@ -61,6 +69,7 @@ describe('flashFirmware', () => {
 
     expect(board.writeFlash).not.toHaveBeenCalled()
     expect(board.after).toHaveBeenCalledExactlyOnceWith('hard_reset')
+    expect(board.line.mock.calls).toEqual([['DTR', false], ['RTS', true]])
     expect(board.disconnect).toHaveBeenCalledOnce()
   })
 })
