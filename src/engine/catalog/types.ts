@@ -143,6 +143,8 @@ export interface Operation {
   readonly command: string
   /** The side of the command the block runs (`cmd_dir_e`): a read fills the outputs, a write drives the device. */
   readonly dir: number
+  /** `dir` by its name. */
+  readonly side: 'read' | 'write'
   /**
    * What the block's state holds in `op`: the u16 `SYS_DEVICE_OP(contract, n)` = `(contract_id << 8) | n` of a contract command, or
    * `SYS_DEVICE_OWN_OP(n)` = `0xFF00 | n` of a device's own command (sys_device.h). Not the command's bare `op` of the descriptor.

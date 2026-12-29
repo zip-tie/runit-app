@@ -188,6 +188,21 @@ describe('Engine', () => {
     expect(state({ red: 256 })).toEqual([['field-invalid', 'red']])
   })
 
+  it('tells a motor and a servo what to do when their block is disabled', () => {
+    const idle = (type: string, variant: string, values: Record<string, number> = {}) => {
+      const { ir, diagnostics } = engine.compile({ variables: [], blocks: [newBlock('b1', type, { variant, device: 9, values })] })
+      if (!ir) return diagnostics.map((d) => d.code)
+      return new DataView(ir.blocks[0]!.state.slice().buffer).getUint16(DEVICE_STATE.idleOp, true)
+    }
+    const [stop, coast, release] = [0xff02, 0xff04, 0xff04]
+    expect([idle('dc_motor', 'speed', { speed_x10: 40 }), idle('dc_motor', 'speed', { speed_x10: 40, idle: coast })]).toEqual([stop, coast])
+    expect([idle('servo', 'position', { value_x10: 90 }), idle('servo', 'position', { value_x10: 90, idle: release })]).toEqual([0, release])
+    // A Stop after Coast would brake: an action leaves the motor as it is unless the user says otherwise.
+    expect([idle('dc_motor', 'coast'), idle('dc_motor', 'brake', { idle: coast })]).toEqual([0, coast])
+    // The board refuses a reading with one.
+    expect([idle('dc_motor', 'get_current'), idle('dc_motor', 'get_output', { idle: coast }), idle('hbridge', 'get_current', { channel: 0, idle: 0x0501 })]).toEqual([0, 0, 0])
+  })
+
   it('takes only a whole array of numbers for the colours of the LEDs', () => {
     const value = (id: string, type: 'u8' | 'str', count: number) => ({ id, kind: 'value' as const, name: id, type, count })
     const variables = [value('red', 'u8', 4), value('one', 'u8', 1), value('text', 'str', 8), { id: 'folder', kind: 'folder' as const, name: 'folder', children: [value('r', 'u8', 1)] }]

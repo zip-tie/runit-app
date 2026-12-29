@@ -378,7 +378,7 @@ const resolveOperation = (
   })
   const row = withRow && operationRow(side, sideName === 'read', withRow.rising, argOverrides, returnOverrides, enums)
   if (typeof row === 'string') return row
-  return { operation: { source, of, command: commandId, dir, value, ...(row ? { row } : {}) }, fields, outputs: outputsOfReturns(sideName === 'read' ? returnsWithoutKey(side) : side.returns, returnOverrides) }
+  return { operation: { source, of, command: commandId, dir, side: sideName, value, ...(row ? { row } : {}) }, fields, outputs: outputsOfReturns(sideName === 'read' ? returnsWithoutKey(side) : side.returns, returnOverrides) }
 }
 
 const category = (v: unknown): Category => {
