@@ -19,6 +19,8 @@ function makeFakePlatform() {
     answerHello: boolean
     /** The session is open at the board. */
     open: boolean
+    /** The board ends the connection after a SYS BYE. */
+    leaves: boolean
   }[] = []
 
   const sendToLink = (ch: (typeof channels)[number], characteristic: number, frame: Uint8Array) => {
@@ -33,6 +35,12 @@ function makeFakePlatform() {
       return (frame && decodeHello(defs, frame)) ?? []
     })
 
+  const bye = catalog.command(catalog.service('SYS'), 'BYE')
+  const isBye = (bytes: Uint8Array): boolean => {
+    const frame = decodeFrame(defs, bytes)
+    return frame?.kind === defs.kind.request && frame.key === defs.keys.sys && frame.data[0] === defs.dir.write && frame.data[1] === bye.op
+  }
+
   const platform: BlePlatform = {
     available: true,
     requestDevice: vi.fn(async () => ({ id: 'b1', name: 'Board' })),
@@ -44,6 +52,7 @@ function makeFakePlatform() {
         close: vi.fn(async () => {}),
         answerHello: true,
         open: false,
+        leaves: true,
       }
       channels.push(ch)
 
@@ -74,6 +83,7 @@ function makeFakePlatform() {
                   defs.gatt.session,
                   encodeFrame(defs, { kind: defs.kind.answer, src: 1, key: frame.key, seq: frame.seq }, new Uint8Array([0xde, 0xad])),
                 )
+                if (isBye(bytes) && ch.leaves) ch.handlers.onClosed('The board disconnected.')
               })
             }
           }
@@ -84,7 +94,7 @@ function makeFakePlatform() {
     }),
   }
 
-  return { defs, platform, channels, sendToLink, boardHello, hellos }
+  return { defs, platform, channels, sendToLink, boardHello, hellos, isBye }
 }
 
 describe('RunitLink', () => {
@@ -233,6 +243,59 @@ describe('RunitLink', () => {
     const decodedLast = decodeFrame(fake.defs, lastFrame)!
     expect(decodedLast.kind).toBe(fake.defs.kind.control)
     expect(decodedLast.data[0]).toBe(fake.defs.control.noSession)
+  })
+
+  it('says goodbye after a change of the table and opens the link again, on a platform that holds it', async () => {
+    const fake = makeFakePlatform()
+    const link = new RunitLink({ ...fake.platform, holdsTable: true }, options)
+    await link.connect(device)
+    await link.setDeadman(1000)
+    await link.changeTable(() => link.request({ key: 99, body: new Uint8Array([1]) }))
+
+    // A goodbye, not a NO_SESSION: that one ends the session as a lost link does, and the board goes into its safe state.
+    const [first, second] = fake.channels
+    expect(fake.isBye(first!.written.at(-1)!)).toBe(true)
+    expect(first!.close).not.toHaveBeenCalled()
+    expect(link.state).toBe('connected')
+    // The goodbye turned the dead-man off: it is as it was.
+    expect(link.session?.deadmanMs).toBe(1000)
+    expect(decodeFrame(fake.defs, second!.written.at(-1)!)!.key).toBe(fake.defs.keys.sys)
+    await link.disconnect()
+  })
+
+  it('opens the link again itself when the board does not end the connection', async () => {
+    vi.useFakeTimers()
+    const fake = makeFakePlatform()
+    const link = new RunitLink({ ...fake.platform, holdsTable: true }, options)
+    await link.connect(device)
+    fake.channels[0]!.leaves = false
+    const changed = link.changeTable(async () => undefined)
+    await vi.advanceTimersByTimeAsync(1000)
+    await changed
+    expect(fake.channels[0]!.close).toHaveBeenCalledTimes(1)
+    expect(fake.channels).toHaveLength(2)
+    expect(link.state).toBe('connected')
+    await link.disconnect()
+    vi.useRealTimers()
+  })
+
+  it('opens the link again when the change of the table failed half way, and says why it failed', async () => {
+    const fake = makeFakePlatform()
+    const link = new RunitLink({ ...fake.platform, holdsTable: true }, options)
+    await link.connect(device)
+    await expect(link.changeTable(() => Promise.reject(new Error('refused')))).rejects.toThrow('refused')
+    expect(fake.channels).toHaveLength(2)
+    expect(link.state).toBe('connected')
+    await link.disconnect()
+  })
+
+  it('keeps the link through a change of the table on any other platform', async () => {
+    const fake = makeFakePlatform()
+    const link = new RunitLink(fake.platform, options)
+    await link.connect(device)
+    await link.changeTable(async () => undefined)
+    expect(fake.channels).toHaveLength(1)
+    await link.disconnect()
   })
 
   it('does not let a stale reopenSession() failure recycle a newer connection', async () => {

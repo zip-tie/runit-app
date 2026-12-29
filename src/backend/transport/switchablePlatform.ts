@@ -31,6 +31,10 @@ export class SwitchablePlatform implements BlePlatform {
     return this.active.simulated === true
   }
 
+  get holdsTable(): boolean {
+    return this.active.holdsTable === true
+  }
+
   requestDevice(): Promise<BleDeviceRef> {
     return this.active.requestDevice()
   }

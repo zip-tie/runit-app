@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { bundledLinkDefinitions } from '../definitions'
 import type { OpenSpec } from './types'
 import { WebBluetoothPlatform } from './webBluetooth'
@@ -103,6 +103,26 @@ describe('WebBluetoothPlatform', () => {
     await Promise.all([channel.write(filled(512, 1)), channel.write(filled(512, 2))])
 
     expect(sessionChar.written.map((p) => [p[0], p[1]])).toEqual([[FIRST, 1], [LAST | 1, 1], [FIRST, 2], [LAST | 1, 2]])
+  })
+
+  it('drops a connection whose services never come, so the next attempt starts a new one', async () => {
+    vi.useFakeTimers()
+    try {
+      const gatt = { connected: false, connects: 0, async connect() { this.connected = true; this.connects++; return this }, disconnect() { this.connected = false }, getPrimaryService: () => new Promise(() => undefined) }
+      const device = Object.assign(new Target(), { id: 'b1', gatt })
+      const platform = new WebBluetoothPlatform(defs, { requestDevice: async () => device } as unknown as WebBluetooth)
+      const ref = await platform.requestDevice()
+      const open = () => platform.open(ref, spec, { onFrame: () => undefined, onDropped: () => undefined, onClosed: () => undefined })
+      for (const attempt of [1, 2]) {
+        const failed = expect(open()).rejects.toThrow('did not tell its services')
+        await vi.advanceTimersByTimeAsync(10_000)
+        await failed
+        expect(gatt.connected).toBe(false)
+        expect(gatt.connects).toBe(attempt)
+      }
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('gives up a frame when the link closes between its packets', async () => {

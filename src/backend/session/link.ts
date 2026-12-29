@@ -36,7 +36,8 @@ export const DEADMAN_COMMANDS = { service: 'SYS', set: 'DEADMAN', timeout: 'time
  *     `disconnect()`. A request on the wire when it drops fails `link-lost` (it may have run); one given while the link comes back
  *     waits for it, up to `waitForLinkMs`.
  *   - A write that fails recycles the link, and so do requests that stop being answered (`stallAfter` timeouts in a row): after
- *     a GATT change the OS invalidates the handles and reports no disconnect.
+ *     a GATT change the OS invalidates the handles and reports no disconnect. A change the app makes itself goes through
+ *     `changeTable`, which opens the link again before anything else is sent.
  */
 
 const DEFAULT_RECONNECT: ReconnectPolicy = { delaysMs: [0, 100, 250, 500, 1000, 2000], maxAttempts: Number.POSITIVE_INFINITY, openTimeoutMs: 10_000 }
@@ -45,6 +46,11 @@ const DEFAULT_RECONNECT: ReconnectPolicy = { delaysMs: [0, 100, 250, 500, 1000, 
 const HELLO_RETRY_MS = 500
 /** `disconnect()` waits at most this long for its NO_SESSION to be written: a link that hangs still closes. */
 const BYE_WAIT_MS = 300
+
+/** The board answers SYS BYE and then ends the connection, each within this time. */
+const BOARD_LEAVES_MS = 500
+/** How long the board has to be back after its table changed. */
+const TABLE_BACK_MS = 30_000
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -191,9 +197,33 @@ export class RunitLink {
     await channel?.close().catch(() => undefined)
   }
 
-  /** Drops the link and opens it again at once: the board changed its GATT table and the OS may have dropped every handle. */
-  reopen(): void {
-    this.recycle('The link was reopened.')
+  /**
+   * Runs `work`, which changes the board's Bluetooth services, and resolves when the link can be used again. On a platform that
+   * holds the board's table the link is opened again after it, so nothing is sent on a handle that is gone. The board applies its
+   * changes a moment after the last one, or when the client leaves: `work` sends all of them together, to change the table once.
+   */
+  async changeTable(work: () => Promise<unknown>): Promise<void> {
+    try {
+      await work()
+    } finally {
+      if (this.platform.holdsTable && this.policy && this.channel) await this.openAgain()
+    }
+  }
+
+  /** Leaves the board (SYS BYE: its session ends as a goodbye, not a lost link) and comes back, the dead-man as it was. */
+  private async openAgain(): Promise<void> {
+    const { channel, sessionInfo } = this
+    // The board ends the connection, not this side: Windows keeps one its app let go for 3 s, and nothing opens until then.
+    let off: (() => void) | undefined
+    const gone = new Promise<void>((resolve) => { off = this.onStatus(() => { if (this.channel !== channel) resolve() }) })
+    const bye = serviceCall(this.catalog, DEADMAN_COMMANDS.service, 'BYE')
+    await this.commands.request(bye.request, { label: bye.label, timeoutMs: BOARD_LEAVES_MS }).catch(() => undefined)
+    await Promise.race([gone, sleep(BOARD_LEAVES_MS)])
+    off?.()
+    if (this.channel === channel) this.recycle('The board changed its Bluetooth services.')
+    await this.whenConnected(TABLE_BACK_MS)
+    const deadman = sessionInfo?.deadmanMs ?? 0
+    if (this.sessionInfo && this.sessionInfo.deadmanMs !== deadman) await this.setDeadman(deadman)
   }
 
   async close(): Promise<void> {

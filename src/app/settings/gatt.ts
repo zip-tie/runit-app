@@ -10,8 +10,8 @@ import workspaceSpec from '../ui-specs/workspace.json'
  * only the UUID they share.
  *
  *   record   the frames of the settings record: one PROVIDER CREATE per way (the table is built again from it)
- *   apply    what changes the board now: every way added to it removed, then the project's created; the board drops the
- *            Bluetooth link for a moment when a client is connected
+ *   apply    what changes the board now: every way added to it removed, then the project's created, all in one
+ *            go (`RunitLink.changeTable`: over Bluetooth the link is opened again after it)
  *   table    BLE LIST: the table as the board has it, to show it and to compare it with the project
  */
 

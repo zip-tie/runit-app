@@ -98,12 +98,25 @@ const connectSeen = async (device: Device, gatt: GattServer): Promise<GattServer
   }
 }
 
-/** Connects (when not connected) and takes the characteristics of `service`; a failure leaves the board disconnected. */
+/** The services of a connected board are read within this time (about 1 s), or never: Windows may lose the question. */
+const DISCOVER_MS = 6000
+
+/** `work`, or a failure after `ms`. */
+const within = <T>(work: Promise<T>, ms: number, message: string): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms) })
+  return Promise.race([work, late]).finally(() => clearTimeout(timer))
+}
+
+/**
+ * Connects (when not connected) and takes the characteristics of `service`; a failure leaves the board disconnected, also one
+ * that says nothing: a connection kept would be used, and hang, at every later attempt.
+ */
 const discover = async (device: Device, service: number, connect: (gatt: GattServer) => Promise<GattServer>): Promise<Characteristic[]> => {
   const gatt = device.gatt!
   try {
     const server = gatt.connected ? gatt : await connect(gatt)
-    return await (await server.getPrimaryService(service)).getCharacteristics()
+    return await within(server.getPrimaryService(service).then((s) => s.getCharacteristics()), DISCOVER_MS, 'The board did not tell its services.')
   } catch (error) {
     if (gatt.connected) gatt.disconnect()
     throw error
@@ -123,6 +136,7 @@ export interface WebBluetoothOptions {
 }
 
 export class WebBluetoothPlatform implements BlePlatform {
+  readonly holdsTable = true
   private readonly devices = new Map<string, Device>()
   private readonly find?: (ref: BleDeviceRef) => Promise<BleDeviceRef | undefined>
 

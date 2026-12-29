@@ -176,10 +176,11 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: B
   const editSettings = useCallback((change: (s: ProjectSettings) => ProjectSettings, key?: string) =>
     project.edit((p) => ({ ...p, settings: change(p.settings) }), key), [project])
 
-  /** Sends commands in order; the section is read back after, so the forms show what the board took. */
-  const send = useCallback(async (key: string, calls: readonly ServiceCall[], section: SettingSection) => {
+  /** Sends commands in order, `table` first (they change the Bluetooth services); the section is read back after, so the forms show what the board took. */
+  const send = useCallback(async (key: string, calls: readonly ServiceCall[], section: SettingSection, table: readonly ServiceCall[] = []) => {
     setBusy(key)
     try {
+      if (table.length > 0) await link.changeTable(() => Promise.all(table.map((c) => services.send(c))))
       for (const c of calls) await services.send(c)
       setError(key, undefined)
     } catch (failure) {
@@ -190,7 +191,7 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: B
       setBusy(undefined)
     }
     await readSection(section, false)
-  }, [services, readSection, onError])
+  }, [link, services, readSection, onError])
 
   /** What the project's channels need of the data matrix, those not on the board (`at`, with `made` just created) left out. */
   const wantedLinks = (channels: readonly RoutedChannel[], made: readonly RoutedChannel[], at = live): MatrixLink[] => {
@@ -291,13 +292,11 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: B
         onError?.(problems[0]!)
         return
       }
-      // Making the channels again drops the Bluetooth link: not for a change of what they carry alone.
+      // Making the channels again opens the Bluetooth link again: not for a change of what they carry alone.
       const again = !live.gatt || !sameGatt(settings.gatt, live.gatt)
-      const calls = [
-        ...(again ? gattApply(link.defs, services.catalog, live.bleProviders, settings.gatt) : []),
-        ...routesApply(bluetoothChannels(settings), settings.mqttChannels ?? [], again ? live.bleProviders : undefined),
-      ]
-      void send(section.service.id, calls, section).then(() => onAfter?.())
+      const table = again ? gattApply(link.defs, services.catalog, live.bleProviders, settings.gatt) : []
+      const routes = routesApply(bluetoothChannels(settings), settings.mqttChannels ?? [], again ? live.bleProviders : undefined)
+      void send(section.service.id, routes, section, table).then(() => onAfter?.())
     },
     dropGatt: () => editSettings(({ gatt: _, ...s }) => s),
 

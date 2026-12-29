@@ -122,7 +122,8 @@ describe('boardSync', () => {
       if (['PROVIDER', 'SESSION'].some((id) => catalog.service(id).key === req.key)) return new Uint8Array(1) // none of them
       return new Uint8Array(opts?.label === 'SYS SAFE' ? 5 : 2)
     })
-    const link = { defs, catalog, state: 'connected', request } as unknown as RunitLink
+    const changeTable = vi.fn((work: () => Promise<unknown>) => work())
+    const link = { defs, catalog, state: 'connected', request, changeTable } as unknown as RunitLink
     const gatt = [{ uuid: 0xee00, characteristics: [{ provider: 16, chr: 0xee01, framed: false, name: '', carries: [defs.keys.log!] }] }]
     const devices = [{ id: 40, type: 'pca9685', name: 'PWM', config: { i2c_bus: 1 } }]
 
@@ -132,6 +133,9 @@ describe('boardSync', () => {
     expect(made).toBeGreaterThanOrEqual(0)
     expect(device).toBeGreaterThan(made!)
     expect(carried).toBe(run.length - 1)
+    // The channels are made while the link knows the table changes, and once.
+    expect(changeTable).toHaveBeenCalledTimes(1)
+    expect(run.filter((id) => id === catalog.service('BLE').recordId)).toHaveLength(1)
   })
 
   it('identifies stale records without ever touching boot list, user actions or Wi-Fi/MQTT records', () => {

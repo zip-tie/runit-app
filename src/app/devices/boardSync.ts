@@ -2,7 +2,7 @@ import { createEngine } from '@engine'
 import type { LoadFrame } from '@engine'
 import { ACTIONS_COMMANDS, BoardLinks, bundledEnumValue, deviceCall, frameImage, lifecycleOf, linkFrames, linksRecordId, listRecords, onboardActionIds, PROVIDER_COMMANDS, readRecord, recordMaxBytes, removeRecord, requestFrame, runRecord, serviceCall, Services, storeRecord } from '@backend'
 import type { LinkDefinitions, RunitLink, ServiceCatalog } from '@backend'
-import type { BoardPart, BoardView } from '../project/projectFile'
+import type { BoardPart, BoardView, ProjectSettings } from '../project/projectFile'
 import { projectDiagnostics } from '../code/useBlocks'
 import { customProviders, removeProviders } from '../settings/customProviders'
 import { gattProblems } from '../settings/gatt'
@@ -282,6 +282,24 @@ export const sweepBoard = async (link: RunitLink, catalog: ServiceCatalog): Prom
 }
 
 /**
+ * The Bluetooth and MQTT providers of the last Write go, as the project's records create its own. Its Bluetooth channels are made
+ * in the same go: the board changes its table once, and the link is opened again only once (`changeTable`). Gives the record of
+ * `sections` that was run for it.
+ */
+const remakeChannels = async (link: RunitLink, catalog: ServiceCatalog, settings: ProjectSettings, sections: readonly Section[]): Promise<Section | undefined> => {
+  if (!settings.gatt && !settings.mqttChannels) return undefined
+  const { data } = await new Services(link, catalog).call(PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.list)
+  const remove = (kind: 'ble' | 'mqtt') => removeProviders(catalog, customProviders(catalog, data, kind).map((p) => p.provider))
+    .map((call) => link.request(call.request, { label: 'provider REMOVE' }))
+  if (settings.mqttChannels) await Promise.all(remove('mqtt'))
+  if (!settings.gatt) return undefined
+  const made = sections.find((s) => s.id === catalog.service('BLE').recordId)
+  if (!made && customProviders(catalog, data, 'ble').length === 0) return undefined
+  await link.changeTable(() => Promise.all([...remove('ble'), ...(made ? [runRecord(link, catalog, made.id, true)] : [])]))
+  return made
+}
+
+/**
  * Writes what the project puts on the board of `view`: the devices, the settings, the VM program (autorun at boot), the
  * actions and the links it makes. `packages`: what the board needs so that it knows the types of the devices. Resolves with a line for
  * the user.
@@ -312,14 +330,6 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
   // With no device of theirs left the packages can be replaced; the records below make the new ones.
   await install?.run((share) => onProgress?.({ step: 'Packages', done: Math.round(100 * share), total: 100 }))
 
-  // The Bluetooth and MQTT providers of the last Write go before this project's records create its own.
-  const kinds = [...(view.settings.gatt ? ['ble'] as const : []), ...(view.settings.mqttChannels ? ['mqtt'] as const : [])]
-  if (kinds.length > 0) {
-    const { data } = await new Services(link, catalog).call(PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.list)
-    const have = kinds.flatMap((kind) => customProviders(catalog, data, kind)).map((p) => p.provider)
-    for (const call of removeProviders(catalog, have)) await link.request(call.request, { label: 'provider REMOVE' })
-  }
-
   // Stored in writePlan's order: a Write cut off anywhere leaves the profile only, never two projects mixed.
   const ids = await listRecords(link, catalog)
   const linksBefore = ids.includes(linksRecordId()) ? await readRecord(link, catalog, linksRecordId()) : []
@@ -335,7 +345,10 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
   }
 
   const totalRun = sections.length + program.sections.length
+  onProgress?.({ step: 'Settings and devices', done: 0, total: totalRun })
+  const channels = await remakeChannels(link, catalog, view.settings, sections)
   for (const [i, section] of sections.entries()) {
+    if (section === channels) continue
     onProgress?.({ step: 'Settings and devices', done: i, total: totalRun })
     await runRecord(link, catalog, section.id, true)
   }
