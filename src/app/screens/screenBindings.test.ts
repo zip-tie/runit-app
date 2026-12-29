@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createEngine, type Project } from '@engine'
 import {
-  bindingLimits, bindingProblems, defaultBindMode, formatSlotSeconds, hasScreens, listScreenSources, programScreens, renumberSources, screenBindingCalls, screenSourceLabel, sourceKey,
-  sourceLiveKey, sourcesOf,
+  bindingLimits, bindingProblems, defaultBindMode, formatSlotSeconds, hasScreens, listScreenSources, missingScreensNote, programScreens, renumberSources, screenBindingCalls, screenSourceLabel, sourceKey,
+  sourceLiveKey, sourcesOf, withoutScreens,
 } from './screenBindings'
 import type { ScreenSource } from './screenBindings'
 import type { ProjectScreens } from './screens'
@@ -27,6 +27,23 @@ describe('screenBindings', () => {
     expect(hasScreens({ id: 0 })).toBe(false)
     expect(hasScreens({ id: 3 })).toBe(true)
     expect(hasScreens(undefined)).toBe(true)
+  })
+
+  it('leaves out the screens of a board that has none, not those of one that is not reached', async () => {
+    const [own, bare, away, silent] = [{ screens: undefined }, ...[2, 3, 4].map((board) => ({ screens: undefined, board, name: `Board ${board}` }))]
+    const answers = new Map<number | undefined, () => Promise<unknown>>([
+      [undefined, async () => ({ id: 1 })], [2, async () => ({ id: 0 })], [3, async () => undefined], [4, () => Promise.reject(new Error('no answer'))],
+    ])
+
+    expect(await withoutScreens([own!, bare!, away!, silent!], ({ board }) => answers.get(board)!())).toEqual([bare])
+  })
+
+  it('says which board has no screens, and what to do', () => {
+    const other = { screens: undefined, board: 2, name: 'Pump' }
+
+    expect(missingScreensNote([])).toBeUndefined()
+    expect(missingScreensNote([other])?.text).toBe('No screens on Pump yet: write them there, then run again')
+    expect(missingScreensNote([{ screens: undefined }, other])?.text).toBe('The screens are not on the board: Write sends them')
   })
 
   it('selects default bind mode, generates unique source keys and exposes firmware binding limits', () => {

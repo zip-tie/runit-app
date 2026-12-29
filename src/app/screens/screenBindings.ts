@@ -386,6 +386,25 @@ export const compileTemplatePayload = (
 export const hasScreens = (answer: unknown): boolean => (answer as { readonly id?: unknown } | null | undefined)?.id !== 0
 
 /**
+ * Those of `targets` whose board has no screens. `ask`: what `SCREEN SHOWN` answers on a target's board; a board that is not
+ * reached counts as one that has them, as its values are sent once it is.
+ */
+export const withoutScreens = async (targets: readonly BoundScreens[], ask: (target: BoundScreens) => Promise<unknown>): Promise<BoundScreens[]> => {
+  const have = await Promise.all(targets.map((target) => ask(target).then(hasScreens, () => true)))
+  return targets.filter((_, i) => !have[i])
+}
+
+/** What the toolbar says of the screens (`missing`) a running program sets nothing on, as their boards do not have them. */
+export const missingScreensNote = (missing: readonly BoundScreens[]): { readonly text: string; readonly title: string } | undefined => {
+  if (missing.length === 0) return undefined
+  if (missing.some((target) => target.board === undefined)) {
+    return { text: 'The screens are not on the board: Write sends them', title: 'The board does not have the screens of the project, so the program sets nothing on them: Write sends them' }
+  }
+  const names = missing.map((target) => target.name).join(', ')
+  return { text: `No screens on ${names} yet: write them there, then run again`, title: `The screens of the project are not on ${names}, so this program sets nothing on them. Write them there, then run this program again.` }
+}
+
+/**
  * Builds all `VM_SCREEN` (`BIND` and `BIND_TEMPLATE`) service calls of a program compiled as `result` for the screens it sets
  * (`targets`, `BoundScreens`): a template only when all its slots are that program's (`screenProblems` says when they are not).
  */
