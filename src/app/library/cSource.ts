@@ -41,10 +41,10 @@ export const cLines = (source: string): CToken[][] => {
 
 /**
  * The line (from 1) where a driver answers a side of the operation `symbol` (`CONTRACT_SENSOR_OP_VALUE`): its handler
- * (`OP_DECLARE_READ(CONTRACT_SENSOR, OP_VALUE)`), else its row in the driver's table (`OP_ENTRY_R(...)`), which may take the firmware's.
+ * (`OP_DECLARE_READ(CONTRACT_SENSOR, OP_VALUE)`, `OP_DECLARE_READ_OUT(...)`), else its row in the driver's table (`OP_ENTRY_R(...)`), which may take the firmware's.
  */
 export const lineOfOperation = (source: string, symbol: string, side: Side): number | undefined => {
-  const [handler, row] = side === 'read' ? ['READ', '_R'] : ['WRITE', '_W']
+  const [handler, row] = side === 'read' ? ['READ(?:_OUT)?', '_R'] : ['WRITE', '_W']
   const find = (macro: string) => [...source.matchAll(new RegExp(String.raw`\b${macro}\(\s*(\w+)\s*,\s*(\w+)`, 'g'))].find(([, owner, op]) => `${owner}_${op}` === symbol)?.index
   const at = find(`OP_DECLARE_${handler}`) ?? find(`OP_ENTRY(?:${row})?`)
   return at === undefined ? undefined : source.slice(0, at).split('\n').length

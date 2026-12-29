@@ -29,6 +29,10 @@ describe('lineOfOperation', () => {
     expect([lineOfOperation(source, 'CONTRACT_IO_OP_VOLTAGE', 'read'), lineOfOperation(source, 'CONTRACT_IO_OP_VOLTAGE', 'write')]).toEqual([1, 3])
   })
 
+  it('is the handler that writes the bytes of its answer itself', () => {
+    expect(lineOfOperation('\nOP_DECLARE_READ_OUT(CONTRACT_PD, OP_OPTIONS) {\n}\nOP_ENTRY_R(CONTRACT_PD, OP_OPTIONS),', 'CONTRACT_PD_OP_OPTIONS', 'read')).toBe(2)
+  })
+
   it('is the row of the table where the driver has no handler of its own', () => {
     expect(lineOfOperation(source, 'CONTRACT_IO_OP_VOLTAGES', 'read')).toBe(6)
     expect(lineOfOperation(source, 'CONTRACT_IO_OP_VOLTAGES', 'write')).toBeUndefined()
