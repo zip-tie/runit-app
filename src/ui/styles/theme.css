@@ -54,6 +54,7 @@
   --accent-second: var(--color-blue);
   /* What is selected on a canvas: its blocks and wires have orange of their own. */
   --selection: #0e86d4;
+  --selection-hover: #0b6eb0;
   /* A board that is not the connected one: its frame, its tab and its mark. */
   --other-board: var(--color-blue);
   /* A board's profile is open instead of a project. */
@@ -173,6 +174,7 @@
   --accent-hover: #a14c0c;
   --on-accent: #ffffff;
   --selection: #0078d4;
+  --selection-hover: #0063b1;
   --warn: #94760a;
   --shadow: #0002;
   --canvas-dot: #e2e5eb;
@@ -216,11 +218,7 @@
 :root.accent-blue,
 :root.accent-blue .shell {
   --accent: var(--selection);
-  --accent-hover: #0b6eb0;
+  --accent-hover: var(--selection-hover);
   --on-accent: #ffffff;
   --other-board: var(--color-orange);
-}
-:root.accent-blue.theme-light,
-:root.accent-blue .shell.theme-light {
-  --accent-hover: #0063b1;
 }

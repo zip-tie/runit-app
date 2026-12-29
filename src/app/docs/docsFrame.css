@@ -1,5 +1,7 @@
 /* The docs' own styles (docs.css) in the app's colours. They are made for a page of their own, larger than the app's screens. */
 html:root { --bg: var(--background); --bg-2: var(--panel); --surface: var(--panel); --border: var(--divider); --line: var(--icon); --text: var(--active); --link: var(--accent-second); --mono: var(--font-mono); scrollbar-color: var(--grip) transparent; }
+/* Code as the library shows it, the lamps of a simulation as what works. */
+html:root { --code-bg: var(--terminal-bg); --code: var(--active); --c-comment: var(--syntax-comment); --c-string: var(--syntax-string); --c-number: var(--syntax-number); --c-keyword: var(--syntax-keyword); --c-control: var(--syntax-macro); --c-type: var(--syntax-type); --c-function: var(--syntax-function); --c-constant: var(--syntax-keyword); --c-name: var(--active); --lamp: var(--ok); }
 body { display: flow-root; background: transparent; font-family: var(--font-sans); }
 main { zoom: .84; padding: 28px 34px 60px; }
 .is-part { scrollbar-width: none; }
