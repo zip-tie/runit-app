@@ -13,6 +13,10 @@ import path from 'node:path'
 
 const CONNECT_MS = 20_000
 const ERASED = 0xff
+/** A line on which nothing was sent for this long after a write gets something empty (`nudged`). */
+const NUDGE_MS = 50
+/** What the board takes for nothing on each line: the border of a frame, an empty line. */
+const NOTHING = { console: Uint8Array.of(0), hardware: Uint8Array.of(0x0a) }
 
 const NOT_BUILT = 'The simulated board is not built. In runit-esp run: python tests/qemu/run.py'
 const NO_QEMU = 'QEMU is not installed. In an ESP-IDF shell run: python $IDF_PATH/tools/idf_tools.py install qemu-xtensa, then build the simulated board again.'
@@ -38,11 +42,25 @@ const listen = () => new Promise((resolve, reject) => {
 })
 
 /**
+ * The write of a serial line. QEMU's UARTs now and then keep the last bytes they took until one more comes, so a command would
+ * wait for the next one: `nothing` follows the last write.
+ */
+export const nudged = (socket, nothing) => {
+  let timer
+  socket.once('close', () => clearTimeout(timer))
+  return (data, done) => {
+    clearTimeout(timer)
+    timer = setTimeout(() => socket.write(nothing), NUDGE_MS)
+    socket.write(data, done)
+  }
+}
+
+/**
  * `buildDir`: the QEMU build of runit-esp; `flashFile`: where the board's flash is kept. `onData(line, bytes)`: from a serial line,
  * 'console' or 'hardware'; `onClosed(reason)`: the board went off by itself.
  */
 export const createSimBoard = ({ buildDir, flashFile, onData, onClosed }) => {
-  /** The board that is on: its process and its lines, or the promise of them while it starts. */
+  /** The board that is on: its process and the writes of its lines, or the promise of them while it starts. */
   let on
   let starting
 
@@ -61,7 +79,8 @@ export const createSimBoard = ({ buildDir, flashFile, onData, onClosed }) => {
     const put = { flash: flashFile, efuse: path.join(buildDir, twin.efuse), console: console_.port, hardware: hardware.port }
     const args = twin.args.map((arg) => arg.replace(/\{(\w+)\}/g, (_, name) => String(put[name])))
     const qemu = spawn(twin.qemu, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
-    const board = { qemu, lines: undefined }
+    const board = { qemu, write: undefined }
+    let lines
     // The board's clock runs on while a busy computer keeps the emulator waiting, and its watchdogs then report what is no fault.
     try { if (qemu.pid) os.setPriority(qemu.pid, os.constants.priority.PRIORITY_ABOVE_NORMAL) } catch { /* as it was started */ }
     let said = ''
@@ -75,7 +94,8 @@ export const createSimBoard = ({ buildDir, flashFile, onData, onClosed }) => {
     })
     try {
       const [first, second] = await Promise.race([Promise.all([console_.line, hardware.line]), failed])
-      board.lines = { console: first, hardware: second }
+      lines = { console: first, hardware: second }
+      board.write = { console: nudged(first, NOTHING.console), hardware: nudged(second, NOTHING.hardware) }
     } catch (error) {
       qemu.kill()
       throw error
@@ -86,9 +106,9 @@ export const createSimBoard = ({ buildDir, flashFile, onData, onClosed }) => {
       hardware.close()
     }
     const pass = (name) => (bytes) => { if (on === board) onData(name, new Uint8Array(bytes)) }
-    board.lines.console.on('data', pass('console'))
+    lines.console.on('data', pass('console'))
     qemu.stdout.on('data', pass('hardware'))
-    for (const socket of Object.values(board.lines)) socket.on('error', () => undefined) // QEMU's end is told by its exit
+    for (const socket of Object.values(lines)) socket.on('error', () => undefined) // QEMU's end is told by its exit
     qemu.once('exit', (code) => {
       if (on !== board) return
       on = undefined
@@ -119,9 +139,9 @@ export const createSimBoard = ({ buildDir, flashFile, onData, onClosed }) => {
       board?.qemu.kill()
     },
     write(line, data) {
-      const socket = on?.lines[line]
-      if (!socket) return Promise.reject(new Error('The simulated board is off.'))
-      return new Promise((resolve, reject) => socket.write(Buffer.from(data), (error) => (error ? reject(error) : resolve())))
+      const send = on?.write[line]
+      if (!send) return Promise.reject(new Error('The simulated board is off.'))
+      return new Promise((resolve, reject) => send(Buffer.from(data), (error) => (error ? reject(error) : resolve())))
     },
   }
 }
