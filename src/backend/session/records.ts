@@ -19,7 +19,7 @@ import { Services } from './services'
 export const ACTIONS_COMMANDS = {
   service: 'ACTIONS',
   begin: 'BEGIN', write: 'WRITE', commit: 'COMMIT', info: 'INFO', read: 'READ', list: 'LIST', run: 'RUN', runAll: 'RUN_ALL', remove: 'REMOVE',
-  field: { id: 'id', len: 'len', offset: 'offset', data: 'data', crc: 'crc32', start: 'start', bytes: 'bytes', count: 'count' },
+  field: { id: 'id', len: 'len', offset: 'offset', data: 'data', crc: 'crc32', start: 'start', bytes: 'bytes', count: 'count', runs: 'runs' },
 } as const
 
 const C = ACTIONS_COMMANDS
@@ -86,6 +86,8 @@ export interface RecordInfo {
   /** Frames in the record. */
   readonly count: number
   readonly crc: number
+  /** Whether the board's firmware runs it: one stored by another version of the firmware is only read. */
+  readonly runs: boolean
 }
 
 /** Writes a record (BEGIN, WRITE, COMMIT with the CRC), replacing the one with this id; each step answered before the next. */
@@ -100,7 +102,7 @@ export const storeRecord = async (link: RunitLink, catalog: ServiceCatalog, id: 
 
 export const recordInfo = async (link: RunitLink, catalog: ServiceCatalog, id: number): Promise<RecordInfo> => {
   const info = (await call(link, catalog, C.info, { [F.id]: id })).value as FieldRecord
-  return { bytes: Number(info[F.bytes]), count: Number(info[F.count]), crc: Number(info[F.crc]) }
+  return { bytes: Number(info[F.bytes]), count: Number(info[F.count]), crc: Number(info[F.crc]), runs: Boolean(info[F.runs]) }
 }
 
 /** The frames of a record as stored: the image read from 0 up to INFO's `bytes`, checked against its CRC and split into its frames. */

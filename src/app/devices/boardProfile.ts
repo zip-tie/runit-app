@@ -1,7 +1,7 @@
 import { bundledEnums, Services, bundledEnumValue, createDeviceCall, crc32, decodeAnswer, deviceCall, frameImage, recordInfo, recordMaxBytes, removeRecord, requestFrame, serviceCall, storeRecord, CommandError } from '@backend'
 import { withBoard } from './boardEditor'
 import { profileDiff } from './profileDiff'
-import type { FieldRecord, RunitLink, ServiceCall, ServiceCatalog } from '@backend'
+import type { FieldRecord, RecordInfo, RunitLink, ServiceCall, ServiceCatalog } from '@backend'
 import { asProfile, parseProfile, serializeProfile } from '../project/projectFile'
 import type { BoardProfile, ProjectSettings, Step } from '../project/projectFile'
 import { powerPdValues } from '../settings/settings'
@@ -106,7 +106,7 @@ export const boardProfileJson = (profile: BoardProfile): Uint8Array => new TextE
 
 interface JsonInfo { readonly bytes: number; readonly crc32: number }
 
-const storedRecord = async (link: RunitLink, catalog: ServiceCatalog): Promise<{ readonly bytes: number; readonly crc: number } | undefined> => {
+const storedRecord = async (link: RunitLink, catalog: ServiceCatalog): Promise<RecordInfo | undefined> => {
   try {
     return await recordInfo(link, catalog, BOARD_RECORD_ID)
   } catch (failure) {
@@ -128,6 +128,9 @@ export const boardHoldsJson = async (link: RunitLink, catalog: ServiceCatalog, p
   const info = await jsonInfo(link, catalog)
   return info.bytes === json.length && info.crc32 === crc32(json)
 }
+
+/** Whether the board makes the devices of the profile it holds: not when another version of the firmware stored it. A profile with no record has none to make. */
+export const boardRunsProfile = async (link: RunitLink, catalog: ServiceCatalog): Promise<boolean> => (await storedRecord(link, catalog))?.runs ?? true
 
 /**
  * The profile the board holds when it is another one than `profile` (profileDiff.ts); undefined when it is the same or the board

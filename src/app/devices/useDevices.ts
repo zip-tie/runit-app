@@ -10,7 +10,7 @@ import { withoutDevice } from '../wiring/projectWiring'
 import { profileDiff } from './profileDiff'
 import { boardRefs } from '../run/boardProgram'
 import { boardLinkKind } from '../linkedBoards/linkedBoards'
-import { boardHoldsJson, chipProblem, eraseBoardProfile, otherBoardProfile, readBoardProfile, writeBoardProfile } from './boardProfile'
+import { boardHoldsJson, boardRunsProfile, chipProblem, eraseBoardProfile, otherBoardProfile, readBoardProfile, writeBoardProfile } from './boardProfile'
 import { bootSteps, withBoard } from './boardEditor'
 import { packagesOf, packageWork } from '../library/boardPackages'
 import { replacePackages } from '../library/replacePackages'
@@ -459,8 +459,8 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
   // A board that connects says which profile it holds (sys_board.md): the same as the project's (most connections) is told by length
   // and CRC; another one is read whole and kept (`held`) to show what differs (`mismatch`), never taken by itself: the project says
   // which profile its board runs, the user writes it (Write) or takes the board's (`useBoardProfile`, the library's entry that is it,
-  // else a new one of the user's). A board that keeps none gets the project's and restarts (only a boot creates its devices), once
-  // per run of the app. The board profile mode's instance does it: its project is the profile.
+  // else a new one of the user's). A board that keeps none gets the project's and restarts (only a boot creates its devices), and so
+  // does one whose new firmware does not run the profile an older one stored; once, until a board comes up with its profile running. The board profile mode's instance does it: its project is the profile.
   const [held, setHeld] = useState<BoardProfile | undefined>()
   const profileLatest = useRef({ project: profile.project, snapshot, board: profile.board, chip, boot, explain })
   profileLatest.current = { project: profile.project, snapshot, board: profile.board, chip, boot, explain }
@@ -476,11 +476,19 @@ export function useDevices({ link, linkState, project, view, profile, scope = 'a
           setHeld(undefined)
           setSynced(before.snapshot)
           // A new firmware, or a board whose packages went: without them its own devices are not there.
+          const runs = await boardRunsProfile(link, catalog)
           const lacking = await packageWork(link, { names: packagesOf(before.project.devices.map((d) => d.type)), chip: before.chip, keep: 'all' })
-          if (!lacking || profileProvisioned.current) return
-          setNote({ tone: 'info', text: "The board lacks packages its profile needs: they are installed, then it restarts." })
-          await lacking.run()
+          if (runs && !lacking) {
+            profileProvisioned.current = false
+            return
+          }
+          if (profileProvisioned.current) return
+          setNote({ tone: 'info', text: runs
+            ? 'The board lacks packages its profile needs: they are installed, then it restarts.'
+            : 'The board has a new firmware: its profile is written again, then it restarts. Write the project again after that.' })
+          await lacking?.run()
           profileProvisioned.current = true
+          if (!runs) await writeBoardProfile(link, catalog, before.board, before.project, before.boot)
           await services.call('SYS', 'RESTART')
           return
         }

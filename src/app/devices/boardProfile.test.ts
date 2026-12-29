@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { bundledLinkDefinitions, bundledServiceCatalog } from '@backend'
+import { bundledLinkDefinitions, bundledServiceCatalog, CommandError } from '@backend'
 import type { RunitLink } from '@backend'
 import { emptyProfile } from '../project/projectFile'
 import { bundledBoard } from './boardDescriptor'
-import { chipProblem, readPlatform } from './boardProfile'
+import { boardRunsProfile, chipProblem, readPlatform } from './boardProfile'
 import { pinList } from './devices'
 
 describe('the chip of a board', () => {
@@ -31,5 +31,21 @@ describe('the chip of a board', () => {
     expect(await chipProblem(link(pinsOf('esp32')), catalog, board, profile('esp32'))).toBeUndefined()
     expect(await chipProblem(link([0, 1, 2]), catalog, board, profile('esp32'))).toBeUndefined()
     expect(await chipProblem(link(pinsOf('esp32')), catalog, board, profile())).toBeUndefined()
+  })
+})
+
+describe('the profile a board holds', () => {
+  const link = (request: () => Promise<Uint8Array>): RunitLink => ({ defs: bundledLinkDefinitions(), state: 'connected', request }) as unknown as RunitLink
+  /** INFO's answer: bytes, count, crc32, runs. */
+  const info = (runs: number) => async () => new Uint8Array([40, 0, 2, 0, 1, 2, 3, 4, runs])
+  const catalog = bundledServiceCatalog()
+
+  it('runs unless another version of the firmware stored it', async () => {
+    expect(await boardRunsProfile(link(info(1)), catalog)).toBe(true)
+    expect(await boardRunsProfile(link(info(0)), catalog)).toBe(false)
+  })
+
+  it('has nothing to run without a record: one that makes no devices', async () => {
+    expect(await boardRunsProfile(link(async () => { throw new CommandError('not found', 'device-error') }), catalog)).toBe(true)
   })
 })
