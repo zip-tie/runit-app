@@ -131,7 +131,7 @@ import { BoardPicture } from './screens/BoardPicture'
 import { ScreenCanvas } from './screens/ScreenCanvas'
 import { ScreenDataExplorer } from './screens/ScreenDataExplorer'
 import { ScreenDetails } from './screens/ScreenDetails'
-import { programScreens } from './screens/screenBindings'
+import { missingScreensNote, programScreens } from './screens/screenBindings'
 import type { OtherProgram, ScreenSource } from './screens/screenBindings'
 import { BoardTwins, withBoards } from './screens/boardTwins'
 import type { TwinRequest } from './useVm'
@@ -481,7 +481,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     const written = own?.written ?? devices.writtenProgram
     return { sources: [...(own?.sources ?? []), ...more.flatMap((r) => r.sources)], trails, ...(written ? { written } : {}) }
   }, [screens.twinRequest, remotePanel.request, asked, restRequest, devices.writtenProgram])
-  const vm = useVm(link, state, project.project.program, runSettings.holdMs, showError, validateProgram, boundScreens, twinRequest, foreign ? undefined : devices.writtenProgram)
+  const vm = useVm(link, state, project.project.program, runSettings.holdMs, showError, validateProgram, boundScreens, twinRequest, foreign ? undefined : devices.writtenProgram, (board) => reach.get(board)?.link)
+  const screensNote = missingScreensNote(vm.unbound)
   useEffect(() => { twins.show(id, asked ? vm.live.screen : undefined) }, [twins, id, asked, vm.live.screen])
   useEffect(() => () => twins.show(id, undefined), [twins, id])
   const { boardAsks } = screens
@@ -1116,7 +1117,7 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
               {storageProblem && <span className="bar-note is-error" role="status" title={storageProblem}>{storageProblem}</span>}
               {!ed.busy && barNote && <span className={`bar-note ${barNote.tone === 'error' ? 'is-error' : ''}`.trim()} role="status" title={barNote.text}>{barNote.text}</span>}
               {vm.progress && <span className="bar-note" role="status">{vm.progress}</span>}
-              {!vm.progress && vm.unbound && <span className="bar-note" role="status" title="The board does not have the screens of the project, so the program sets nothing on them: Write sends them">The screens are not on the board: Write sends them</span>}
+              {!vm.progress && screensNote && <span className="bar-note" role="status" title={screensNote.title}>{screensNote.text}</span>}
               {view === 'Screens' && screens.twinProblem && <span className="bar-note is-error" role="status" title={screens.twinProblem}>{screens.twinProblem}</span>}
               {view === 'Remote' && remote.problem && <span className="bar-note is-error" role="status" title={remote.problem}>{remote.problem}</span>}
               {view === 'Remote' && !remote.problem && remote.pad && <span className="bar-note" role="status" title={remote.pad}>{remote.pad}</span>}
