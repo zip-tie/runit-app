@@ -1,6 +1,6 @@
 .ui-error-toast {
   position: fixed;
-  top: 16px;
+  top: 46px; /* under the window's bar (WindowBar.css, 34px), which is over everything */
   left: 50%;
   z-index: 1300; /* over a dialog (1100), the help (1000) and an open color dial (1200) */
   transform: translateX(-50%);
