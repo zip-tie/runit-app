@@ -103,6 +103,7 @@
 .block-mqtt-chip { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 5px 8px; border: 1px solid var(--divider); border-radius: 5px; background: var(--panel); color: var(--active); font-size: var(--text-sm); text-align: left; cursor: pointer; }
 .block-mqtt-chip:hover { border-color: var(--accent); }
 .block-mqtt-chip > span { color: var(--muted); font-family: var(--font-mono); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.block-mqtt-text { color: var(--muted); font-size: var(--text-sm); }
 .block-mqtt-create { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .block-mqtt-create > input { flex: 1; min-width: 0; }
 

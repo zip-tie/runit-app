@@ -107,24 +107,33 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: B
     return ok
   }, [services, link.defs, onError])
 
-  /** Reads custom (non-system) MQTT providers and their pub/sub topics from the board. */
+  /** The board's custom (non-system) MQTT providers with their pub/sub topics, and the links of its data matrix. */
+  const fetchMqttChannels = useCallback(async () => {
+    const providers = await services.call(PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.list)
+    const rows = customProviders(services.catalog, providers.data, 'mqtt')
+    const channels: LiveMqttChannel[] = []
+    for (const row of rows) {
+      const pubRaw = await link.request(mqttProviderTopicRequest(services.catalog, row.provider, 'pub', 'read'))
+      const subRaw = await link.request(mqttProviderTopicRequest(services.catalog, row.provider, 'sub', 'read'))
+      channels.push({
+        provider: row.provider,
+        pubTopic: decodeMqttTopic(pubRaw),
+        subTopic: decodeMqttTopic(subRaw),
+        framed: row.framed,
+      })
+    }
+    const links = decodeMatrixLinks((await services.call('DATA_MATRIX', 'LIST')).data)
+    return {
+      links, mqttChannels: channels,
+      mqttProviders: rows.map((r) => r.provider),
+      bleProviders: customProviders(services.catalog, providers.data, 'ble').map((r) => r.provider),
+    }
+  }, [services, link])
+
   const readMqttChannels = useCallback(async (userAction = false): Promise<boolean> => {
     try {
-      const providers = await services.call(PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.list)
-      const rows = customProviders(services.catalog, providers.data, 'mqtt')
-      const channels: LiveMqttChannel[] = []
-      for (const row of rows) {
-        const pubRaw = await link.request(mqttProviderTopicRequest(services.catalog, row.provider, 'pub', 'read'))
-        const subRaw = await link.request(mqttProviderTopicRequest(services.catalog, row.provider, 'sub', 'read'))
-        channels.push({
-          provider: row.provider,
-          pubTopic: decodeMqttTopic(pubRaw),
-          subTopic: decodeMqttTopic(subRaw),
-          framed: row.framed,
-        })
-      }
-      const links = decodeMatrixLinks((await services.call('DATA_MATRIX', 'LIST')).data)
-      setLive((l) => ({ ...l, links, mqttProviders: rows.map((r) => r.provider), mqttChannels: channels }))
+      const read = await fetchMqttChannels()
+      setLive((l) => ({ ...l, ...read }))
       setError(MQTT_CHANNELS_KEY, undefined)
       return true
     } catch (failure) {
@@ -133,7 +142,7 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: B
       if (userAction) onError?.(msg)
       return false
     }
-  }, [services, link, onError])
+  }, [fetchMqttChannels, onError])
 
   const read = useCallback(async (section?: SettingSection, userAction = false) => {
     let ok = true
@@ -183,9 +192,9 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: B
     await readSection(section, false)
   }, [services, readSection, onError])
 
-  /** What the project's channels need of the data matrix, those not on the board (`live`, with `made` just created) left out. */
-  const wantedLinks = (channels: readonly RoutedChannel[], made: readonly RoutedChannel[]): MatrixLink[] => {
-    const there = new Set([...(live.bleProviders ?? []), ...(live.mqttProviders ?? []), ...made.map((c) => c.provider)])
+  /** What the project's channels need of the data matrix, those not on the board (`at`, with `made` just created) left out. */
+  const wantedLinks = (channels: readonly RoutedChannel[], made: readonly RoutedChannel[], at = live): MatrixLink[] => {
+    const there = new Set([...(at.bleProviders ?? []), ...(at.mqttProviders ?? []), ...made.map((c) => c.provider)])
     const mine = new Set([...bluetoothChannels(settings), ...(settings.mqttChannels ?? [])].map((c) => c.provider))
     return channelLinks(link.defs, channels.filter((c) => there.has(c.provider)), forwardTargets(settings, devices).filter((id) => !mine.has(id) || there.has(id)))
   }
@@ -195,13 +204,32 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: B
    * The links of `channels` after they were made again (`gone`: the providers removed for it, their links went with them), with
    * those the project's other channels had to them.
    */
-  const routesApply = (channels: readonly RoutedChannel[], others: readonly RoutedChannel[], gone?: readonly number[]): ServiceCall[] => {
+  const routesApply = (channels: readonly RoutedChannel[], others: readonly RoutedChannel[], gone?: readonly number[], at = live): ServiceCall[] => {
     const lost = new Set((gone ?? []).map(providerPort))
-    const have = (live.links ?? []).filter((l) => !lost.has(l.from) && !lost.has(l.to))
+    const have = (at.links ?? []).filter((l) => !lost.has(l.from) && !lost.has(l.to))
     const ports = new Set(channels.map((c) => providerPort(c.provider)))
     const made = gone ? channels : []
-    const wanted = [...wantedLinks(channels, made), ...(gone ? wantedLinks(others, made).filter((l) => ports.has(l.to)) : [])]
+    const wanted = [...wantedLinks(channels, made, at), ...(gone ? wantedLinks(others, made, at).filter((l) => ports.has(l.to)) : [])]
     return routeCalls(services.catalog, wanted, have, channels)
+  }
+
+  /**
+   * Puts the project's MQTT channels on the board, compared with what it has now; nothing is sent when it has them. They last until a
+   * restart (Write keeps them). Throws what stands in the way: a mistake in a channel, the board's refusal, the link's error.
+   */
+  const putMqttChannels = async (): Promise<void> => {
+    const channels = settings.mqttChannels ?? []
+    const problem = mqttChannelProblems(channels, (id) => project.project.providerNames?.[id] ?? '')[0]
+    if (problem) throw new Error(problem)
+    const at = { ...live, ...(await fetchMqttChannels()) }
+    const again = !sameMqttChannels(channels, at.mqttChannels)
+    const calls = [
+      ...(again ? mqttChannelApply(link.defs, services.catalog, at.mqttProviders, channels) : []),
+      ...routesApply(channels, bluetoothChannels(settings), again ? at.mqttProviders : undefined, at),
+    ]
+    for (const c of calls) await services.send(c)
+    if (calls.length > 0) await readMqttChannels(false)
+    else setLive((l) => ({ ...l, links: at.links, bleProviders: at.bleProviders, mqttProviders: at.mqttProviders, mqttChannels: at.mqttChannels }))
   }
 
   const sectionOf = (key: string) => sections.find((s) => s.groups.some((g) => g.key === key) || s.tables.some((t) => t.key === key) || s.service.id === key)!
@@ -278,34 +306,22 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: B
     mqttChannels: (): readonly MqttChannel[] => settings.mqttChannels ?? [],
     mqttChannelsDiffers: (): boolean => settings.mqttChannels !== undefined && live.mqttChannels !== undefined && (!sameMqttChannels(settings.mqttChannels, live.mqttChannels) || routesDiffer(settings.mqttChannels)),
     changeMqttChannels: (channels: readonly MqttChannel[]) => editSettings((s) => ({ ...s, mqttChannels: channels }), 'setting:mqttChannels'),
+    putMqttChannels,
     applyMqttChannels: (onAfter?: () => Promise<void> | void) => {
-      const channels = settings.mqttChannels
-      if (channels === undefined) return
-      const problems = mqttChannelProblems(channels, (id) => project.project.providerNames?.[id] ?? '')
-      if (problems.length > 0) {
-        setError(MQTT_CHANNELS_KEY, problems[0])
-        onError?.(problems[0]!)
-        return
-      }
+      if (settings.mqttChannels === undefined) return
       void (async () => {
         setBusy(MQTT_CHANNELS_KEY)
         try {
-          const have = live.mqttProviders ?? customProviders(services.catalog, (await services.call(PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.list)).data, 'mqtt').map((r) => r.provider)
-          const again = !live.mqttChannels || !sameMqttChannels(channels, live.mqttChannels)
-          const calls = [
-            ...(again ? mqttChannelApply(link.defs, services.catalog, have, channels) : []),
-            ...routesApply(channels, bluetoothChannels(settings), again ? have : undefined),
-          ]
-          for (const c of calls) await services.send(c)
+          await putMqttChannels()
           setError(MQTT_CHANNELS_KEY, undefined)
         } catch (failure) {
           const msg = `Writing MQTT channels: ${errorText(failure)}`
+          await readMqttChannels(false)
           setError(MQTT_CHANNELS_KEY, msg)
           onError?.(msg)
         } finally {
           setBusy(undefined)
         }
-        await readMqttChannels(false)
         await onAfter?.()
       })()
     },

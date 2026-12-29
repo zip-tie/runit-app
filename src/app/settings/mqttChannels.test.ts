@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { MQTT_TOPIC_WIRE_SIZE } from '@backend'
 import { FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER } from './gatt'
-import { findMqttChannelsByTopic, mqttChannelProblems, mqttTopicError, newMqttChannel, sameMqttChannels } from './mqttChannels'
+import { createEngine, newBlock } from '@engine'
+import { findMqttChannelsByTopic, mqttBlocks, mqttChannelProblems, mqttChannelsKey, mqttTopicError, newMqttChannel, sameMqttChannels, withMqttTopic } from './mqttChannels'
 
 describe('mqttChannels', () => {
   it('validates MQTT publish and subscribe topic rules', () => {
@@ -58,5 +59,25 @@ describe('mqttChannels', () => {
 
     const hitSub = findMqttChannelsByTopic([a, b], 'runit/', 'pub')
     expect(hitSub.matches).toEqual([a, b])
+  })
+
+  it('changes the topic of one channel in one direction, and makes no other channel', () => {
+    const a = { provider: FIRST_WAY_PROVIDER, pubTopic: 'a/out', subTopic: 'a/in', framed: false }
+    const b = { ...a, provider: FIRST_WAY_PROVIDER + 1 }
+    expect(withMqttTopic([a, b], b.provider, 'pub', ' b/out ')).toEqual([a, { ...b, pubTopic: 'b/out' }])
+    expect(withMqttTopic([a, b], a.provider, 'sub', 'x/#')).toEqual([{ ...a, subTopic: 'x/#' }, b])
+  })
+
+  it('has a program need the channels only when a block of it names one, and tells a changed topic', () => {
+    const { catalog } = createEngine()
+    const channels = [{ provider: FIRST_WAY_PROVIDER, pubTopic: 'a', subTopic: '', framed: false }]
+    const send = newBlock('m', 'mqtt_send', { values: { channel: FIRST_WAY_PROVIDER } })
+    const unset = newBlock('n', 'mqtt_send')
+    const key = mqttChannelsKey(catalog, [send], channels)
+    expect(key).not.toBe('')
+    expect(mqttChannelsKey(catalog, [send], withMqttTopic(channels, FIRST_WAY_PROVIDER, 'pub', 'b'))).not.toBe(key)
+    expect([mqttChannelsKey(catalog, [unset], channels), mqttChannelsKey(catalog, [], channels), mqttChannelsKey(catalog, [send], [])]).toEqual(['', '', ''])
+    expect(mqttBlocks(catalog, [send, unset], FIRST_WAY_PROVIDER)).toEqual([send])
+    expect(mqttBlocks(catalog, [send], FIRST_WAY_PROVIDER + 1)).toEqual([])
   })
 })

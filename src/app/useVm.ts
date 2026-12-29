@@ -101,7 +101,7 @@ export class SafeStops {
   }
 }
 
-/** A program with the values it sets on the screens (`screenBindingsKey`). */
+/** A program with what it needs beside it on the board: the values it sets on the screens (`screenBindingsKey`), its channels. */
 interface LoadedProgram {
   readonly program: Project
   readonly bindingsKey: string
@@ -128,6 +128,13 @@ export const compileChecked = (engine: Pick<Engine, 'compile'>, program: Project
   throw new Error(`The program has ${errors.length} ${errors.length === 1 ? 'mistake' : 'mistakes'}, fix ${errors.length === 1 ? 'it' : 'them'} first: ${errors[0]?.message ?? 'it does not compile'}`)
 }
 
+/** What a program needs on the board beside itself (its MQTT channels): what tells one state from another, and the way there. */
+export interface ProgramNeeds {
+  /** '': nothing. */
+  readonly key: string
+  readonly put: () => Promise<void>
+}
+
 /**
  * Run, Stop and the safe stop, and what the board says of its program.
  *
@@ -145,9 +152,10 @@ export const compileChecked = (engine: Pick<Engine, 'compile'>, program: Project
  * it (`stored`, as far as the app knows it). The safe stop goes out at once, whatever else is under way, and ends it: the rest of
  * a load would start the program again.
  *
- * `linkTo`: the link to another board of the project; undefined for one the app does not reach.
+ * `linkTo`: the link to another board of the project; undefined for one the app does not reach. `needs` is put on the board before a
+ * program is started, and one that changed since makes the program on the board another one.
  */
-export function useVm(link: RunitLink, linkState: LinkState, program: Project, holdMs: number, onError?: (text: string) => void, validate?: () => readonly Diagnostic[], screens: readonly BoundScreens[] = [], twin?: TwinRequest, stored?: Project, linkTo?: (board: number) => RunitLink | undefined) {
+export function useVm(link: RunitLink, linkState: LinkState, program: Project, holdMs: number, onError?: (text: string) => void, validate?: () => readonly Diagnostic[], screens: readonly BoundScreens[] = [], twin?: TwinRequest, stored?: Project, linkTo?: (board: number) => RunitLink | undefined, needs?: ProgramNeeds) {
   const engine = useMemo(() => createEngine(), [])
   const services = useMemo(() => new Services(link), [link])
   const names = useMemo(runModeNames, [])
@@ -155,7 +163,8 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
   const [safe, setSafe] = useState<SafeState | undefined>()
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<string | undefined>()
-  const bindingsKey = useMemo(() => screenBindingsKey(screens), [screens])
+  const screensKey = useMemo(() => screenBindingsKey(screens), [screens])
+  const bindingsKey = `${screensKey}\n${needs?.key ?? ''}`
   /** What this session loaded into the board and how it was started; the program of the project is `stale` when it has changed since. */
   const [loaded, setLoaded] = useState<(LoadedProgram & { readonly mode: RunMode; readonly slow: number; readonly unbound: readonly BoundScreens[] }) | undefined>()
   /** The boot of the board it was loaded in (`SessionInfo.bootId`). */
@@ -188,6 +197,8 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
   /** `linkTo` as it is now: a run asks for the boards that are reached when it starts. */
   const reached = useRef(linkTo)
   reached.current = linkTo
+  const needed = useRef(needs)
+  needed.current = needs
   /** The display's twin: its request, what it asked for of the program on the board, and what came. */
   const twinRequest = useRef(twin)
   twinRequest.current = twin
@@ -387,8 +398,8 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
   const exec = useCallback((command: ExecCommand) => send(engine.exec(command), `VM EXEC ${command}`), [engine, send])
 
   /**
-   * Run, in one of three modes. The program of the project is compiled and loaded into the board (RESET, then each frame
-   * answered: a frame the board refuses discards the program there), the telemetry asked for (live and debug: the blocks' When
+   * Run, in one of three modes. The program of the project is compiled and loaded into the board (RESET, then what it
+   * `needs`, then each frame answered: a frame the board refuses discards the program there), the telemetry asked for (live and debug: the blocks' When
    * done, the variables and the block outputs; debug at the slow-motion factor), then the program started (`SYS SAFE_LEAVE`, then
    * `EXEC`). A program that is paused and is the one loaded, in the same mode, is only resumed. Every mode compiles
    * alike (`compileForBoard`), so the program Play loads is the one the live view watches (`watchLive`). `fresh`: loaded even then.
@@ -418,6 +429,10 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
         })
         proceed()
         await send(engine.reset(), 'VM RESET')
+        if (needed.current?.key) {
+          proceed()
+          await needed.current.put()
+        }
         for (const [i, frame] of result.frames.entries()) {
           proceed()
           await send(frame, 'VM load')

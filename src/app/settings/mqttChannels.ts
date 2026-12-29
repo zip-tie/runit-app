@@ -1,5 +1,6 @@
 import { bundledEnumValue, createProviderCall, MQTT_TOPIC_WIRE_SIZE, requestFrame } from '@backend'
 import type { LinkDefinitions, ServiceCall, ServiceCatalog } from '@backend'
+import type { BlockInstance, Catalog } from '@engine'
 import type { MqttChannel } from '../project/projectFile'
 import { removeProviders } from './customProviders'
 import { FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER } from './gatt'
@@ -9,7 +10,8 @@ import { FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER } from './gatt'
  * (`provider_mqtt.json`, `SYS_DATA_PROVIDER_TYPE_MQTT`), created via `PROVIDER CREATE` -> `sys_mqtt_link_open`.
  *
  *   record   stored under `SYS_ACTIONS_ID_MQTT_CHANNELS` in the project's boot list (run before VM starts)
- *   apply    removes existing custom MQTT providers on the board that are being replaced/dropped, then creates all channels
+ *   apply    removes existing custom MQTT providers on the board that are being replaced/dropped, then creates all channels;
+ *            Run does it too when a block of the program uses one (`mqttChannelsKey`)
  */
 
 const textEncoder = new TextEncoder()
@@ -118,6 +120,21 @@ const normChannels = (channels: readonly MqttChannel[]): string =>
 /** Whether the board's live custom MQTT channels match the project's configured ones. */
 export const sameMqttChannels = (project: readonly MqttChannel[], live: readonly LiveMqttChannel[]): boolean =>
   normChannels(project) === normChannels(live)
+
+/** The channels, with `topic` as what channel `provider` publishes on (`pub`) or hears (`sub`). */
+export const withMqttTopic = (channels: readonly MqttChannel[], provider: number, direction: 'pub' | 'sub', topic: string): MqttChannel[] =>
+  channels.map((c) => (c.provider === provider ? { ...c, [direction === 'pub' ? 'pubTopic' : 'subTopic']: topic.trim() } : c))
+
+/** The blocks that name an MQTT channel; `provider`: that one. */
+export const mqttBlocks = (catalog: Catalog, blocks: readonly BlockInstance[], provider?: number): BlockInstance[] =>
+  blocks.filter((b) => catalog.get(b.type)?.fields.some((f) => {
+    const named = f.type === 'mqtt_channel' ? b.values?.[f.id] : undefined
+    return typeof named === 'number' && (provider === undefined || named === provider)
+  }))
+
+/** The project's channels as a program that uses one needs them on the board; '' when it uses none. */
+export const mqttChannelsKey = (catalog: Catalog, blocks: readonly BlockInstance[], channels: readonly MqttChannel[]): string =>
+  (channels.length > 0 && mqttBlocks(catalog, blocks).length > 0 ? JSON.stringify(channels) : '')
 
 /** Display label of a channel: its project name, else its topic(s). */
 export const mqttChannelLabel = (ch: MqttChannel, names?: Readonly<Record<string, string>>): string =>

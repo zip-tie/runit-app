@@ -12,7 +12,7 @@ import { mentions } from '../project/references'
 import { bindingProblems, programScreens } from '../screens/screenBindings'
 import { EMPTY_SCREENS, isWidget, screenOf, screensOf } from '../screens/screens'
 import { channelsOf, FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER, messageChannels, newGattChannel, ownGattService, servicesOf } from '../settings/gatt'
-import { findMqttChannelsByTopic, mqttChannelLabel } from '../settings/mqttChannels'
+import { findMqttChannelsByTopic, mqttChannelLabel, withMqttTopic } from '../settings/mqttChannels'
 import type { BoardProject } from '../project/useProject'
 import { blockName, copyBlocks, disconnect, markStands, newBlockId, removeBlocks, withStartFormula } from './blocks'
 import type { BlockContext, Mark } from './blocks'
@@ -467,12 +467,7 @@ export function useBlocks(
       const targetId = opts.reuseProvider
       edit((p) => {
         const list = p.settings.mqttChannels ?? []
-        const nextList = list.map((c) =>
-          c.provider === targetId
-            ? { ...c, ...(direction === 'pub' ? { pubTopic: trimmed } : { subTopic: trimmed }) }
-            : c,
-        )
-        return bindBlock({ ...p, settings: { ...p.settings, mqttChannels: nextList } }, targetId)
+        return bindBlock({ ...p, settings: { ...p.settings, mqttChannels: withMqttTopic(list, targetId, direction, trimmed) } }, targetId)
       })
       return targetId
     }
@@ -521,6 +516,10 @@ export function useBlocks(
     return providerId
   }
 
+  /** Changes the topic of a channel of the project, for every block that uses it. */
+  const setMqttTopic = (provider: number, direction: 'pub' | 'sub', topic: string) =>
+    edit((p) => ({ ...p, settings: { ...p.settings, mqttChannels: withMqttTopic(p.settings.mqttChannels ?? [], provider, direction, topic) } }))
+
   /** Makes a Bluetooth channel in the project and selects it on `blockId`'s `fieldId`, in one undo step; false when the board takes no more. */
   const addBleChannel = (blockId: string, fieldId: string): boolean => {
     const provider = freeProviderId?.()
@@ -549,7 +548,7 @@ export function useBlocks(
     add, update, remove, moveTo, moveBy,
     copy, paste, canPaste: clipboard.length > 0,
     addChip, moveChip, removeChip,
-    ensureMqttChannel, addBleChannel,
+    ensureMqttChannel, setMqttTopic, addBleChannel,
     mqttChannelsRaw: project.project.settings.mqttChannels ?? [],
     providerNames: project.project.providerNames,
     /** What the user calls a block. */

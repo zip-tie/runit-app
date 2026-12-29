@@ -57,6 +57,7 @@ import { Prefs, useAppPrefs } from './appSettings/AppPrefs'
 import { READ_REPLACES, SettingsScreen, SettingsSection } from './settings/SettingsScreen'
 import { FIRST_WAY_PROVIDER, MAX_WAY_PROVIDER } from './settings/gatt'
 import { MqttChannelsSection } from './settings/MqttChannelsCard'
+import { mqttChannelsKey } from './settings/mqttChannels'
 import { APP_TAB, BLUETOOTH_TAB, BOARDS_TAB, DISPLAY_TAB, FIRMWARE_TAB, I2C_TAB, interfaceTab, POWER_TAB, SPI_TAB, UART_TAB, WIFI_MQTT_TAB, PROJECT_TAB, ProjectTabs, projectSections, projectTabs, sectionsOn } from './project/ProjectTabs'
 import { WifiMqttScreen } from './wifi/WifiMqttScreen'
 import { DisplayScreen } from './display/DisplayScreen'
@@ -481,7 +482,9 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
     const written = own?.written ?? devices.writtenProgram
     return { sources: [...(own?.sources ?? []), ...more.flatMap((r) => r.sources)], trails, ...(written ? { written } : {}) }
   }, [screens.twinRequest, remotePanel.request, asked, restRequest, devices.writtenProgram])
-  const vm = useVm(link, state, project.project.program, runSettings.holdMs, showError, validateProgram, boundScreens, twinRequest, foreign ? undefined : devices.writtenProgram, (board) => reach.get(board)?.link)
+  /** The MQTT channels Run puts on the board with the program. */
+  const channelsKey = mqttChannelsKey(code.engine.catalog, project.project.program.blocks, project.project.settings.mqttChannels ?? [])
+  const vm = useVm(link, state, project.project.program, runSettings.holdMs, showError, validateProgram, boundScreens, twinRequest, foreign ? undefined : devices.writtenProgram, (board) => reach.get(board)?.link, { key: channelsKey, put: boardSettings.putMqttChannels })
   const screensNote = missingScreensNote(vm.unbound)
   useEffect(() => { twins.show(id, asked ? vm.live.screen : undefined) }, [twins, id, asked, vm.live.screen])
   useEffect(() => () => twins.show(id, undefined), [twins, id])

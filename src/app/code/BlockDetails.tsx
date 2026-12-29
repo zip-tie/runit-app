@@ -11,7 +11,8 @@ import { colorFields, joinColor, splitColor } from '../devices/colorParts'
 import { channelChoices, devicePins, pinChoiceLabel, pinHint, pinNumber } from '../devices/devices'
 import { childStep, liveTreeSummary, useLive } from '../run/live'
 import type { LiveTreeNode } from '../run/live'
-import { findMqttChannelsByTopic, mqttChannelLabel, mqttTopicError } from '../settings/mqttChannels'
+import type { MqttChannel } from '../project/projectFile'
+import { findMqttChannelsByTopic, mqttBlocks, mqttChannelLabel, mqttTopicError } from '../settings/mqttChannels'
 import { blockDiagnostics, connect, connectWithFlow, disconnect, formulaSources, groupCount, isBlockTarget, messageSource, pinsOf, pointerOptions, pointersOf, showsInput, sourceLabel, standIn, keepFlow, withField, withGroupCount, withKind, withTemplate } from './blocks'
 import type { PinTarget } from './blocks'
 import { TextEditor } from './TextEditor'
@@ -154,7 +155,37 @@ function BleChannelField({ field, block, blocks, onChange }: {
   )
 }
 
-/** Setting editor for an MQTT channel: pick an existing channel, or search/create by topic inline without leaving Code. */
+/** The topic of the chosen channel, changed in place: taken on Enter or when the field is left, Escape puts it back. */
+function MqttTopicField({ channel, direction, others, onTopic }: { channel: MqttChannel; direction: 'pub' | 'sub'; others: number; onTopic: (topic: string) => void }) {
+  const saved = direction === 'pub' ? channel.pubTopic : channel.subTopic
+  const [draft, setDraft] = useState(saved)
+  const changed = draft.trim() !== saved.trim()
+  const problem = changed ? mqttTopicError(draft, direction) : undefined
+  const take = () => { if (changed && !problem) onTopic(draft.trim()) }
+  return (
+    <>
+      <div className="block-mqtt-input-row">
+        <span className="block-mqtt-text">Topic</span>
+        <TextField
+          aria-label={direction === 'pub' ? 'Topic it publishes on' : 'Topic it hears'}
+          maxLength={MQTT_TOPIC_WIRE_SIZE - 1}
+          value={draft}
+          placeholder={direction === 'pub' ? 'Topic, e.g. robot/telemetry' : 'Topic, e.g. robot/cmd'}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={take}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') { event.preventDefault(); take() }
+            if (event.key === 'Escape') { event.stopPropagation(); setDraft(saved) }
+          }}
+        />
+      </div>
+      {problem && <FieldError>{problem}</FieldError>}
+      {others > 0 && <span className="block-mqtt-text">{others === 1 ? 'Another block uses this channel too.' : `${others} other blocks use this channel too.`}</span>}
+    </>
+  )
+}
+
+/** Setting editor for an MQTT channel: pick one and change its topic, or search/create by topic inline without leaving Code. */
 function MqttChannelField({ field, block, blocks, onChange }: {
   field: Field
   block: BlockInstance
@@ -165,6 +196,7 @@ function MqttChannelField({ field, block, blocks, onChange }: {
   const channels = blocks.ctx.mqttChannels ?? []
   const rawChannels = blocks.mqttChannelsRaw
   const value = block.values?.[field.id]
+  const chosen = rawChannels.find((c) => c.provider === value)
   const [open, setOpen] = useState(channels.length === 0)
   const [topic, setTopic] = useState('')
   const [name, setName] = useState('')
@@ -238,11 +270,19 @@ function MqttChannelField({ field, block, blocks, onChange }: {
           unavailableLabel={() => 'A removed MQTT channel'}
           onChange={(next) => onChange(next === undefined ? undefined : Number(next))}
         />
-        <Button size="sm" title={open ? 'Hide topic search / quick create' : 'Find or create an MQTT channel by topic'} onClick={() => setOpen((o) => !o)}>
+        <Button size="sm" title={open ? 'Hide the search and the new channel' : 'Another channel: find or create one by its topic'} onClick={() => setOpen((o) => !o)}>
           {open ? <X aria-hidden="true" /> : <Plus aria-hidden="true" />}
-          {open ? 'Close' : 'Topic'}
+          {open ? 'Close' : 'New'}
         </Button>
       </div>
+      {chosen && (
+        <MqttTopicField
+          key={`${block.id} ${chosen.provider} ${chosen.pubTopic} ${chosen.subTopic}`}
+          channel={chosen} direction={direction}
+          others={mqttBlocks(blocks.catalog, blocks.program.blocks, chosen.provider).filter((b) => b.id !== block.id).length}
+          onTopic={(next) => blocks.setMqttTopic(chosen.provider, direction, next)}
+        />
+      )}
 
       {open && (
         <div className="block-mqtt-panel">

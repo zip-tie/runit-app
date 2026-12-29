@@ -49,7 +49,7 @@ export function MqttChannelsSection({ state, registry, routing }: {
         <Card
           title="Channels for your topics"
           subhead="For sending and receiving messages on topics you choose, with the MQTT send and MQTT receive blocks. The runIT app needs none."
-          help="Apply makes the channels on the board at once; the toolbar's Write keeps them across restarts."
+          help="Apply makes the channels on the board at once, and so does Run when the program uses one; the toolbar's Write keeps them across restarts."
           actions={<SourceBar source={state.mqttChannelsSource()} differs={state.mqttChannelsDiffers()} connected={state.connected} busy={busy}
             onApply={() => state.applyMqttChannels(routing.refresh)} onDrop={() => state.dropMqttChannels()} />}
         >
