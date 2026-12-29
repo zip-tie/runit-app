@@ -187,6 +187,36 @@ describe('devices', () => {
     expect(problems({ actions: [] })).toEqual([expect.stringContaining('runs an action the project does not have')])
   })
 
+  describe('two devices with one address', () => {
+    const bus = (id: number, port: number) => ({ id, type: 'esp32s3_i2c', name: `Bus ${port}`, config: { port, sda: { device: 0, pin: 1 + 2 * port }, scl: { device: 0, pin: 2 + 2 * port } } })
+    const on = (id: number, type: string, i2c_bus: number | undefined, i2c_addr?: number) => ({ id, type, name: `D${id}`, config: { ...(i2c_bus !== undefined ? { i2c_bus } : {}), ...(i2c_addr !== undefined ? { i2c_addr } : {}) } })
+    const clashes = (...devices: BoardPart['devices']) => deviceProblems({ ...emptyPart(), devices: [bus(1, 0), bus(2, 1), ...devices] }, bundledServiceCatalog(), stubBoard).filter((p) => p.includes('has the address'))
+
+    it('are told of at both, with the addresses that are free on that bus', () => {
+      // The second has none set: its descriptor's, 0x40, is the first's.
+      expect(clashes(on(5, 'ina3221', 1, 0x40), on(6, 'pca9685', 1), on(7, 'ina3221', 1, 0x41))).toEqual([
+        'D5 has the address of D6 (0x40) on Bus 0: set another one here and on the module (free: 0x42, 0x43), or use another bus.',
+        'D6 has the address of D5 (0x40) on Bus 0: set another one here and on the module (free: 0x42, 0x43, 0x44), or use another bus.',
+      ])
+    })
+
+    it('are right on two buses, or on none', () => {
+      expect(clashes(on(5, 'ina3221', 1, 0x40), on(6, 'ina3221', 2, 0x40))).toEqual([])
+      expect(clashes(on(5, 'ina3221', undefined), on(6, 'ina3221', undefined))).toEqual([])
+      expect(clashes({ ...on(5, 'ina3221', 1, 0x40), board: 2 }, on(6, 'ina3221', 1, 0x40))).toEqual([])
+    })
+
+    it('have to be on two buses when their type has one address alone', () => {
+      expect(clashes(on(5, 'ap33772s', 2), on(6, 'ap33772s', 2))[0]).toBe('D5 has the address of D6 (0x52) on Bus 1: put one of them on another bus.')
+    })
+
+    it('are told of at the project\'s one when the other is the board\'s own', () => {
+      const pcb = (i2c_bus: number) => deviceProblems({ ...emptyPart(), devices: [on(30, 'ina3221', i2c_bus, 0x40)] }, bundledServiceCatalog(), bundledBoard('pcb')).filter((p) => p.includes('has the address'))
+      expect(pcb(14)).toEqual([expect.stringMatching(/^D30 has the address of Power monitor \(0x40\) on Internal I2C: /)])
+      expect(pcb(15)).toEqual([])
+    })
+  })
+
   it('formats pin masks safely including negative values and collapses runs', () => {
     const namer = (_d: number, pin: number) => `#${pin}`
     expect(showPinMask(0, namer, 0)).toBe('none')

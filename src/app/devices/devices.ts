@@ -881,7 +881,42 @@ export const deviceSections = (catalog: ServiceCatalog, view: BoardView, board: 
     .map((d) => ({ id: deviceRecordOf(d.id), frames: deviceFrames(catalog, view, d) }))
 }
 
-/** What is wrong with the devices before they go to the board: an ID twice, a cycle of uses (the order is `creationOrder`'s), a controller without pins, a step the board cannot do. */
+/** The address of a device on its I2C bus. */
+export const busAddress = (device: DeviceInfo): number | undefined => {
+  const address = device.i2c?.address ?? configValue(device, 'i2c_addr')
+  return typeof address === 'number' ? address : undefined
+}
+
+/** The I2C bus of this board a device is on: the bus's device; undefined for a device on another board, or on none. */
+const i2cBusOf = (devices: readonly DeviceInfo[], device: DeviceInfo): DeviceInfo | undefined => {
+  if (device.board !== undefined) return undefined
+  const field = device.type?.config?.fields.find(isBusField)
+  const id = device.i2c?.bus ?? (field && configValue(device, field.id))
+  return devices.find((d) => d.id === id && d.type?.contracts.includes('I2C'))
+}
+
+/** The free addresses named to the user, at most. */
+const FREE_SHOWN = 3
+
+/**
+ * Two devices with one address on one bus, which the board refuses; on another bus the address is free. Said of a device the user
+ * can change: of the board's own only when both are.
+ */
+export const addressProblem = (devices: readonly DeviceInfo[], device: DeviceInfo): string | undefined => {
+  const bus = i2cBusOf(devices, device)
+  const address = busAddress(device)
+  if (!bus || address === undefined) return undefined
+  const others = devices.filter((d) => d !== device && i2cBusOf(devices, d)?.id === bus.id)
+  const twin = others.find((d) => busAddress(d) === address)
+  if (!twin || (device.system && !twin.system)) return undefined
+  const taken = new Set([address, ...others.map(busAddress)])
+  const choices = device.type?.config?.fields.find((f) => f.id === 'i2c_addr')?.choices ?? []
+  const free = choices.map((c) => Number(c.value)).filter((a) => !taken.has(a)).slice(0, FREE_SHOWN).map((a) => hexNumber(a))
+  const what = free.length > 0 ? `set another one here and on the module (free: ${free.join(', ')}), or use another bus` : 'put one of them on another bus'
+  return `${device.name} has the address of ${twin.name} (${hexNumber(address)}) on ${bus.name}: ${what}.`
+}
+
+/** What is wrong with the devices before they go to the board: an ID twice, an address twice on one bus, a cycle of uses (the order is `creationOrder`'s), a controller without pins, a step the board cannot do. */
 export const deviceProblems = (part: BoardPart, catalog: ServiceCatalog, board: BoardDescriptor): string[] => projectProblems(part, catalog, board).map((p) => p.text)
 
 /** A mistake of the project, and the device it is of (none: an action's). */
@@ -917,6 +952,8 @@ export const projectProblems = (part: BoardPart, catalog: ServiceCatalog, board:
       const id = field.type === 'device' ? d.config[field.id] : undefined
       if (typeof id === 'number' && !devices.some((o) => o.id === id)) problems.push(`${d.name}: ${field.label} is a device the board does not have: choose another one.`)
     }
+    const clash = addressProblem(devices, d)
+    if (clash) problems.push(clash)
     for (const step of d.defaults) {
       const wrong = stepProblem(catalog, devices, part.actions, step)
       if (wrong) problems.push(`${d.name}, start command ${wrong}`)

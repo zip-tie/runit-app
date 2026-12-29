@@ -15,7 +15,7 @@ import { LiveBadge } from './DevicesExplorer'
 import { StepList } from './StepList'
 import { boardNameOf } from '../boards/boards'
 import { PinLiveCell } from './PinLive'
-import { admittedSeverities, defaultsDeviceId, pinModeLabel, pinStartOf, baseConfig, devicePins, shownPins, extraSettingCommands, isBuiltinType, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsChange, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, startSettings, stepCall, usedBy } from './devices'
+import { addressProblem, admittedSeverities, defaultsDeviceId, pinModeLabel, pinStartOf, baseConfig, devicePins, shownPins, extraSettingCommands, isBuiltinType, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsChange, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, startSettings, stepCall, usedBy } from './devices'
 import { POLICY } from '../project/references'
 import { isInterfaceType } from '../interfaces/interfaces'
 import { isElement } from '../library/elements'
@@ -111,7 +111,7 @@ function SettingsCard({ device, state }: { device: DeviceInfo; state: DevicesSta
           <PresetField presets={type.presets} devices={state.devices} config={device.config} onApply={(values) => setConfig({ ...device.config, ...values })} />
         </FormRow>
       )}
-      <FieldsForm layout={type.config} values={device.config} context={context} hide={state.scope === 'board' ? undefined : isBusField} onChange={(config) => setConfig(config, `device-config:${device.id}`)} />
+      <FieldsForm layout={type.config} values={device.config} context={context} hide={state.scope === 'board' ? undefined : isBusField} errors={{ i2c_addr: addressProblem(state.devices, device) }} onChange={(config) => setConfig(config, `device-config:${device.id}`)} />
       {liveNote}
     </Card>
   )
