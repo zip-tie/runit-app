@@ -8,6 +8,7 @@ import { VARIABLE_DRAG_TYPE } from '../code/VariablesExplorer'
 import { pathOf } from '../code/variables'
 import type { BoardView } from '../project/projectFile'
 import { boardKey } from './boardTwins'
+import { valuePropOf } from './screens'
 import type { ProjectScreens, ScreenKind, ScreenObject } from './screens'
 
 /*
@@ -61,7 +62,7 @@ const programOf = (own: Project, source: ScreenSource, others: readonly OtherPro
 /** Direct binding of one VM source to a single-value widget property. */
 export interface PropertyBinding {
   readonly source: ScreenSource
-  /** Absent: `defaultBindMode(kind, prop)` (`every` for chart value, `latest` for everything else). */
+  /** Absent: `defaultBindMode(o, prop)` (`every` for the value of a chart without a time, `latest` for everything else). */
   readonly mode?: BindMode
 }
 
@@ -118,9 +119,9 @@ export const bindingLimits = () => ({
   templateText: bundledLimit('VM_SCREEN_TEMPLATE_TEXT_MAX'),
 })
 
-/** Default update mode for a widget property: `every` for a chart's points, `latest` for everything else. */
-export const defaultBindMode = (kind: ScreenKind, prop: BindProp): BindMode =>
-  kind === 'chart' && prop === 'value' ? 'every' : 'latest'
+/** Default update mode for a widget property: `every` for a chart with a point for each value (one over a time looks at the value itself), `latest` for everything else. */
+export const defaultBindMode = ({ kind, span }: Pick<ScreenObject, 'kind' | 'span'>, prop: BindProp): BindMode =>
+  kind === 'chart' && prop === 'value' && !span ? 'every' : 'latest'
 
 /** Stable string key for a `ScreenSource`. */
 export const sourceKey = (s: ScreenSource): string =>
@@ -339,8 +340,8 @@ const setBy = (target: BoundScreens, source: ScreenSource): boolean => source.bo
 const modeValue = (mode: BindMode): number =>
   bundledEnumValue('vm_screen_mode_e', mode === 'every' ? 'VM_SCREEN_MODE_EVERY' : 'VM_SCREEN_MODE_LATEST')
 
-const propValue = (prop: BindProp): number =>
-  bundledEnumValue('sys_screen_prop_e', `SYS_SCREEN_PROP_${BIND_PROP_ENUM[prop]}`)
+const propValue = (kind: ScreenKind, prop: BindProp): number =>
+  bundledEnumValue('sys_screen_prop_e', `SYS_SCREEN_PROP_${prop === 'value' ? valuePropOf(kind) : BIND_PROP_ENUM[prop]}`)
 
 /** Resolves a `ScreenSource` to the board's `{ obj_id, idx }` in a compiled program. */
 export const resolveSourceRef = (result: CompileResult, source: ScreenSource): { readonly obj_id: number; readonly idx: number } | undefined => {
@@ -452,8 +453,8 @@ export const screenBindingCalls = (
             idx: ref.idx,
             board,
             widget_id: o.id,
-            prop: propValue(prop),
-            mode: modeValue(binding.mode ?? defaultBindMode(o.kind, prop)),
+            prop: propValue(o.kind, prop),
+            mode: modeValue(binding.mode ?? defaultBindMode(o, prop)),
           },
         })
       }

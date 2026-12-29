@@ -234,12 +234,7 @@ export class LiveValues {
     for (const key of [...this.trails.keys()]) if (!lengths.has(key)) this.trails.delete(key)
   }
 
-  /** The values `key` took since its trail was kept, newest last. */
-  trail(key: string): readonly LiveValue[] {
-    return this.history(key).map((v) => v.value)
-  }
-
-  /** The same with when each came. */
+  /** The values `key` took since its trail was kept, newest last, with when each came. */
   history(key: string): readonly TimedValue[] {
     return this.trails.get(key) ?? NO_HISTORY
   }

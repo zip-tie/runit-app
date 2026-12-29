@@ -2,11 +2,13 @@ import { bundledEnums } from '@backend'
 import { TEMPLATE_DECIMALS_MAX } from '@engine'
 import { colorHex } from '@ui/components/ColorField/color'
 import type { Catalog, CompileResult, Project, WatchPlan } from '@engine'
-import type { LiveValue } from '../run/live'
+import type { LiveValue, TimedValue } from '../run/live'
+import type { ChartSample } from './chartScale'
 import type { TwinAsk } from './boardTwins'
+import { STEP_MS_BOARD } from '../useVm'
 import { BIND_PROP_ENUM, defaultSlotDecimals, formatSlotSeconds, resolveSourceRef, screenSourceLabel, screenSourceType, sourceLiveKey, unmarked } from './screenBindings'
 import type { BindProp, OtherProgram, ScreenSource, TextTemplate } from './screenBindings'
-import { CHART_POINTS, screenLimits, screenOf } from './screens'
+import { CHART_POINTS, hasPoints, screenLimits, screenOf } from './screens'
 import type { ProjectScreens, ScreenObject } from './screens'
 
 /*
@@ -21,10 +23,10 @@ import type { ProjectScreens, ScreenObject } from './screens'
  * boardTwins.ts).
  */
 
-/** A value of the program, as the twin reads it: its last value and, for a chart's points, every one it took. */
+/** A value of the program, as the twin reads it: its last value and, for a chart's points, every one it took with when it came, newest last. */
 export interface TwinValues {
   readonly value: (key: string) => LiveValue | undefined
-  readonly trail: (key: string) => readonly LiveValue[]
+  readonly history: (key: string) => readonly TimedValue[]
 }
 
 /** The widgets inside screen `shown` (at any depth), in the design's order. */
@@ -69,7 +71,7 @@ export const twinTrails = (s: ProjectScreens, shown: number | undefined, board?:
     const source = o.kind === 'chart' ? o.bindings?.value?.source : undefined
     if (!source || source.board !== board) continue
     const key = sourceLiveKey(unmarked(source))
-    out.set(key, Math.max(out.get(key) ?? 0, chartPoints(o)))
+    out.set(key, Math.max(out.get(key) ?? 0, trailLength(o)))
   }
   return out
 }
@@ -168,6 +170,11 @@ const fontOf = (value: LiveValue | undefined): number | undefined => {
 /** A chart's points: its own, 0 is 1 (`lv_chart`). */
 const chartPoints = (o: ScreenObject): number => Math.max(1, o.points ?? CHART_POINTS)
 
+/** The most values kept for a chart over a time. */
+const TRAIL_MAX = 20000
+/** The values a chart needs of its source: its points, or all of its time, at most one a pass. */
+const trailLength = (o: ScreenObject): number => (o.span ? Math.min(TRAIL_MAX, Math.ceil((o.span * 1000) / STEP_MS_BOARD)) : chartPoints(o))
+
 /** What a property bound to `value` makes of `o`; nothing when the board sets nothing. */
 const boundChange = (o: ScreenObject, prop: BindProp, value: LiveValue | undefined): Partial<ScreenObject> => {
   const text = screenLimits().text
@@ -176,7 +183,7 @@ const boundChange = (o: ScreenObject, prop: BindProp, value: LiveValue | undefin
     case 'Y': { const n = packed(value, 2, true); return n === undefined ? {} : { y: n } }
     case 'WIDTH': { const n = packed(value, 2, true); return n === undefined ? {} : { w: n } }
     case 'HEIGHT': { const n = packed(value, 2, true); return n === undefined ? {} : { h: n } }
-    case 'VALUE': { const n = packed(value, 4, true); return n === undefined || o.kind === 'chart' ? {} : { value: n } }
+    case 'VALUE': { const n = packed(value, 4, true); return n === undefined || hasPoints(o.kind) ? {} : { value: n } }
     case 'POINTS': { const n = packed(value, 2, false); return n === undefined ? {} : { points: Math.max(1, n) } }
     case 'TEXT': return value instanceof Uint8Array ? { text: fitText(textOf(value), text) } : {}
     case 'TEXT_COLOR': { const c = colorOf(value); return c === undefined ? {} : { textColor: c } }
@@ -236,13 +243,13 @@ const PLACE: readonly BindProp[] = ['x', 'y', 'w', 'h']
 
 export interface DrawnScreens {
   readonly screens: ProjectScreens
-  readonly charts: ReadonlyMap<number, readonly number[]>
+  readonly charts: ReadonlyMap<number, readonly ChartSample[]>
 }
 
-/** The bound properties `take` lets through, with the program's values, in the widgets of screen `shown`; each bound chart's points (newest last, at most its own). */
+/** The bound properties `take` lets through, with the program's values, in the widgets of screen `shown`; what each bound chart shows, newest last (without a time at most its points). */
 const withValues = (s: ProjectScreens, shown: number, values: TwinValues, take: (prop: BindProp) => boolean): DrawnScreens => {
   const inside = new Set(widgetsOf(s, shown).map((o) => o.id))
-  const charts = new Map<number, number[]>()
+  const charts = new Map<number, readonly ChartSample[]>()
   const objects = s.objects.map((o) => {
     if (!inside.has(o.id)) return o
     let next: ScreenObject = o
@@ -251,8 +258,11 @@ const withValues = (s: ProjectScreens, shown: number, values: TwinValues, take: 
       const idx = source.kind === 'variable' ? source.idx ?? 0 : 0
       next = { ...next, ...boundChange(next, prop, elementOf(values.value(sourceLiveKey(source)), idx)) }
       if (o.kind === 'chart' && prop === 'value') {
-        const points = values.trail(sourceLiveKey(source)).map((v) => packed(elementOf(v, idx), 4, true)).filter((n): n is number => n !== undefined)
-        charts.set(o.id, points.slice(-chartPoints(next)))
+        const samples = values.history(sourceLiveKey(source)).flatMap(({ at, value }) => {
+          const y = numberOf(elementOf(value, idx))
+          return y === undefined ? [] : [{ at, y }]
+        })
+        charts.set(o.id, next.span ? samples : samples.slice(-chartPoints(next)))
       }
     }
     return next

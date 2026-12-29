@@ -73,6 +73,6 @@ export const withBoards = (own: TwinValues | undefined, others: ReadonlyMap<numb
   }
   return {
     value: (key) => { const at = of(key); return at.values?.value(at.key) },
-    trail: (key) => { const at = of(key); return at.values?.trail(at.key) ?? [] },
+    history: (key) => { const at = of(key); return at.values?.history(at.key) ?? [] },
   }
 }

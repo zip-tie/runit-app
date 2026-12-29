@@ -16,7 +16,7 @@ describe('twin', () => {
 
   const makeValues = (map: Record<string, unknown>, trails: Record<string, unknown[]> = {}): TwinValues => ({
     value: (k) => map[k] as never,
-    trail: (k) => (trails[k] ?? []) as never,
+    history: (k) => (trails[k] ?? []).map((value, at) => ({ at, value })) as never,
   })
 
   it('collects twinSources, twinTrails and respects twinPlan max limit', () => {
@@ -91,13 +91,13 @@ describe('twin', () => {
         'variable:v_str': new Uint8Array([0x6f, 0x6b, 0x00, 0x58]),
       },
       {
-        'variable:v_num': [1, 2, 3],
+        'variable:v_num': [1, 2.5, 3],
       },
     )
 
     const out = twinScreens(screens, 1, values, program, engine.catalog)
     expect(out.screens.objects[1]).toMatchObject({ x: 13, textColor: '#ff0088', text: 'ok' })
-    expect(out.charts.get(3)).toEqual([2, 3])
+    expect(out.charts.get(3)).toEqual([{ at: 1, y: 2.5 }, { at: 2, y: 3 }])
   })
 
   it('renders templates safely and clamps out-of-range decimals without throwing', () => {
@@ -140,7 +140,10 @@ describe('twin', () => {
       ],
     }
     const drawn = designScreens(screens, 1, makeValues({ 'variable:v_num': 42 }, { 'variable:v_num': [1, 2, 3, 42] }))
-    expect(drawn.charts.get(2)).toEqual([2, 3, 42])
+    expect(drawn.charts.get(2)!.map((p) => p.y)).toEqual([2, 3, 42])
+    const timed = { objects: screens.objects.map((o) => (o.id === 2 ? { ...o, span: 60 } : o)) }
+    expect(designScreens(timed, 1, makeValues({}, { 'variable:v_num': [1, 2, 3, 42] })).charts.get(2)).toHaveLength(4)
+    expect(twinTrails(timed, 1).get('variable:v_num')).toBeGreaterThanOrEqual(60)
     expect(drawn.screens.objects[2]).toMatchObject({ x: 5, value: 42 })
     expect(designTrails(screens)).toEqual(new Map([['variable:v_num', 8]]))
     expect(designTrails(undefined).size).toBe(0)

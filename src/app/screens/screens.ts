@@ -45,8 +45,11 @@ export interface ScreenObject {
   /** A bar's, an arc's or a chart's range (`rangeOf`; absent: 0 .. 100). */
   readonly min?: number
   readonly max?: number
-  /** A chart's points (absent: `CHART_POINTS`). */
+  /** A chart's points (absent: `CHART_POINTS`), the time it shows in seconds (absent: a point for each value), whether its scale fits the values and its axes have texts. */
   readonly points?: number
+  readonly span?: number
+  readonly fit?: boolean
+  readonly axes?: boolean
   /** Its look (`LOOK`: which kinds have which): colours `#rrggbb` and a font's px; absent, the theme's, or what its parent passes on (a text's colour and font). */
   readonly textColor?: string
   readonly bgColor?: string
@@ -155,6 +158,15 @@ export const darken = (color: string, bright: number): string => {
 /** A chart's points until they are set (`LV_CHART_POINT_CNT_DEF`, from `firmware.json`), the most a `u16` takes. */
 export const CHART_POINTS = getFirmware().lvgl.chart_point_cnt_def
 export const CHART_POINTS_MAX = 0xffff
+/** The longest time a chart shows, s (a `u16`). */
+export const CHART_SPAN_MAX = 0xffff
+/** What makes a chart one over time: its points, time, scale and axes, as a new chart has them. */
+export const chartOverTime = (): Pick<ScreenObject, 'points' | 'span' | 'fit' | 'axes'> => {
+  const { points, span, fit, axes } = WIDGETS.chart.start
+  return { points: points!, span: span!, fit: fit!, axes: axes! }
+}
+/** The property a kind's value is (`SYS_SCREEN_PROP_<name>`): a chart takes a sample, with its fraction. */
+export const valuePropOf = (kind: ScreenKind): string => widgetOf(kind)?.valueProp ?? 'VALUE'
 
 /**
  * What the app knows of each widget type, loaded from `ui-specs/widgets.json`: what a new one starts with, its own size
@@ -167,6 +179,7 @@ export const WIDGETS: Readonly<Record<WidgetKind, {
   readonly value?: boolean
   readonly range?: boolean
   readonly points?: boolean
+  readonly valueProp?: string
 }>> = widgetsSpec.widgets as unknown as Readonly<Record<WidgetKind, {
   readonly start: Partial<ScreenObject>
   readonly size?: { readonly w?: number; readonly h: number }
@@ -174,6 +187,7 @@ export const WIDGETS: Readonly<Record<WidgetKind, {
   readonly value?: boolean
   readonly range?: boolean
   readonly points?: boolean
+  readonly valueProp?: string
 }>>
 
 /** Data type of a palette drag: the widget kind it puts on the screen. */
@@ -360,7 +374,7 @@ export const screenProblems = (s: ProjectScreens): string[] => {
   const problems: string[] = []
   for (const o of s.objects) {
     if (o.kind === 'label' && textBytes(o.text ?? '') > limits.text) problems.push(`${o.name}: its text is longer than ${limits.text} bytes.`)
-    if (hasRange(o.kind) && rangeOf(o).min >= rangeOf(o).max) problems.push(`${o.name}: its range's min is not below its max.`)
+    if (hasRange(o.kind) && !o.fit && rangeOf(o).min >= rangeOf(o).max) problems.push(`${o.name}: its range's min is not below its max.`)
     // One program sets a template: all its values are of one board.
     if (new Set(o.textTemplate?.slots.map((slot) => slot.source.board)).size > 1) problems.push(`${o.name}: its text shows values of more than one board: one program sets it.`)
   }
@@ -407,6 +421,11 @@ const propCommands = (o: ScreenObject, before?: ScreenObject): ScreenCommand[] =
     out.push(set(o.id, 'RANGE', [...le(range.min, 4), ...le(range.max, 4)]))
   }
   if (hasPoints(o.kind) && (before ? before.points !== o.points : o.points !== undefined)) out.push(set(o.id, 'POINTS', le(o.points ?? CHART_POINTS, 2)))
+  if (hasPoints(o.kind)) {
+    if ((before?.span ?? 0) !== (o.span ?? 0)) out.push(set(o.id, 'SPAN', le(o.span ?? 0, 2)))
+    if ((before?.fit ?? false) !== (o.fit ?? false)) out.push(set(o.id, 'FIT', [o.fit ? 1 : 0]))
+    if ((before?.axes ?? false) !== (o.axes ?? false)) out.push(set(o.id, 'AXES', [o.axes ? 1 : 0]))
+  }
   if (hasValue(o.kind) && (!before || ranged || before.value !== o.value)) out.push(set(o.id, 'VALUE', le(o.value ?? valueRange(o).min, 4)))
   if (hasShape(o.kind)) {
     for (const p of Object.keys(SHAPE) as ShapeProp[]) {
@@ -633,6 +652,7 @@ export const readScreens = (data: unknown): ProjectScreens | undefined => {
   if (typeof data !== 'object' || data === null || !Array.isArray((data as { objects?: unknown }).objects)) return undefined
   const raw = data as { objects: unknown[]; start?: unknown; rotation?: unknown; heapBytes?: unknown; refreshHz?: unknown }
   const num = (v: unknown) => (Number.isInteger(v) ? (v as number) : undefined)
+  const spanNum = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 && (v as number) <= CHART_SPAN_MAX ? (v as number) : undefined)
   const shapeNum = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= RADIUS_ROUND ? (v as number) : undefined)
   const objects: ScreenObject[] = []
   for (const o of raw.objects) {
@@ -647,7 +667,7 @@ export const readScreens = (data: unknown): ProjectScreens | undefined => {
     const textTemplate = kind === 'label' ? readTextTemplate(r.textTemplate) : undefined
     const fields = {
       x: num(r.x), y: num(r.y), w: num(r.w), h: num(r.h), text: typeof r.text === 'string' ? r.text : undefined, parent: kind === 'screen' ? undefined : num(r.parent),
-      ...(hasValue(kind) ? { value: num(r.value) } : {}), ...(hasRange(kind) ? { min: num(r.min), max: num(r.max) } : {}), ...(hasPoints(kind) ? { points: num(r.points) } : {}), ...look,
+      ...(hasValue(kind) ? { value: num(r.value) } : {}), ...(hasRange(kind) ? { min: num(r.min), max: num(r.max) } : {}), ...(hasPoints(kind) ? { points: num(r.points), span: spanNum(r.span), fit: r.fit === true || undefined, axes: r.axes === true || undefined } : {}), ...look,
       ...(hasShape(kind) ? { radius: shapeNum(r.radius), borderWidth: shapeNum(r.borderWidth) } : {}),
       bindings, textTemplate,
     }

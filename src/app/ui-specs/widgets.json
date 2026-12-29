@@ -54,9 +54,10 @@
       "value": true
     },
     "chart": {
-      "start": { "w": 200, "h": 120 },
+      "start": { "w": 220, "h": 130, "points": 100, "span": 60, "fit": true, "axes": true },
       "size": { "h": 260 },
-      "help": "the last values of the program as a line",
+      "help": "a value of the program over time as a line",
+      "valueProp": "SAMPLE",
       "range": true,
       "points": true
     },

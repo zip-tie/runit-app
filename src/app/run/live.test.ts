@@ -47,7 +47,7 @@ describe('live values', () => {
     live.apply({ objects: [], values: [{ id: 1, start: 0, bytes: new Uint8Array([0]), type: 'bool', value: false }] }, plan, 1100)
     expect(live.active('flag', 1400)).toBe(true)
     expect(live.active('flag', 1600)).toBe(false)
-    expect(live.trail('flag')).toEqual([true, false])
+    expect(live.history('flag').map((v) => v.value)).toEqual([true, false])
 
     live.apply(
       {

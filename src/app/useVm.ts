@@ -583,8 +583,8 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
         return value === undefined ? undefined : liveText(value)
       },
       tree: (key) => (watched ? cells.tree(key, now()) : undefined),
-      design: watched ? { value: (key) => cells.value(key), trail: (key) => cells.trail(key) } : undefined,
-      screen: twinWatched ? { value: (key) => twinValues.current.value(key), trail: (key) => twinValues.current.trail(key) } : undefined,
+      design: watched ? { value: (key) => cells.value(key), history: (key) => cells.history(key) } : undefined,
+      screen: twinWatched ? { value: (key) => twinValues.current.value(key), history: (key) => twinValues.current.history(key) } : undefined,
       history: (key) => twinValues.current.history(key),
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -4,6 +4,7 @@ import {
   addScreen,
   addWidget,
   canHold,
+  chartOverTime,
   darken,
   diffCommands,
   EMPTY_SCREENS,
@@ -24,6 +25,20 @@ import {
 } from './screens'
 
 describe('screens', () => {
+  it('makes a chart over time, sends what it is and reads it back', () => {
+    const base: ProjectScreens = { objects: [{ id: 1, kind: 'screen', name: 'Main' }] }
+    const { screens, id } = addWidget(base, 'chart', 1)
+    expect(screens.objects[1]).toMatchObject(chartOverTime())
+    expect(readScreens(JSON.parse(JSON.stringify(screens)))).toEqual(screens)
+    const sent = (from: ProjectScreens, to: ProjectScreens) => {
+      const commands = diffCommands(from, to, 1, 1)
+      return commands === 'rebuild' ? commands : commands.filter((c) => c.command === 'SET').map((c) => [c.args.prop, c.args.value])
+    }
+    const prop = (name: string) => bundledEnumValue('sys_screen_prop_e', `SYS_SCREEN_PROP_${name}`)
+    expect(sent(base, screens)).toEqual(expect.arrayContaining([[prop('POINTS'), [100, 0]], [prop('SPAN'), [60, 0]], [prop('FIT'), [1]], [prop('AXES'), [1]]]))
+    expect(sent(screens, updateObject(screens, id!, { span: undefined, fit: undefined }))).toEqual([[prop('SPAN'), [0, 0]], [prop('FIT'), [0]]])
+  })
+
   it('starts the render adapter with the pool and the refresh rate of the project', () => {
     const catalog = bundledServiceCatalog()
     const limits = renderLimits(catalog)

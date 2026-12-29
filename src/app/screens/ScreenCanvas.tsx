@@ -5,9 +5,11 @@ import type { Catalog, Project } from '@engine'
 import { ActionRow, Button, PageShell, ScreenNote } from '@ui/components'
 import { useLive } from '../run/live'
 import type { OtherProgram } from './screenBindings'
+import { agoText, chartStep, digitsWidth, fitScale, pointsOver, scaleTexts } from './chartScale'
+import type { ChartSample } from './chartScale'
 import { designScreens, templateParts, twinScreens } from './twin'
 import type { TemplatePart } from './twin'
-import { CHART_POINTS, canHold, childrenOf, darken, defaultSize, isWidgetKind, LED_BRIGHT, lvglLook, rangeOf, rotationLabel, screenFonts, screenLimits, textBytes, valueRange, WIDGET_DRAG_TYPE, WIDGETS } from './screens'
+import { CHART_POINTS, canHold, childrenOf, darken, defaultSize, fontLineHeight, isWidgetKind, LED_BRIGHT, lvglLook, rangeOf, rotationLabel, screenFonts, screenLimits, textBytes, valueRange, WIDGET_DRAG_TYPE, WIDGETS } from './screens'
 import type { ProjectScreens, ScreenObject, WidgetKind } from './screens'
 import type { ScreensState } from './useScreens'
 import { useStage } from './useStage'
@@ -137,45 +139,73 @@ const ledStyle = (object: ScreenObject, look: Look): CSSProperties => {
   return { background: color, borderRadius: '50%', boxShadow: `0 0 ${look.led.glow * grow}px ${look.led.spread * grow}px ${color}` }
 }
 
-/** A chart's grid as `lv_chart` draws it: lines across at its content's top, middle and bottom, 5 down; the points are the program's. */
-function ChartGrid({ look }: { look: Look }) {
-  const { rows, columns, line, pad } = look.chart
-  const across = Array.from({ length: rows }, (_, i) => (i * 100) / (rows - 1))
-  const down = Array.from({ length: columns }, (_, i) => (i * 100) / (columns - 1))
-  return (
-    <div className="lv-chart-grid" style={{ inset: pad }} aria-hidden="true">
-      {across.map((top) => <div key={`r${top}`} className="lv-chart-row" style={{ top: `${top}%`, background: line, left: -pad - look.container.border, right: -pad - look.container.border }} />)}
-      {down.map((left) => <div key={`c${left}`} className="lv-chart-column" style={{ left: `${left}%`, background: line, top: -pad - look.container.border, bottom: -pad - look.container.border }} />)}
-    </div>
-  )
+/** The text at a chart's axes (`CHART_FONT`), the room beside it (`CHART_GAP`), the narrowest chart with one in the middle too (`CHART_WIDE`): `sys_screen_lvgl.c`. */
+const AXIS = { px: 12, gap: 4, wide: 140 } as const
+
+/** The time now, ms, again every `every`; undefined: it stands still. */
+const useNow = (every: number | undefined): number => {
+  const [now, setNow] = useState(() => performance.now())
+  useEffect(() => {
+    if (every === undefined) return
+    const timer = setInterval(() => setNow(performance.now()), every)
+    return () => clearInterval(timer)
+  }, [every])
+  return now
 }
 
+/** A chart is drawn again this often at most while it shows a time. */
+const REDRAW_MS = 100
+
 /**
- * A chart's points as `lv_chart` draws its line in shift mode: `count` places across its content box, the newest at the right,
- * each value at its height in the range (clamped to the box); the places with no value yet are empty. Each point is a dot of the
- * series' colour (`chart_indic`), none when the places are as many as the box's px across or more (LVGL's crowded mode).
+ * A chart as the board draws it (`sys_screen_lvgl.c` on `lv_chart`): its grid, whose lines reach the chart's edges, the texts at its
+ * axes, and its points as a line, the newest at the right. Without a time each value is a point with a dot (none when they are as many
+ * as the box's px across); with one the points are the value that held at even moments. `samples`: absent while no program is watched.
  */
-function ChartLine({ object, points, look, width }: { object: ScreenObject; points: readonly number[]; look: Look; width: number | undefined }) {
-  const count = Math.max(1, object.points ?? CHART_POINTS, points.length)
-  const { min, max } = rangeOf(object)
-  const first = count - points.length
-  const x = (i: number) => (count === 1 ? 50 : ((first + i) * 100) / (count - 1))
-  const y = (v: number) => 100 - fraction(v, min, max) * 100
+function ChartDrawing({ object, samples, look, w, h }: { object: ScreenObject; samples: readonly ChartSample[] | undefined; look: Look; w: number | undefined; h: number }) {
+  const { pad, line, columns } = look.chart
+  const border = look.container.border
+  const { span, axes = false } = object
+  const count = Math.max(1, object.points ?? CHART_POINTS)
+  const now = useNow(span && samples ? Math.max(REDRAW_MS, chartStep(span, count)) : undefined)
+  const points = span ? pointsOver(samples ?? [], span, count, now) : [...Array.from({ length: Math.max(0, count - (samples?.length ?? 0)) }, () => undefined), ...(samples ?? []).map((s) => s.y)]
+  const text = fontLineHeight(AXIS.px)
+  const bottom = !axes ? pad : span ? text + AXIS.gap : Math.floor(text / 2) + AXIS.gap
+  const height = h - 2 * border - pad - bottom
+  const most = Math.min(5, Math.max(2, Math.floor(height / (2 * text))))
+  const scale = (object.fit ? fitScale(points.filter((v) => v !== undefined), most) : undefined) ?? { ...rangeOf(object), parts: axes ? 4 : 2 }
+  const marks = scaleTexts(scale)
+  const left = axes ? Math.ceil(Math.max(...marks.map(digitsWidth))) + 2 * AXIS.gap : pad
+  const width = w === undefined ? undefined : w - 2 * border - left - pad
+  const inset = { left, top: pad, right: pad, bottom }
+  const x = (i: number) => (count === 1 ? 50 : (i * 100) / (count - 1))
+  const y = (v: number) => 100 - fraction(v, scale.min, scale.max) * 100
+  const drawn = points.flatMap((v, i) => (v === undefined ? [] : [{ x: x(i), y: y(v) }]))
   const color = object.indicatorColor ?? look.chart.color
-  const box = { left: look.chart.pad, top: look.chart.pad, width: `calc(100% - ${2 * look.chart.pad}px)`, height: `calc(100% - ${2 * look.chart.pad}px)` }
-  const inner = width === undefined ? undefined : width - 2 * (look.chart.pad + look.container.border)
-  const dots = inner === undefined || count < inner
+  const dots = !span && (width === undefined || count < width)
+  const axis: CSSProperties = { fontSize: AXIS.px, lineHeight: `${text}px` }
   return (
-    <>
-      <svg className="lv-chart-line" style={box} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <polyline points={points.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke={color} strokeWidth={look.chart.lineWidth} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-      </svg>
-      {dots && (
-        <svg className="lv-chart-line" style={box} aria-hidden="true">
-          {points.map((v, i) => <circle key={i} cx={`${x(i)}%`} cy={`${y(v)}%`} r={look.chart.point / 2} fill={color} />)}
+    <div className="lv-chart-grid" style={inset} aria-hidden="true">
+      {marks.map((_, i) => <div key={`r${i}`} className="lv-chart-row" style={{ top: `${(i * 100) / scale.parts}%`, background: line, left: -left - border, right: -pad - border }} />)}
+      {Array.from({ length: columns }, (_, i) => <div key={`c${i}`} className="lv-chart-column" style={{ left: `${(i * 100) / (columns - 1)}%`, background: line, top: -pad - border, bottom: -bottom - border }} />)}
+      {drawn.length > 0 && (
+        <svg className="lv-chart-line" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <polyline points={drawn.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={color} strokeWidth={look.chart.lineWidth} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
         </svg>
       )}
-    </>
+      {dots && drawn.length > 0 && (
+        <svg className="lv-chart-line">
+          {drawn.map((p) => <circle key={p.x} cx={`${p.x}%`} cy={`${p.y}%`} r={look.chart.point / 2} fill={color} />)}
+        </svg>
+      )}
+      {axes && marks.map((mark, i) => <span key={`m${i}`} className="lv-chart-text" style={{ ...axis, right: `calc(100% + ${AXIS.gap}px)`, top: `calc(${100 - (i * 100) / scale.parts}% - ${text / 2}px)` }}>{mark}</span>)}
+      {axes && span !== undefined && (
+        <>
+          <span className="lv-chart-text" style={{ ...axis, left: 0, top: `calc(100% + ${AXIS.gap / 2}px)` }}>{agoText(span)}</span>
+          {(width === undefined || width >= AXIS.wide) && <span className="lv-chart-text is-middle" style={{ ...axis, top: `calc(100% + ${AXIS.gap / 2}px)` }}>{agoText(span / 2)}</span>}
+          <span className="lv-chart-text" style={{ ...axis, right: 0, top: `calc(100% + ${AXIS.gap / 2}px)` }}>{agoText(0)}</span>
+        </>
+      )}
+    </div>
   )
 }
 
@@ -188,7 +218,7 @@ function Widget({ object, state, tree, design = false, charts, look, typing, pro
   /** The design (a template's value without one is drawn by its name), not the twin. */
   design?: boolean
   /** The points of the charts whose program is watched. */
-  charts?: ReadonlyMap<number, readonly number[]>
+  charts?: ReadonlyMap<number, readonly ChartSample[]>
   look: Look
   typing: Typing | undefined
   program?: Project
@@ -222,7 +252,7 @@ function Widget({ object, state, tree, design = false, charts, look, typing, pro
   const kindStyle: CSSProperties = object.kind === 'container'
     ? { ...card, color: object.textColor ?? box.color }
     : object.kind === 'chart'
-      ? card
+      ? { ...card, color: look.container.color }
       : object.kind === 'bar'
         ? { background: object.bgColor ?? look.bar.track, borderRadius: barRadius }
         : object.kind === 'led'
@@ -246,8 +276,7 @@ function Widget({ object, state, tree, design = false, charts, look, typing, pro
       {object.kind === 'label' && <LabelText object={object} typing={typing?.id === object.id ? typing : undefined} preview={labelPreview} onText={(text) => onText(object, text)} onDone={onTypingDone} />}
       {object.kind === 'bar' && <div className="lv-bar-indicator" style={barIndicStyle} />}
       {object.kind === 'arc' && <ArcDrawing object={object} w={w ?? 0} h={h ?? 0} look={look} />}
-      {object.kind === 'chart' && <ChartGrid look={look} />}
-      {object.kind === 'chart' && charts?.get(object.id) && <ChartLine object={object} points={charts.get(object.id)!} look={look} width={w} />}
+      {object.kind === 'chart' && <ChartDrawing object={object} samples={charts?.get(object.id)} look={look} w={w} h={h ?? 0} />}
       {object.kind === 'container' && (
         // LVGL clips what a container holds to the container's inner box (inside its border), with its rounded corners.
         <div className="lv-content" data-holder={object.id} style={{ inset: box.pad, clipPath: `inset(-${box.pad}px round ${Math.max(0, radius - border)}px)` }}>

@@ -12,7 +12,7 @@ import {
 } from './screenBindings'
 import type { BindMode, BindProp, OtherProgram, PropertyBinding, ScreenSource, ScreenSourceInfo } from './screenBindings'
 import {
-  CHART_POINTS, CHART_POINTS_MAX, RADIUS_ROUND, defaultSize, effectiveBackground, hasPoints, hasRange, hasShape, hasValue,
+  CHART_POINTS, CHART_POINTS_MAX, CHART_SPAN_MAX, RADIUS_ROUND, chartOverTime, defaultSize, effectiveBackground, hasPoints, hasRange, hasShape, hasValue,
   inheritedText, kindLabel, lookOf, lvglLook, rangeOf, screenFonts, screenLimits, startScreen, valueRange,
 } from './screens'
 import type { LookProp, ScreenKind, ScreenObject } from './screens'
@@ -85,11 +85,11 @@ function BindableRow({ o, prop, label, hint, state, ctx, children }: {
   const trigger = useRef<HTMLButtonElement>(null)
   const live = useLive()
   const binding = o.bindings?.[prop]
-  const mode: BindMode = binding?.mode ?? defaultBindMode(o.kind, prop)
+  const mode: BindMode = binding?.mode ?? defaultBindMode(o, prop)
   const choices = useMemo(() => (open ? sourceChoices(listScreenSources(ctx.program, ctx.catalog, ctx.others), ctx.others) : []), [open, ctx.program, ctx.catalog, ctx.others])
 
   const bindTo = (source: ScreenSource) => {
-    const def = defaultBindMode(o.kind, prop)
+    const def = defaultBindMode(o, prop)
     setBinding(state, o, prop, def === 'latest' ? { source } : { source, mode: def })
     setOpen(false)
   }
@@ -258,28 +258,66 @@ function ShapeCard({ o, state }: { o: ScreenObject; state: ScreensState }) {
   )
 }
 
-/** A value, the range and the points of `o`, the rows its kind has (`hasValue`, `hasRange`, `hasPoints`, and `chart` value binding). */
+/** The times offered for a chart, s. */
+const SPANS = [10, 30, 60, 300, 600, 1800, 3600, 21600, 43200] as const
+const spanLabel = (s: number): string => (s >= 3600 ? `${Number((s / 3600).toFixed(2))} h` : s >= 60 ? `${Number((s / 60).toFixed(2))} min` : `${s} s`)
+
+/**
+ * What a chart shows: the time across it (absent: the last values, a point each), its points, whether its scale fits the values and its
+ * axes have texts. Over time sets all of it as a new chart has it, Plain leaves the line alone.
+ */
+function ChartCard({ o, state, ctx }: { o: ScreenObject; state: ScreensState; ctx: BindContext }) {
+  if (!hasPoints(o.kind)) return null
+  const ready = chartOverTime()
+  const spans = o.span !== undefined && !(SPANS as readonly number[]).includes(o.span) ? [...SPANS, o.span].sort((a, b) => a - b) : SPANS
+  // How a value is sent follows from the time (`defaultBindMode`): one set for the chart as it was goes.
+  const value = o.bindings?.value
+  const spanChange = (span: number | undefined): Partial<ScreenObject> => ({ span, ...(value ? { bindings: { ...o.bindings, value: { source: value.source } } } : {}) })
+  return (
+    <Card
+      title="Chart"
+      help="With a time shown, the board takes the points itself, evenly over that time, and a value holds until the next. Without one, each value the program writes is a point."
+      actions={(
+        <span>
+          <Button size="sm" disabled={o.span === ready.span && o.points === ready.points && o.fit === ready.fit && o.axes === ready.axes} onClick={() => state.update(o.id, { ...ready, ...spanChange(ready.span) })}>Over time</Button>
+          <Button size="sm" disabled={o.span === undefined && o.points === undefined && !o.fit && !o.axes} onClick={() => state.update(o.id, { points: undefined, fit: undefined, axes: undefined, ...spanChange(undefined) })}>Plain</Button>
+        </span>
+      )}
+    >
+      <FormGrid>
+        <FormRow label="Time shown">
+          <ChoiceField<number> aria-label="Time shown" value={o.span} emptyLabel="A point per value" choices={spans.map((s) => ({ value: s, label: spanLabel(s) }))} onChange={(span) => state.update(o.id, spanChange(span))} />
+        </FormRow>
+        <FormRow label="In seconds">
+          <NumberField aria-label="Time shown in seconds" value={o.span} min={1} max={CHART_SPAN_MAX} integer placeholder="None" onCommit={(span) => state.update(o.id, spanChange(span), `span:${o.id}`)} />
+        </FormRow>
+        <BindableRow o={o} prop="points" label="Points" hint={o.span ? 'More of them: a finer line' : 'The last values shown'} state={state} ctx={ctx}>
+          <NumberField aria-label="Points" value={o.points} min={1} max={CHART_POINTS_MAX} integer placeholder={String(CHART_POINTS)} onCommit={(points) => state.update(o.id, { points }, `points:${o.id}`)} />
+        </BindableRow>
+      </FormGrid>
+      <Switch label="Scale fits the values" checked={o.fit === true} onChange={(on) => state.update(o.id, { fit: on || undefined })} />
+      <Switch label="Values and time at the axes" checked={o.axes === true} onChange={(on) => state.update(o.id, { axes: on || undefined })} />
+    </Card>
+  )
+}
+
+/** A value and the range of `o`, the rows its kind has (`hasValue`, `hasRange`, and `chart` value binding). */
 function ValueRows({ o, state, ctx }: { o: ScreenObject; state: ScreensState; ctx: BindContext }) {
   const range = rangeOf(o)
   const values = valueRange(o)
-  const reversed = range.min >= range.max
+  const reversed = range.min >= range.max && !o.fit
   const canBindValue = hasValue(o.kind) || o.kind === 'chart'
   const valueLabel = o.kind === 'led' ? 'Brightness' : o.kind === 'chart' ? 'Series value' : 'Value'
   return (
     <>
       {hasRange(o.kind) && (
         <FormGrid>
-          <FormRow label="Min"><NumberField aria-label="Min" value={o.min} min={I32_MIN} max={I32_MAX} integer aria-invalid={reversed} placeholder={String(range.min)} onCommit={(min) => state.update(o.id, { min }, `min:${o.id}`)} /></FormRow>
-          <FormRow label="Max"><NumberField aria-label="Max" value={o.max} min={I32_MIN} max={I32_MAX} integer aria-invalid={reversed} placeholder={String(range.max)} onCommit={(max) => state.update(o.id, { max }, `max:${o.id}`)} /></FormRow>
-          {hasPoints(o.kind) && (
-            <BindableRow o={o} prop="points" label="Points" hint="The last values shown" state={state} ctx={ctx}>
-              <NumberField aria-label="Points" value={o.points} min={1} max={CHART_POINTS_MAX} integer placeholder={String(CHART_POINTS)} onCommit={(points) => state.update(o.id, { points }, `points:${o.id}`)} />
-            </BindableRow>
-          )}
+          <FormRow label="Min"><NumberField aria-label="Min" disabled={o.fit === true} value={o.min} min={I32_MIN} max={I32_MAX} integer aria-invalid={reversed} placeholder={String(range.min)} onCommit={(min) => state.update(o.id, { min }, `min:${o.id}`)} /></FormRow>
+          <FormRow label="Max"><NumberField aria-label="Max" disabled={o.fit === true} value={o.max} min={I32_MIN} max={I32_MAX} integer aria-invalid={reversed} placeholder={String(range.max)} onCommit={(max) => state.update(o.id, { max }, `max:${o.id}`)} /></FormRow>
         </FormGrid>
       )}
       {canBindValue && (
-        <BindableRow o={o} prop="value" label={valueLabel} hint={o.kind === 'chart' ? 'Every: each write appends a point, the same value too' : undefined} state={state} ctx={ctx}>
+        <BindableRow o={o} prop="value" label={valueLabel} hint={o.kind === 'chart' && !o.span ? 'Every: each write appends a point, the same value too' : undefined} state={state} ctx={ctx}>
           {hasValue(o.kind) && !reversed ? (
             <Slider
               label={valueLabel}
@@ -352,6 +390,7 @@ export function ScreenDetails({ state, program, others, catalog, picked }: {
           )}
           <ValueRows o={o} state={state} ctx={ctx} />
         </Card>
+        <ChartCard o={o} state={state} ctx={ctx} />
         <LookCard o={o} state={state} ctx={ctx} />
         <ShapeCard o={o} state={state} />
         {o.kind !== 'screen' && (

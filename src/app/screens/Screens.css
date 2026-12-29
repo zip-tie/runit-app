@@ -49,12 +49,14 @@
 .lv-bar { overflow: hidden; }
 .lv-bar-indicator { height: 100%; }
 .lv-arc-drawing { position: absolute; top: 0; left: 0; overflow: visible; }
-/* A chart's grid over its content box; its lines reach across the padding and the border, to the chart's edges. */
+/* A chart's content box with its grid; the lines reach across the padding and the border, to the chart's edges, the axes' texts stand beside it. */
 .lv-chart-grid { position: absolute; }
 .lv-chart-row { position: absolute; height: 1px; }
 .lv-chart-column { position: absolute; width: 1px; }
-/* The twin's chart: its points as a line over the grid, in its content box. */
-.lv-chart-line { position: absolute; overflow: visible; }
+/* Its points as a line over the grid. */
+.lv-chart-line { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; }
+.lv-chart-text { position: absolute; opacity: 0.7; white-space: nowrap; }
+.lv-chart-text.is-middle { left: 50%; transform: translateX(-50%); }
 /* A container's content box: what it holds is clipped (by its clip-path) to the container's box, not its own resize corner. */
 .lv-content { position: absolute; }
 /* The resize corner, the same size on the window whatever the zoom. */

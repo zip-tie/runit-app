@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { bundledEnumValue } from '@backend'
 import { createEngine, type Project } from '@engine'
 import {
   bindingLimits, bindingProblems, defaultBindMode, formatSlotSeconds, hasScreens, listScreenSources, missingScreensNote, programScreens, renumberSources, screenBindingCalls, screenSourceLabel, sourceKey,
@@ -47,9 +48,10 @@ describe('screenBindings', () => {
   })
 
   it('selects default bind mode, generates unique source keys and exposes firmware binding limits', () => {
-    expect(defaultBindMode('chart', 'value')).toBe('every')
-    expect(defaultBindMode('bar', 'value')).toBe('latest')
-    expect(defaultBindMode('chart', 'x')).toBe('latest')
+    expect(defaultBindMode({ kind: 'chart' }, 'value')).toBe('every')
+    expect(defaultBindMode({ kind: 'chart', span: 60 }, 'value')).toBe('latest')
+    expect(defaultBindMode({ kind: 'bar' }, 'value')).toBe('latest')
+    expect(defaultBindMode({ kind: 'chart' }, 'x')).toBe('latest')
 
     expect(sourceKey({ kind: 'variable', id: 'v1' })).toBe('v:v1:0')
     expect(sourceKey({ kind: 'variable', id: 'v1', idx: 2, board: 3 })).toBe('b3:v:v1:2')
@@ -81,6 +83,14 @@ describe('the values of the programs of several boards', () => {
   const other = (id: number, design?: ProjectScreens) => ({ id, name: `Board ${id}`, part: { ...emptyPart(), ...(design ? { screens: design } : {}) } })
   const idsSet = (view: Parameters<typeof programScreens>[0]) =>
     screenBindingCalls(programScreens(view), engine.compile(program), program, catalog).map((c) => [c.args.board, c.args.widget_id])
+
+  it('give a chart its value with the fraction', () => {
+    const sets = (kind: 'bar' | 'chart') => screenBindingCalls(
+      programScreens({ id: 1, screens: { objects: [{ id: 1, kind: 'screen', name: 'Main' }, { id: 2, kind, name: 'W', parent: 1, bindings: { value: { source: speed() } } }] }, boards: [] }),
+      engine.compile(program), program, catalog).map((c) => c.args.prop)
+    expect(sets('chart')).toEqual([bundledEnumValue('sys_screen_prop_e', 'SYS_SCREEN_PROP_SAMPLE')])
+    expect(sets('bar')).toEqual([bundledEnumValue('sys_screen_prop_e', 'SYS_SCREEN_PROP_VALUE')])
+  })
 
   it('are offered under the name of their board, marked with it', () => {
     const [own, others] = listScreenSources(program, catalog, [{ board: 2, program, name: 'Pump' }])

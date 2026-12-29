@@ -4,7 +4,7 @@ import type { TwinAsk } from './boardTwins'
 import type { TwinValues } from './twin'
 
 const ask = (id: string): TwinAsk => ({ sources: [{ kind: 'variable', id }], trails: new Map() })
-const values = (text: string): TwinValues => ({ value: (key) => (key === 'variable:v1' ? text : undefined) as never, trail: (key) => (key === 'variable:v1' ? [text] : []) as never })
+const values = (text: string): TwinValues => ({ value: (key) => (key === 'variable:v1' ? text : undefined) as never, history: (key) => (key === 'variable:v1' ? [text] : []) as never })
 
 describe('the values of other boards on a twin', () => {
   it('are asked of each board by the view on screen, until it asks no more', () => {
@@ -42,7 +42,7 @@ describe('the values of other boards on a twin', () => {
     const all = withBoards(values('own'), new Map([[2, values('two')], [12, values('twelve')]]))!
     expect([all.value('variable:v1'), all.value(`${boardKey(2)}variable:v1`), all.value(`${boardKey(12)}variable:v1`), all.value(`${boardKey(3)}variable:v1`)])
       .toEqual(['own', 'two', 'twelve', undefined])
-    expect([all.trail('variable:v1'), all.trail(`${boardKey(2)}variable:v1`), all.trail(`${boardKey(3)}variable:v1`)]).toEqual([['own'], ['two'], []])
+    expect([all.history('variable:v1'), all.history(`${boardKey(2)}variable:v1`), all.history(`${boardKey(3)}variable:v1`)]).toEqual([['own'], ['two'], []])
   })
 
   it('leave the own ones as they are when no board shows any', () => {
