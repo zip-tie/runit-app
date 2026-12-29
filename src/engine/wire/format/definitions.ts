@@ -8,7 +8,7 @@ export interface WireDefinitions {
   /** `MODULE_ID_VM`: the router key of the VM's commands and the key of its telemetry stream. */
   readonly routerKey: number
   /** The VM router ops (`VM_OP_*`). */
-  readonly ops: Readonly<Record<'reset' | 'open' | 'addObjects' | 'setData' | 'addAccessors' | 'addBlock' | 'subscribe' | 'exec' | 'speed', number>>
+  readonly ops: Readonly<Record<'reset' | 'open' | 'addObjects' | 'setData' | 'addAccessors' | 'addBlock' | 'subscribe' | 'exec' | 'speed' | 'patchBlock', number>>
   /** `vm_obj_t_e`. */
   readonly objTypes: Readonly<Record<ObjType, number>>
   /** `vm_obj_flag`: the bits of the object head's flag byte the app may set. */
@@ -68,5 +68,6 @@ export const WIRE_SYMBOLS = {
     subscribe: 'SUBSCRIBE',
     exec: 'EXEC',
     speed: 'SPEED',
+    patchBlock: 'PATCH_BLOCK',
   },
 } as const

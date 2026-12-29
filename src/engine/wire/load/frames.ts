@@ -4,6 +4,7 @@ import type { WireDefinitions } from '../format/definitions'
 import { DEFAULT_LIMITS, dataChunk, frameFill } from './limits'
 import type { VmLimits } from './limits'
 import type { DataDef, ProgramIR } from '../format/program'
+import { encodeStruct } from '../format/structCodec'
 import { accessorRecord, blockRecord, dataRecord, objectRecord, openRecord, subscribeRecord } from '../format/records'
 import { OBJ_WIDTH } from '../format/types'
 import type { ExecCommand, ObjType } from '../format/types'
@@ -85,6 +86,18 @@ export const execFrame = (defs: WireDefinitions, command: ExecCommand): LoadFram
  */
 export const speedFrame = (defs: WireDefinitions, factor: number, stepMs: number): LoadFrame =>
   ({ op: defs.ops.speed, payload: new ByteWriter().u16(factor).u16(stepMs).finish() })
+
+/** A change of a loaded block's state: the new bytes from `offset` on, and which of their bits change. */
+export interface StatePatch {
+  readonly block: number
+  readonly offset: number
+  readonly data: Uint8Array
+  readonly mask: Uint8Array
+}
+
+/** PATCH_BLOCK: changes parameters of a loaded block between two passes; what the block refuses changes nothing. */
+export const patchFrame = (defs: WireDefinitions, patch: StatePatch): LoadFrame =>
+  ({ op: defs.ops.patchBlock, payload: new ByteWriter().bytes(encodeStruct('vm_wire_patch_t', { blk_id: patch.block, offset: patch.offset, len: patch.data.length })).bytes(patch.data).bytes(patch.mask).finish() })
 
 /** SUBSCRIBE: telemetry for these objects; none clears the subscription. The board refuses more than `subscribeMax` (`CONFIG_VM_SUB_MAX_SUBSCRIBERS`). */
 export const subscribeFrame = (defs: WireDefinitions, ids: readonly number[], limits: VmLimits = DEFAULT_LIMITS): LoadFrame => {

@@ -9,6 +9,8 @@ import { watchPlan } from './compiler/watch'
 import type { WatchPlan } from './compiler/watch'
 import { variableTelemetryReader, variableWriteFrames } from './compiler/runtime'
 import type { VariableWrite } from './compiler/runtime'
+import { tuneFrames } from './compiler/tune'
+import type { Compiled } from './compiler/tune'
 import { expressionLanguage } from './expression'
 import type { ExpressionLanguage } from './expression'
 import { arrange } from './graph/arrange'
@@ -103,6 +105,11 @@ export class Engine {
   /** The frames that write these variables of a compiled, running program (the remote control). */
   write(result: CompileResult, writes: readonly VariableWrite[]): LoadFrame[] {
     return variableWriteFrames(this.vm, result, writes, this.limits)
+  }
+
+  /** The frames that change the parameters of the program on the board to those of an edited one; undefined when it has to be loaded (`tuneFrames`). */
+  tune(from: Compiled, to: Compiled): LoadFrame[] | undefined {
+    return tuneFrames(this.vm, this.catalog, this.limits, from, to)
   }
 
   /** A reader of this program's telemetry frames (the telemetry stream's, without the stream byte): values with their variable. */
