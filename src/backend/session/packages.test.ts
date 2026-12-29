@@ -63,7 +63,7 @@ describe('installPlan', () => {
   const slot = (n: number, over: Partial<PackageSlot> = {}): PackageSlot => ({ slot: n, state: 'empty', size: 0, crc: 0, name: '', version: '0.0.0', role: 'driver', ...over })
   const loaded = (n: number, name: string, crc: number, over: Partial<PackageSlot> = {}) => slot(n, { state: 'loaded', name, crc, size: 64, ...over })
   const file = (name: string, driver: number, model?: number): Promise<PackageFile> => readPackage(packageOf({
-    name, files: { 'bin/esp32s3.bin': imageOf(driver), ...(model !== undefined ? { 'bin/simulated.bin': imageOf(model) } : {}) },
+    name, files: { 'bin/esp32s3.bin': imageOf(driver), ...(model !== undefined ? { 'bin/simulated-esp32s3.bin': imageOf(model) } : {}) },
   }))
   const places = (steps: ReturnType<typeof installPlan>) => steps.map((s) => [s.slot, s.name, s.role, s.image.crc])
 
@@ -84,6 +84,13 @@ describe('installPlan', () => {
     const fan = await file('anna/fan', 1, 5)
     expect(places(installPlan([slot(0), slot(1)], [fan], { chip: 'esp32s3', simulated: true }))).toEqual([[0, 'anna/fan', 'driver', 1], [1, 'anna/fan', 'simulation', 5]])
     expect(places(installPlan([slot(0), slot(1)], [fan], { chip: 'esp32s3' }))).toHaveLength(1)
+  })
+
+  it("takes the driver and the model of the board's chip", async () => {
+    const fan = await readPackage(packageOf({ files: {
+      'bin/esp32s3.bin': imageOf(1), 'bin/simulated-esp32s3.bin': imageOf(5), 'bin/esp32.bin': imageOf(2), 'bin/simulated-esp32.bin': imageOf(6),
+    } }))
+    expect(places(installPlan([slot(0), slot(1)], [fan], { chip: 'esp32', simulated: true }))).toEqual([[0, 'anna/fan', 'driver', 2], [1, 'anna/fan', 'simulation', 6]])
   })
 
   it('takes the place of a package the board refuses, never that of a good one', async () => {

@@ -8,7 +8,7 @@ import { replacePackages } from './replacePackages'
 import { packagesOn } from './useBoardPackages'
 import { stateOf } from './useLibrary'
 
-const fan = (crc: number, size = 64): Promise<PackageFile> => readPackage(packageOf({ files: { 'bin/esp32s3.bin': imageOf(crc, size), 'bin/simulated.bin': imageOf(crc + 1, size) } }))
+const fan = (crc: number, size = 64): Promise<PackageFile> => readPackage(packageOf({ files: { 'bin/esp32s3.bin': imageOf(crc, size), 'bin/simulated-esp32s3.bin': imageOf(crc + 1, size) } }))
 const slot = (n: number, over: Partial<PackageSlot> = {}): PackageSlot => ({ slot: n, state: 'loaded', size: 100, crc: 1, name: 'anna/fan', version: '1.2.3', role: 'driver', ...over })
 
 describe('the packages of device types', () => {

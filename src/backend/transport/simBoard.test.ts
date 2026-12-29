@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // @ts-expect-error: a plain module of the desktop shell, without types
-import { nudged } from '../../../electron/simBoard.mjs'
+import { createSimBoard, nudged } from '../../../electron/simBoard.mjs'
 
 const NOTHING = Uint8Array.of(0)
 const LONG_MS = 10_000
@@ -39,5 +39,17 @@ describe('a serial line of the simulated board', () => {
     vi.advanceTimersByTime(LONG_MS)
 
     expect(written).toEqual([[1]])
+  })
+})
+
+describe('the chip of the simulated board', () => {
+  it('is the one it is started with, and stays that until another is asked for', async () => {
+    const built: string[] = []
+    const board = createSimBoard({ buildDir: (chip: string) => { built.push(chip); return `no-such-folder/${chip}` }, flashFile: () => '', onData: () => {}, onClosed: () => {} })
+
+    await expect(board.start('esp32')).rejects.toThrow('run.py --target esp32')
+    await expect(board.start()).rejects.toThrow('is not built')
+
+    expect(built).toEqual(['esp32', 'esp32'])
   })
 })

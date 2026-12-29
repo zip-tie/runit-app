@@ -8,8 +8,11 @@ import type { BleChannel, BleDeviceRef, BlePlatform, OpenHandlers, OpenSpec } fr
  * (sim/simHardware.ts).
  */
 export interface SimBridge {
-  /** Switches the board on; at once when it is on. Rejects when it cannot run here, and says why. */
-  start(): Promise<void>
+  /**
+   * Switches the board on with a `chip` (a `platform` of the descriptors; absent: the one it had last); at once when it is on. One
+   * that is on with another chip is switched off first. Rejects when it cannot run here, and says why.
+   */
+  start(chip?: string): Promise<void>
   /** Switches it off; what it stored stays. */
   stop(): Promise<void>
   write(line: SimLine, data: Uint8Array): Promise<void>

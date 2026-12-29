@@ -39,7 +39,7 @@ export interface SimDeviceType {
   readonly spec?: SimDeviceSpec
 }
 
-/** The device type of number `typeId`, and how its simulated hardware is shown. Types of several chips share a number: the one that is simulated. */
+/** The device type of number `typeId`, and how its simulated hardware is shown. Types of several chips share a number, and one descriptor is for all of them. */
 export const simDeviceType = (typeId: number): SimDeviceType => {
   const types = bundledServiceCatalog().byTypeIdAll.get(typeId) ?? []
   const specs = getRuntimeBundle().simulation.map((file) => file.json as SimDeviceSpec)

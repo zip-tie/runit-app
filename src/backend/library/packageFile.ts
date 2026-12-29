@@ -4,7 +4,7 @@ import { readZip } from './zip'
 
 /*
  * A package file (.runitpkg, runit-esp/tools/package): a ZIP with the author's folder (runit-package.json, descriptors, the drawing,
- * the guide, the sources) and the images a board loads, bin/<chip>.bin. The build has checked it; the app looks again at what it
+ * the guide, the sources) and the images a board loads, bin/<chip>.bin and bin/simulated-<chip>.bin. The build has checked it; the app looks again at what it
  * itself relies on, since a file can come from anywhere.
  */
 
@@ -18,8 +18,8 @@ export interface PackageFile {
   readonly about: PackageAbout
   /** The driver by chip (`esp32s3`), as the board's profile names it (`platform`). */
   readonly drivers: Readonly<Record<string, PackageImage>>
-  /** The chips' models, which only a simulated board takes. */
-  readonly simulation?: PackageImage
+  /** The models of the parts it drives, by the board's chip too: only a simulated board takes them. */
+  readonly models: Readonly<Record<string, PackageImage>>
   readonly devices: readonly DescriptorFile[]
   readonly blocks: readonly DescriptorFile[]
   readonly parts: readonly DescriptorFile[]
@@ -37,7 +37,7 @@ const VERSION = /^\d+\.\d+\.\d+$/
 const IMAGE_MAGIC = 0x474b5052 // package.h, PACKAGE_MAGIC
 const IMAGE_HEAD = 64
 const CRC_AT = 60
-const SIMULATED = 'simulated'
+const IMAGE = /^bin\/(simulated-)?([a-z0-9]+)\.bin$/
 const SOURCE = /^[^/]+\.[ch]$/
 const PICTURE = /\.(png|jpg|webp|svg)$/
 
@@ -86,21 +86,20 @@ export const readPackage = async (file: Uint8Array): Promise<PackageFile> => {
   const about = readAbout(json('runit-package.json'), ids as string[])
 
   const drivers: Record<string, PackageImage> = {}
-  let simulation: PackageImage | undefined
+  const models: Record<string, PackageImage> = {}
   for (const [name, bytes] of files) {
-    const chip = /^bin\/([a-z0-9]+)\.bin$/.exec(name)?.[1]
+    const [, simulated, chip] = IMAGE.exec(name) ?? []
     if (chip === undefined) continue
     const image = readImage(bytes)
     if (!image) throw new Error(`${name} in this package is damaged.`)
-    if (chip === SIMULATED) simulation = image
+    if (simulated) models[chip] = image
     else drivers[chip] = image
   }
   if (Object.keys(drivers).length === 0) throw new Error('This package is not built: there is no driver for a board in it.')
 
   const guide = files.get('guide.html')
   return {
-    about, drivers, devices, blocks: documents('block'), parts: documents('part'), simulations: documents('sim'),
-    ...(simulation ? { simulation } : {}),
+    about, drivers, models, devices, blocks: documents('block'), parts: documents('part'), simulations: documents('sim'),
     ...(guide ? { guide: text(guide) } : {}),
     sources: Object.fromEntries([...files.keys()].filter((name) => SOURCE.test(name))
       .sort((a, b) => Number(a.startsWith('sim_')) - Number(b.startsWith('sim_')) || a.localeCompare(b)).map((name) => [name, text(files.get(name)!)])),

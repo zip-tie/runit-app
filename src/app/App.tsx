@@ -403,6 +403,8 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // Help mode for this session: notes over the fields and buttons of the screen (HelpOverlay).
   const [help, setHelp] = useState(false)
   const boardProfile = useBoardProfile(project, showError)
+  const { simulateChip } = main
+  useEffect(() => simulateChip(boardProfile.board.platform), [simulateChip, boardProfile.board.platform])
   // The aliases of other boards' devices get their board's profile and pin setup, so Code filters pins accurately.
   const library = useProfileLibrary()
   const profilesStored = useProfilesStored()

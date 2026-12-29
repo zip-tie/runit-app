@@ -43,7 +43,7 @@ contextBridge.exposeInMainWorld('runitDesktop', {
     },
   },
   sim: {
-    start: () => ipcRenderer.invoke('sim:start'),
+    start: (chip) => ipcRenderer.invoke('sim:start', chip),
     stop: () => ipcRenderer.invoke('sim:stop'),
     write: (line, data) => ipcRenderer.invoke('sim:write', line, data),
     onData: (handler) => {

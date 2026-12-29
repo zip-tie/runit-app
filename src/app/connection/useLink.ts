@@ -76,6 +76,8 @@ interface Held {
   /** The simulated board's hardware; undefined outside the desktop app. */
   readonly hardware: SimHardware | undefined
   transport: TransportKind
+  /** The chip of the project's board, which the simulated one gets (`simulateChip`). */
+  simChip: string | undefined
   /** The project's, set at each render of `useLink`. */
   settings: MqttSettings
   /** Why the last Connect over MQTT, or to the simulated board, did not work. */
@@ -126,6 +128,7 @@ const make = (settings: MqttSettings): Held => {
     hasTcp,
     hardware,
     transport: initialTransport,
+    simChip: undefined,
     settings,
     listeners: new Set(),
     notify() {
@@ -182,7 +185,7 @@ const make = (settings: MqttSettings): Held => {
       this.error = undefined
       this.notify()
       try {
-        await sim?.start()
+        await sim?.start(this.simChip)
       } catch (error) {
         this.error = errorText(error)
         this.notify()
@@ -256,6 +259,7 @@ export function useLink(auto: boolean, settings: MqttSettings) {
     return connection.connect()
   }, [held, connection])
   const disconnect = useCallback(() => held.disconnect(), [held])
+  const simulateChip = useCallback((chip: string | undefined) => { held.simChip = chip }, [held])
 
   // While the board is looked for the link has no state of its own yet: the screens show it as connecting.
   const linkState: LinkState = state.searching || state.choosing ? 'connecting' : state.link
@@ -279,6 +283,8 @@ export function useLink(auto: boolean, settings: MqttSettings) {
     bleAvailable,
     /** The simulated board's hardware, while the app is on that board. */
     hardware: transport === 'sim' ? held.hardware : undefined,
+    /** Which chip the simulated board gets when it is switched on: a project's board has one. */
+    simulateChip,
     transport,
     setTransport,
     choose,

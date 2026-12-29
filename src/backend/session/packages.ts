@@ -126,11 +126,11 @@ export const installPlan = (slots: readonly PackageSlot[], packages: readonly Pa
   const used = new Set<number>()
   const steps: InstallStep[] = []
   const wanted = packages.flatMap((file) => {
-    const driver = file.drivers[chip]
+    const [driver, model] = [file.drivers[chip], simulated ? file.models[chip] : undefined]
     if (!driver) throw new Error(`${file.about.name} is not built for this board's chip (${chip}).`)
     return [
       { name: file.about.name, role: 'driver' as const, image: driver },
-      ...(simulated && file.simulation ? [{ name: file.about.name, role: 'simulation' as const, image: file.simulation }] : []),
+      ...(model ? [{ name: file.about.name, role: 'simulation' as const, image: model }] : []),
     ]
   })
   const same = (s: PackageSlot, w: (typeof wanted)[number]) => s.name === w.name && s.role === w.role && s.state !== 'empty'

@@ -200,12 +200,16 @@ const createWindow = () => {
   })
   // The simulated board (simBoard.mjs), from the build beside this repository: it is not packed into the installed app.
   const simBoard = createSimBoard({
-    buildDir: process.env.RUNIT_SIM_DIR ?? at('../../runit-esp/build_qemu_esp32s3'),
-    flashFile: path.join(app.getPath('userData'), 'simulated-board', 'flash.bin'),
+    buildDir: (chip) => process.env.RUNIT_SIM_DIR ?? at(`../../runit-esp/build_qemu_${chip}`),
+    flashFile: (chip) => path.join(app.getPath('userData'), 'simulated-board', `${chip}.bin`),
     onData: (line, bytes) => sendToWindow('sim:data', line, bytes),
     onClosed: (reason) => sendToWindow('sim:closed', reason),
   })
-  ipcMain.handle('sim:start', (event) => (own(event) ? simBoard.start() : Promise.reject(new Error('Invalid sender'))))
+  ipcMain.handle('sim:start', (event, chip) => {
+    if (!own(event)) throw new Error('Invalid sender')
+    if (chip !== undefined && !/^esp32\w*$/.test(chip)) throw new Error('Invalid chip')
+    return simBoard.start(chip)
+  })
   ipcMain.handle('sim:stop', (event) => (own(event) ? simBoard.stop() : Promise.reject(new Error('Invalid sender'))))
   ipcMain.handle('sim:write', (event, line, data) => (own(event) ? simBoard.write(line, data) : Promise.reject(new Error('Invalid sender'))))
   process.once('exit', simBoard.kill)
