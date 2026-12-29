@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agoText, chartStep, fitScale, matchScale, pointsOver, scaleTexts } from './chartScale'
+import { agoText, chartHeight, chartStep, fitScale, matchScale, pointsOver, scaleTexts } from './chartScale'
 
 // The same cases as the board's (runit-esp, sys_screen/host_test/test_chart.c).
 describe('a chart, as the board works it out', () => {
@@ -40,5 +40,11 @@ describe('a chart, as the board works it out', () => {
   it('holds a value from one point to the next', () => {
     expect([chartStep(60, 101), chartStep(60, 1), chartStep(1, 5000)]).toEqual([600, 60000, 1])
     expect(pointsOver([{ at: 1500, y: 7 }, { at: 3100, y: 9 }], 4, 5, 5400)).toEqual([undefined, 7, 7, 9, 9])
+  })
+
+  it('puts a value past the scale outside of it, on neither edge', () => {
+    const scale = { min: 20, max: 35, parts: 4 }
+    expect([20, 27.5, 35, 38, 95, -300].map((v) => chartHeight(v, scale))).toEqual([0, 0.5, 1, 1.2, 2, -1])
+    expect(chartHeight(5, { min: 5, max: 5, parts: 4 })).toBe(0)
   })
 })

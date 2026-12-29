@@ -5,7 +5,7 @@ import type { Catalog, Project } from '@engine'
 import { ActionRow, Button, PageShell, ScreenNote } from '@ui/components'
 import { useLive } from '../run/live'
 import type { OtherProgram } from './screenBindings'
-import { agoText, chartStep, digitsWidth, fitScale, matchScale, pointsOver, scaleTexts } from './chartScale'
+import { agoText, chartHeight, chartStep, digitsWidth, fitScale, matchScale, pointsOver, scaleTexts } from './chartScale'
 import type { ChartSample, ChartScale } from './chartScale'
 import { designScreens, templateParts, twinScreens } from './twin'
 import type { ChartLines, TemplatePart } from './twin'
@@ -187,8 +187,10 @@ function ChartDrawing({ object, lines, look, w, h }: { object: ScreenObject; lin
   const width = w === undefined ? undefined : w - 2 * border - left - right
   const inset = { left, top: pad, right, bottom }
   const x = (i: number) => (count === 1 ? 50 : (i * 100) / (count - 1))
-  const drawnIn = (points: readonly (number | undefined)[], { min, max }: ChartScale) =>
-    points.flatMap((v, i) => (v === undefined ? [] : [{ x: x(i), y: 100 - fraction(v, min, max) * 100 }]))
+  const drawnIn = (points: readonly (number | undefined)[], of: ChartScale) =>
+    points.flatMap((v, i) => (v === undefined ? [] : [{ x: x(i), y: 100 - chartHeight(v, of) * 100 }]))
+  // The lines may run into the space round the grid, not out of the chart.
+  const cut: CSSProperties = { clipPath: `inset(${[pad, right, bottom, left].map((px) => `${-px - border}px`).join(' ')})` }
   const color = object.indicatorColor ?? look.chart.color
   const color2 = object.indicatorColor2 ?? look.chart.color2
   // The first line is on top, as `lv_chart` draws them.
@@ -200,12 +202,12 @@ function ChartDrawing({ object, lines, look, w, h }: { object: ScreenObject; lin
       {marks.map((_, i) => <div key={`r${i}`} className="lv-chart-row" style={{ top: `${(i * 100) / scale.parts}%`, background: line, left: -left - border, right: -right - border }} />)}
       {Array.from({ length: columns }, (_, i) => <div key={`c${i}`} className="lv-chart-column" style={{ left: `${(i * 100) / (columns - 1)}%`, background: line, top: -pad - border, bottom: -bottom - border }} />)}
       {drawn.map((l, n) => (
-        <svg key={`l${n}`} className="lv-chart-line" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <svg key={`l${n}`} className="lv-chart-line" style={cut} viewBox="0 0 100 100" preserveAspectRatio="none">
           <polyline points={l.points.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={l.color} strokeWidth={look.chart.lineWidth} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
         </svg>
       ))}
       {dots && drawn.map((l, n) => (
-        <svg key={`d${n}`} className="lv-chart-line">
+        <svg key={`d${n}`} className="lv-chart-line" style={cut}>
           {l.points.map((p) => <circle key={p.x} cx={`${p.x}%`} cy={`${p.y}%`} r={look.chart.point / 2} fill={l.color} />)}
         </svg>
       ))}

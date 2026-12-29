@@ -61,6 +61,13 @@ const decimalsOf = (step: number): number => {
   return n
 }
 
+/**
+ * How high `value` is in a scale: 0 at its min, 1 at its max. One past it is held up to a height outside, where the chart cuts it off,
+ * so a line that leaves the scale runs out of the chart and never along its edge (`line_heights`, `sys_screen_lvgl.c`).
+ */
+export const chartHeight = (value: number, { min, max }: ChartScale): number =>
+  max > min ? Math.min(2, Math.max(-1, (value - min) / (max - min))) : 0
+
 /** The texts at a scale's lines, from its min up. */
 export const scaleTexts = ({ min, max, parts }: ChartScale): string[] => {
   const step = (max - min) / parts
