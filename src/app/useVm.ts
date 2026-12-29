@@ -9,6 +9,8 @@ import { hasScreens, screenBindingCalls, screenBindingsKey } from './screens/scr
 import type { BoundScreens, ScreenSource } from './screens/screenBindings'
 import { designTrails, twinPlan } from './screens/twin'
 import { compileForBoard } from './run/boardProgram'
+import { followEdits } from './run/liveEdits'
+import type { OnBoard } from './run/liveEdits'
 
 /** How often the board sends how its program runs and its safe state, while connected (two watches, sys_watch.md). */
 const STATUS_EVERY_MS = 1000
@@ -166,7 +168,13 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
    * The program that is on the board for certain: this session loaded it in the board's present boot and no Write came since. Only this
    * one is written to (`write`): an object's number means another variable in another program.
    */
-  const [mine, setMine] = useState<{ readonly program: Project; readonly result: CompileResult } | undefined>()
+  const [mine, setMineState] = useState<OnBoard | undefined>()
+  /** `mine` as it is now, for what goes on between two drawings (`follow`). */
+  const mineNow = useRef<OnBoard | undefined>(undefined)
+  const setMine = useCallback((on: OnBoard | undefined) => {
+    mineNow.current = on
+    setMineState(on)
+  }, [])
   /** The program this session sent to the board last, one the board refused too: what its errors are about, until it restarts or a Write comes. */
   const [sent, setSent] = useState<Project | undefined>()
   /** The live view or the debug: what it asked for. */
@@ -437,11 +445,52 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     tick()
     await subscribe()
   }, [subscribe, tick])
-  // An edit of the program ends them: the board still runs the program as it was loaded. How it steps and its speed stay, so
-  // that an edit never moves what the board drives.
+  const edited = useRef({ program, validate })
+  edited.current = { program, validate }
+  const following = useRef(false)
+  /**
+   * An edit while the program is watched: the parameters it changed are changed on the board too, in the running program (`followEdits`;
+   * in its RAM only, so a Write is still to be done). An edit of anything else ends the live view or the debug: the board still runs
+   * the program as it was. How it steps and its speed stay.
+   */
+  const follow = useCallback(async () => {
+    if (following.current) return // it takes the newest edit by itself
+    following.current = true
+    const { stopped } = stops.begin()
+    try {
+      const followed = await followEdits({
+        following: () => watch.current !== undefined && !stopped(),
+        board: () => mineNow.current,
+        wanted: () => edited.current.program,
+        change: (from, to) => {
+          const base = compileForBoard(engine, to)
+          if (!base.ok || edited.current.validate?.().some((d) => d.severity === 'error')) return undefined
+          const frames = engine.tune({ project: from.program, result: from.result }, { project: to, result: base })
+          return frames && { result: base, frames }
+        },
+        send: (frame) => send(frame, 'VM PATCH_BLOCK'),
+        adopt: (now) => {
+          // The same objects under the same numbers: the subscription and the values that came stay.
+          if (stream.current) stream.current = { ...stream.current, ...now }
+          setLoaded((was) => was && { ...was, program: now.program })
+          setMine(now)
+          setSent(now.program)
+        },
+      })
+      if (!followed && watch.current) await endWatch()
+    } catch (failure) {
+      // The board may have a part of the change: what it runs is no program of the project's until the next load.
+      setMine(undefined)
+      setLoaded((was) => was && { ...was, program: { ...was.program } })
+      if (!stopped()) onError?.(errorText(failure))
+      await endWatch().catch(() => undefined)
+    } finally {
+      following.current = false
+    }
+  }, [stops, engine, send, setMine, endWatch, onError])
   useEffect(() => {
-    if (watch.current && isEdited(program, loaded)) void endWatch().catch(() => undefined)
-  }, [program, loaded, endWatch])
+    if (watch.current && isEdited(program, loaded)) void follow()
+  }, [program, loaded, follow])
   /**
    * The eye. On the running program this session loaded, unchanged since: watch it as it runs, by asking for its telemetry
    * (`SUBSCRIBE`), nothing loaded again; pressed again, stop watching (an empty subscription) and let it run. Otherwise (nothing

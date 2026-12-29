@@ -36,7 +36,7 @@ export function RunButtons({ vm, ed, view, profileMode, connected, debugShown, o
       )}
       {view === 'Code' && !profileMode && (<>
       <ToolbarButton selected={vm.live.mode === 'live'} label="Live view" pressed={vm.live.mode === 'live'} help="Shows which blocks act and what the variables and the outputs hold, as it happens. On a running program it only starts watching it." disabled={!vm.canWatch}
-        title={vm.live.mode === 'live' ? 'Watching the program live (press to stop watching; it keeps running)' : !connected ? NEEDS_BOARD : vm.busy ? 'Wait for the last command to end' : vm.running && !vm.stale ? 'Watch the running program live' : 'Run the program and watch it live'} onClick={() => void vm.watchLive()}>
+        title={vm.live.mode === 'live' ? 'Watching the program live: a value you change in a block goes to the board at once (press to stop watching; it keeps running)' : !connected ? NEEDS_BOARD : vm.busy ? 'Wait for the last command to end' : vm.running && !vm.stale ? 'Watch the running program live' : 'Run the program and watch it live'} onClick={() => void vm.watchLive()}>
         <Eye aria-hidden="true" />
       </ToolbarButton>
       <ToolbarButton selected={vm.live.mode === 'debug' || debugShown} label="Debug" pressed={debugShown} help="Debug: step by step or loop by loop, in slow motion, with every block's output."
