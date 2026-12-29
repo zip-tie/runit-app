@@ -31,8 +31,8 @@ export type BindMode = 'latest' | 'every'
 /** Every single-value screen property that can be bound to a VM source (`sys_screen_prop_e`, all except RANGE). */
 export type BindProp =
   | 'x' | 'y' | 'w' | 'h'
-  | 'value' | 'points' | 'text'
-  | 'textColor' | 'bgColor' | 'borderColor' | 'indicatorColor' | 'font'
+  | 'value' | 'value2' | 'points' | 'text'
+  | 'textColor' | 'bgColor' | 'borderColor' | 'indicatorColor' | 'indicatorColor2' | 'font'
 
 /** Maps an app property key to its firmware `SYS_SCREEN_PROP_<NAME>` suffix (loaded from `ui-specs/widgets.json`). */
 export const BIND_PROP_ENUM: Readonly<Record<BindProp, string>> =
@@ -62,7 +62,7 @@ const programOf = (own: Project, source: ScreenSource, others: readonly OtherPro
 /** Direct binding of one VM source to a single-value widget property. */
 export interface PropertyBinding {
   readonly source: ScreenSource
-  /** Absent: `defaultBindMode(o, prop)` (`every` for the value of a chart without a time, `latest` for everything else). */
+  /** Absent: `defaultBindMode(o, prop)` (`every` for the values of a chart without a time, `latest` for everything else). */
   readonly mode?: BindMode
 }
 
@@ -121,7 +121,7 @@ export const bindingLimits = () => ({
 
 /** Default update mode for a widget property: `every` for a chart with a point for each value (one over a time looks at the value itself), `latest` for everything else. */
 export const defaultBindMode = ({ kind, span }: Pick<ScreenObject, 'kind' | 'span'>, prop: BindProp): BindMode =>
-  kind === 'chart' && prop === 'value' && !span ? 'every' : 'latest'
+  kind === 'chart' && (prop === 'value' || prop === 'value2') && !span ? 'every' : 'latest'
 
 /** Stable string key for a `ScreenSource`. */
 export const sourceKey = (s: ScreenSource): string =>

@@ -5,10 +5,10 @@ import type { Catalog, Project } from '@engine'
 import { ActionRow, Button, PageShell, ScreenNote } from '@ui/components'
 import { useLive } from '../run/live'
 import type { OtherProgram } from './screenBindings'
-import { agoText, chartStep, digitsWidth, fitScale, pointsOver, scaleTexts } from './chartScale'
-import type { ChartSample } from './chartScale'
+import { agoText, chartStep, digitsWidth, fitScale, matchScale, pointsOver, scaleTexts } from './chartScale'
+import type { ChartSample, ChartScale } from './chartScale'
 import { designScreens, templateParts, twinScreens } from './twin'
-import type { TemplatePart } from './twin'
+import type { ChartLines, TemplatePart } from './twin'
 import { CHART_POINTS, canHold, childrenOf, darken, defaultSize, fontLineHeight, isWidgetKind, LED_BRIGHT, lvglLook, rangeOf, rotationLabel, screenFonts, screenLimits, textBytes, valueRange, WIDGET_DRAG_TYPE, WIDGETS } from './screens'
 import type { ProjectScreens, ScreenObject, WidgetKind } from './screens'
 import type { ScreensState } from './useScreens'
@@ -158,46 +158,59 @@ const REDRAW_MS = 100
 
 /**
  * A chart as the board draws it (`sys_screen_lvgl.c` on `lv_chart`): its grid, whose lines reach the chart's edges, the texts at its
- * axes, and its points as a line, the newest at the right. Without a time each value is a point with a dot (none when they are as many
- * as the box's px across); with one the points are the value that held at even moments. `samples`: absent while no program is watched.
+ * axes, and its points as a line for each of its values, the newest at the right; a second line that has a scale of its own has its
+ * texts at the right, and the texts then take the colours of the lines. Without a time each value is a point with a dot (none when they are as many
+ * as the box's px across); with one the points are the value that held at even moments. `lines`: absent while no program is watched.
  */
-function ChartDrawing({ object, samples, look, w, h }: { object: ScreenObject; samples: readonly ChartSample[] | undefined; look: Look; w: number | undefined; h: number }) {
+function ChartDrawing({ object, lines, look, w, h }: { object: ScreenObject; lines: ChartLines | undefined; look: Look; w: number | undefined; h: number }) {
   const { pad, line, columns } = look.chart
   const border = look.container.border
-  const { span, axes = false } = object
+  const { span, axes = false, fit = false, oneScale = false } = object
   const count = Math.max(1, object.points ?? CHART_POINTS)
-  const now = useNow(span && samples ? Math.max(REDRAW_MS, chartStep(span, count)) : undefined)
-  const points = span ? pointsOver(samples ?? [], span, count, now) : [...Array.from({ length: Math.max(0, count - (samples?.length ?? 0)) }, () => undefined), ...(samples ?? []).map((s) => s.y)]
+  const now = useNow(span && lines ? Math.max(REDRAW_MS, chartStep(span, count)) : undefined)
+  const pointsOf = (samples: readonly ChartSample[]) =>
+    (span ? pointsOver(samples, span, count, now) : [...Array.from({ length: Math.max(0, count - samples.length) }, () => undefined), ...samples.map((s) => s.y)])
+  const [first, second] = [pointsOf(lines?.[0] ?? []), lines?.[1].length ? pointsOf(lines[1]) : undefined]
   const text = fontLineHeight(AXIS.px)
   const bottom = !axes ? pad : span ? text + AXIS.gap : Math.floor(text / 2) + AXIS.gap
   const height = h - 2 * border - pad - bottom
   const most = Math.min(5, Math.max(2, Math.floor(height / (2 * text))))
-  const scale = (object.fit ? fitScale(points.filter((v) => v !== undefined), most) : undefined) ?? { ...rangeOf(object), parts: axes ? 4 : 2 }
+  const two = second !== undefined && fit && !oneScale
+  const known = (points: readonly (number | undefined)[]) => points.filter((v) => v !== undefined)
+  const scale = (fit ? fitScale(known(two ? first : [...first, ...(second ?? [])]), most) : undefined) ?? { ...rangeOf(object), parts: axes ? 4 : 2 }
+  const scale2 = (two ? matchScale(known(second), scale.parts) : undefined) ?? scale
   const marks = scaleTexts(scale)
-  const left = axes ? Math.ceil(Math.max(...marks.map(digitsWidth))) + 2 * AXIS.gap : pad
-  const width = w === undefined ? undefined : w - 2 * border - left - pad
-  const inset = { left, top: pad, right: pad, bottom }
+  const marks2 = axes && two ? scaleTexts(scale2) : undefined
+  const room = (texts: readonly string[]) => Math.ceil(Math.max(...texts.map(digitsWidth))) + 2 * AXIS.gap
+  const left = axes ? room(marks) : pad
+  const right = marks2 ? room(marks2) : pad
+  const width = w === undefined ? undefined : w - 2 * border - left - right
+  const inset = { left, top: pad, right, bottom }
   const x = (i: number) => (count === 1 ? 50 : (i * 100) / (count - 1))
-  const y = (v: number) => 100 - fraction(v, scale.min, scale.max) * 100
-  const drawn = points.flatMap((v, i) => (v === undefined ? [] : [{ x: x(i), y: y(v) }]))
+  const drawnIn = (points: readonly (number | undefined)[], { min, max }: ChartScale) =>
+    points.flatMap((v, i) => (v === undefined ? [] : [{ x: x(i), y: 100 - fraction(v, min, max) * 100 }]))
   const color = object.indicatorColor ?? look.chart.color
+  const color2 = object.indicatorColor2 ?? look.chart.color2
+  // The first line is on top, as `lv_chart` draws them.
+  const drawn = [{ color: color2, points: drawnIn(second ?? [], scale2) }, { color, points: drawnIn(first, scale) }].filter((l) => l.points.length > 0)
   const dots = !span && (width === undefined || count < width)
   const axis: CSSProperties = { fontSize: AXIS.px, lineHeight: `${text}px` }
   return (
     <div className="lv-chart-grid" style={inset} aria-hidden="true">
-      {marks.map((_, i) => <div key={`r${i}`} className="lv-chart-row" style={{ top: `${(i * 100) / scale.parts}%`, background: line, left: -left - border, right: -pad - border }} />)}
+      {marks.map((_, i) => <div key={`r${i}`} className="lv-chart-row" style={{ top: `${(i * 100) / scale.parts}%`, background: line, left: -left - border, right: -right - border }} />)}
       {Array.from({ length: columns }, (_, i) => <div key={`c${i}`} className="lv-chart-column" style={{ left: `${(i * 100) / (columns - 1)}%`, background: line, top: -pad - border, bottom: -bottom - border }} />)}
-      {drawn.length > 0 && (
-        <svg className="lv-chart-line" viewBox="0 0 100 100" preserveAspectRatio="none">
-          <polyline points={drawn.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={color} strokeWidth={look.chart.lineWidth} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+      {drawn.map((l, n) => (
+        <svg key={`l${n}`} className="lv-chart-line" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <polyline points={l.points.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={l.color} strokeWidth={look.chart.lineWidth} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
         </svg>
-      )}
-      {dots && drawn.length > 0 && (
-        <svg className="lv-chart-line">
-          {drawn.map((p) => <circle key={p.x} cx={`${p.x}%`} cy={`${p.y}%`} r={look.chart.point / 2} fill={color} />)}
+      ))}
+      {dots && drawn.map((l, n) => (
+        <svg key={`d${n}`} className="lv-chart-line">
+          {l.points.map((p) => <circle key={p.x} cx={`${p.x}%`} cy={`${p.y}%`} r={look.chart.point / 2} fill={l.color} />)}
         </svg>
-      )}
-      {axes && marks.map((mark, i) => <span key={`m${i}`} className="lv-chart-text" style={{ ...axis, right: `calc(100% + ${AXIS.gap}px)`, top: `calc(${100 - (i * 100) / scale.parts}% - ${text / 2}px)` }}>{mark}</span>)}
+      ))}
+      {axes && marks.map((mark, i) => <span key={`m${i}`} className="lv-chart-text" style={{ ...axis, ...(two ? { color } : {}), right: `calc(100% + ${AXIS.gap}px)`, top: `calc(${100 - (i * 100) / scale.parts}% - ${text / 2}px)` }}>{mark}</span>)}
+      {marks2?.map((mark, i) => <span key={`n${i}`} className="lv-chart-text" style={{ ...axis, color: color2, left: `calc(100% + ${AXIS.gap}px)`, top: `calc(${100 - (i * 100) / scale2.parts}% - ${text / 2}px)` }}>{mark}</span>)}
       {axes && span !== undefined && (
         <>
           <span className="lv-chart-text" style={{ ...axis, left: 0, top: `calc(100% + ${AXIS.gap / 2}px)` }}>{agoText(span)}</span>
@@ -218,7 +231,7 @@ function Widget({ object, state, tree, design = false, charts, look, typing, pro
   /** The design (a template's value without one is drawn by its name), not the twin. */
   design?: boolean
   /** The points of the charts whose program is watched. */
-  charts?: ReadonlyMap<number, readonly ChartSample[]>
+  charts?: ReadonlyMap<number, ChartLines>
   look: Look
   typing: Typing | undefined
   program?: Project
@@ -276,7 +289,7 @@ function Widget({ object, state, tree, design = false, charts, look, typing, pro
       {object.kind === 'label' && <LabelText object={object} typing={typing?.id === object.id ? typing : undefined} preview={labelPreview} onText={(text) => onText(object, text)} onDone={onTypingDone} />}
       {object.kind === 'bar' && <div className="lv-bar-indicator" style={barIndicStyle} />}
       {object.kind === 'arc' && <ArcDrawing object={object} w={w ?? 0} h={h ?? 0} look={look} />}
-      {object.kind === 'chart' && <ChartDrawing object={object} samples={charts?.get(object.id)} look={look} w={w} h={h ?? 0} />}
+      {object.kind === 'chart' && <ChartDrawing object={object} lines={charts?.get(object.id)} look={look} w={w} h={h ?? 0} />}
       {object.kind === 'container' && (
         // LVGL clips what a container holds to the container's inner box (inside its border), with its rounded corners.
         <div className="lv-content" data-holder={object.id} style={{ inset: box.pad, clipPath: `inset(-${box.pad}px round ${Math.max(0, radius - border)}px)` }}>

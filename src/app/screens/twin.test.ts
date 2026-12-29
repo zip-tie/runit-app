@@ -97,7 +97,7 @@ describe('twin', () => {
 
     const out = twinScreens(screens, 1, values, program, engine.catalog)
     expect(out.screens.objects[1]).toMatchObject({ x: 13, textColor: '#ff0088', text: 'ok' })
-    expect(out.charts.get(3)).toEqual([{ at: 1, y: 2.5 }, { at: 2, y: 3 }])
+    expect(out.charts.get(3)).toEqual([[{ at: 1, y: 2.5 }, { at: 2, y: 3 }], []])
   })
 
   it('renders templates safely and clamps out-of-range decimals without throwing', () => {
@@ -140,13 +140,27 @@ describe('twin', () => {
       ],
     }
     const drawn = designScreens(screens, 1, makeValues({ 'variable:v_num': 42 }, { 'variable:v_num': [1, 2, 3, 42] }))
-    expect(drawn.charts.get(2)!.map((p) => p.y)).toEqual([2, 3, 42])
+    expect(drawn.charts.get(2)![0].map((p) => p.y)).toEqual([2, 3, 42])
     const timed = { objects: screens.objects.map((o) => (o.id === 2 ? { ...o, span: 60 } : o)) }
-    expect(designScreens(timed, 1, makeValues({}, { 'variable:v_num': [1, 2, 3, 42] })).charts.get(2)).toHaveLength(4)
+    expect(designScreens(timed, 1, makeValues({}, { 'variable:v_num': [1, 2, 3, 42] })).charts.get(2)![0]).toHaveLength(4)
     expect(twinTrails(timed, 1).get('variable:v_num')).toBeGreaterThanOrEqual(60)
     expect(drawn.screens.objects[2]).toMatchObject({ x: 5, value: 42 })
     expect(designTrails(screens)).toEqual(new Map([['variable:v_num', 8]]))
     expect(designTrails(undefined).size).toBe(0)
+  })
+
+  it('gives a chart both its lines and keeps the points of each', () => {
+    const of = (id: string) => ({ source: { kind: 'variable' as const, id } })
+    const screens: ProjectScreens = {
+      objects: [
+        { id: 1, kind: 'screen', name: 'Main' },
+        { id: 2, kind: 'chart', name: 'C', parent: 1, points: 2, bindings: { value2: of('v_sec'), value: of('v_num'), indicatorColor2: of('v_sec') } },
+      ],
+    }
+    const drawn = designScreens(screens, 1, makeValues({ 'variable:v_sec': 0x00ff00 }, { 'variable:v_num': [1, 2, 3], 'variable:v_sec': [60] }))
+    expect(drawn.charts.get(2)!.map((line) => line.map((p) => p.y))).toEqual([[2, 3], [60]])
+    expect(drawn.screens.objects[1]).toMatchObject({ indicatorColor2: '#00ff00' })
+    expect(twinTrails(screens, 1)).toEqual(new Map([['variable:v_num', 2], ['variable:v_sec', 2]]))
   })
 
   it('asks each board for the values of its program on the screen shown, as that program names them', () => {

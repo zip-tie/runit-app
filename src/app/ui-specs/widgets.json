@@ -8,6 +8,7 @@
     "bgColor": { "prop": "BG_COLOR", "kinds": ["screen", "container", "label", "bar", "arc", "chart"] },
     "borderColor": { "prop": "BORDER_COLOR", "kinds": ["container", "chart"] },
     "indicatorColor": { "prop": "INDICATOR_COLOR", "kinds": ["bar", "arc", "led", "chart"] },
+    "indicatorColor2": { "prop": "INDICATOR_COLOR_2", "kinds": ["chart"] },
     "font": { "prop": "FONT", "kinds": ["screen", "container", "label"] }
   },
   "shape": {
@@ -20,12 +21,14 @@
     "w": "WIDTH",
     "h": "HEIGHT",
     "value": "VALUE",
+    "value2": "SAMPLE_2",
     "points": "POINTS",
     "text": "TEXT",
     "textColor": "TEXT_COLOR",
     "bgColor": "BG_COLOR",
     "borderColor": "BORDER_COLOR",
     "indicatorColor": "INDICATOR_COLOR",
+    "indicatorColor2": "INDICATOR_COLOR_2",
     "font": "FONT"
   },
   "widgets": {
@@ -56,7 +59,7 @@
     "chart": {
       "start": { "w": 220, "h": 130, "points": 100, "span": 60, "fit": true, "axes": true },
       "size": { "h": 260 },
-      "help": "a value of the program over time as a line",
+      "help": "one or two values of the program over time as lines",
       "valueProp": "SAMPLE",
       "range": true,
       "points": true

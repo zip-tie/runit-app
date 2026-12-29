@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agoText, chartStep, fitScale, pointsOver, scaleTexts } from './chartScale'
+import { agoText, chartStep, fitScale, matchScale, pointsOver, scaleTexts } from './chartScale'
 
 // The same cases as the board's (runit-esp, sys_screen/host_test/test_chart.c).
 describe('a chart, as the board works it out', () => {
@@ -14,6 +14,16 @@ describe('a chart, as the board works it out', () => {
 
   it('has no scale without a value', () => {
     expect(fitScale([], 4)).toBeUndefined()
+  })
+
+  it.each([
+    [[56, 63], 4, 56, 64], [[59, 63], 2, 55, 65], [[-0.9, 1.1], 2, -2, 2], [[60, 60], 5, 59, 61.5],
+  ])('gives a second line, %j, a scale in the first one\'s %i parts', (values, parts, min, max) => {
+    const scale = matchScale(values, parts)!
+    expect(scale.min).toBeCloseTo(min, 6)
+    expect(scale.max).toBeCloseTo(max, 6)
+    expect(scale.parts).toBe(parts)
+    expect(matchScale([], parts)).toBeUndefined()
   })
 
   it('writes its marks with the decimals they need', () => {

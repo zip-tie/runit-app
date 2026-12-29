@@ -50,6 +50,8 @@ describe('screenBindings', () => {
   it('selects default bind mode, generates unique source keys and exposes firmware binding limits', () => {
     expect(defaultBindMode({ kind: 'chart' }, 'value')).toBe('every')
     expect(defaultBindMode({ kind: 'chart', span: 60 }, 'value')).toBe('latest')
+    expect(defaultBindMode({ kind: 'chart' }, 'value2')).toBe('every')
+    expect(defaultBindMode({ kind: 'chart', span: 60 }, 'value2')).toBe('latest')
     expect(defaultBindMode({ kind: 'bar' }, 'value')).toBe('latest')
     expect(defaultBindMode({ kind: 'chart' }, 'x')).toBe('latest')
 
@@ -89,6 +91,9 @@ describe('the values of the programs of several boards', () => {
       programScreens({ id: 1, screens: { objects: [{ id: 1, kind: 'screen', name: 'Main' }, { id: 2, kind, name: 'W', parent: 1, bindings: { value: { source: speed() } } }] }, boards: [] }),
       engine.compile(program), program, catalog).map((c) => c.args.prop)
     expect(sets('chart')).toEqual([bundledEnumValue('sys_screen_prop_e', 'SYS_SCREEN_PROP_SAMPLE')])
+    const second = { id: 2, kind: 'chart' as const, name: 'W', parent: 1, bindings: { value2: { source: speed() } } }
+    expect(screenBindingCalls([{ screens: { objects: [{ id: 1, kind: 'screen', name: 'Main' }, second] } }], engine.compile(program), program, catalog).map((c) => c.args.prop))
+      .toEqual([bundledEnumValue('sys_screen_prop_e', 'SYS_SCREEN_PROP_SAMPLE_2')])
     expect(sets('bar')).toEqual([bundledEnumValue('sys_screen_prop_e', 'SYS_SCREEN_PROP_VALUE')])
   })
 

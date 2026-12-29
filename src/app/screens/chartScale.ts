@@ -15,8 +15,8 @@ const roundStep = (rough: number): number => {
   return ([1, 2, 5].find((n) => n * power >= rough * 0.9999) ?? 10) * power
 }
 
-/** The scale that holds every value, its ends and parts round numbers, in about `most` parts; undefined with no value. */
-export const fitScale = (values: readonly number[], most: number): ChartScale | undefined => {
+/** The lowest and the highest value, with room between them; undefined with no value. */
+const boundsOf = (values: readonly number[]): readonly [number, number] | undefined => {
   if (values.length === 0) return undefined
   let low = Math.min(...values)
   let high = Math.max(...values)
@@ -26,10 +26,33 @@ export const fitScale = (values: readonly number[], most: number): ChartScale | 
     low -= room
     high += room
   }
+  return [low, high]
+}
+
+/** The scale that holds every value, its ends and parts round numbers, in about `most` parts; undefined with no value. */
+export const fitScale = (values: readonly number[], most: number): ChartScale | undefined => {
+  const bounds = boundsOf(values)
+  if (!bounds) return undefined
+  const [low, high] = bounds
   const step = roundStep((high - low) / most)
   const from = Math.floor(low / step + 1e-3)
   const to = Math.ceil(high / step - 1e-3)
   return { min: from * step, max: to * step, parts: to - from }
+}
+
+/** The scale that holds every value in just `parts` parts, a second line's beside the first's; undefined with no value. */
+export const matchScale = (values: readonly number[], parts: number): ChartScale | undefined => {
+  const bounds = boundsOf(values)
+  if (!bounds) return undefined
+  const [low, high] = bounds
+  let step = roundStep((high - low) / parts)
+  let from = Math.floor(low / step + 1e-3)
+  // The round start may leave the highest above the last part: the next round step then holds it.
+  for (let i = 0; i < 3 && from + parts < high / step - 1e-3; i++) {
+    step = roundStep(step * 1.5)
+    from = Math.floor(low / step + 1e-3)
+  }
+  return { min: from * step, max: (from + parts) * step, parts }
 }
 
 const decimalsOf = (step: number): number => {

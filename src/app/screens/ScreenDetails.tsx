@@ -34,7 +34,8 @@ const colorLabel = (kind: ScreenKind, p: Exclude<LookProp, 'font'>): string =>
   p === 'textColor' ? 'Text'
     : p === 'borderColor' ? 'Border'
       : p === 'bgColor' ? (kind === 'arc' ? 'Track' : 'Background')
-        : kind === 'led' ? 'Light' : kind === 'chart' ? 'Line' : kind === 'arc' ? 'Arc fill' : 'Bar fill'
+        : p === 'indicatorColor2' ? 'Second line'
+          : kind === 'led' ? 'Light' : kind === 'chart' ? 'Line' : kind === 'arc' ? 'Arc fill' : 'Bar fill'
 
 interface BindContext {
   readonly program: Project
@@ -184,7 +185,7 @@ function BindableRow({ o, prop, label, hint, state, ctx, children }: {
  * Colours and font of `o` (`lookOf`): visual colour dials (no hex) and font size, each bindable to a VM source.
  */
 function LookCard({ o, state, ctx }: { o: ScreenObject; state: ScreensState; ctx: BindContext }) {
-  const props = lookOf(o.kind)
+  const props = lookOf(o.kind).filter((p) => p !== 'indicatorColor2' || o.bindings?.value2 !== undefined)
   if (props.length === 0) return null
   const look = lvglLook(state.size?.w ?? 0)
   const passed = inheritedText(state.screens, o.id, look)
@@ -193,6 +194,7 @@ function LookCard({ o, state, ctx }: { o: ScreenObject; state: ScreensState; ctx
     bgColor: effectiveBackground(state.screens, o.id, look),
     borderColor: look.container.borderColor,
     indicatorColor: look.bar.color, // the primary, every indicator's
+    indicatorColor2: look.chart.color2,
   }
   const fonts = screenFonts()
   return (
@@ -271,8 +273,11 @@ function ChartCard({ o, state, ctx }: { o: ScreenObject; state: ScreensState; ct
   const ready = chartOverTime()
   const spans = o.span !== undefined && !(SPANS as readonly number[]).includes(o.span) ? [...SPANS, o.span].sort((a, b) => a - b) : SPANS
   // How a value is sent follows from the time (`defaultBindMode`): one set for the chart as it was goes.
-  const value = o.bindings?.value
-  const spanChange = (span: number | undefined): Partial<ScreenObject> => ({ span, ...(value ? { bindings: { ...o.bindings, value: { source: value.source } } } : {}) })
+  const { value, value2 } = o.bindings ?? {}
+  const spanChange = (span: number | undefined): Partial<ScreenObject> => ({
+    span,
+    ...(value || value2 ? { bindings: { ...o.bindings, ...(value ? { value: { source: value.source } } : {}), ...(value2 ? { value2: { source: value2.source } } : {}) } } : {}),
+  })
   return (
     <Card
       title="Chart"
@@ -296,6 +301,7 @@ function ChartCard({ o, state, ctx }: { o: ScreenObject; state: ScreensState; ct
         </BindableRow>
       </FormGrid>
       <Switch label="Scale fits the values" checked={o.fit === true} onChange={(on) => state.update(o.id, { fit: on || undefined })} />
+      {value2 && <Switch label="One scale for both lines" checked={o.oneScale === true} disabled={!o.fit} onChange={(on) => state.update(o.id, { oneScale: on || undefined })} />}
       <Switch label="Values and time at the axes" checked={o.axes === true} onChange={(on) => state.update(o.id, { axes: on || undefined })} />
     </Card>
   )
@@ -331,6 +337,11 @@ function ValueRows({ o, state, ctx }: { o: ScreenObject; state: ScreensState; ct
           ) : (
             <span className="screens-hint">Drop or pick a VM variable to plot</span>
           )}
+        </BindableRow>
+      )}
+      {o.kind === 'chart' && (
+        <BindableRow o={o} prop="value2" label="Second value" state={state} ctx={ctx}>
+          <span className="screens-hint">A second line, if you want one</span>
         </BindableRow>
       )}
     </>

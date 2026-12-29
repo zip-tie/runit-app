@@ -50,11 +50,15 @@ export interface ScreenObject {
   readonly span?: number
   readonly fit?: boolean
   readonly axes?: boolean
+  /** A chart whose scale fits the values: both its lines in one scale (absent: the second in its own, at the right). */
+  readonly oneScale?: boolean
   /** Its look (`LOOK`: which kinds have which): colours `#rrggbb` and a font's px; absent, the theme's, or what its parent passes on (a text's colour and font). */
   readonly textColor?: string
   readonly bgColor?: string
   readonly borderColor?: string
   readonly indicatorColor?: string
+  /** A chart's second line. */
+  readonly indicatorColor2?: string
   readonly font?: number
   /** A container's shape: the radius of its corners (`RADIUS_ROUND`: fully round) and its border's width, px; absent, the theme's. */
   readonly radius?: number
@@ -66,7 +70,7 @@ export interface ScreenObject {
 }
 
 /** A property of an object's look: a colour or the font. */
-export type LookProp = 'textColor' | 'bgColor' | 'borderColor' | 'indicatorColor' | 'font'
+export type LookProp = 'textColor' | 'bgColor' | 'borderColor' | 'indicatorColor' | 'indicatorColor2' | 'font'
 
 /** The look's properties: each one's `SYS_SCREEN_PROP_<prop>` and the kinds that have it (`ui-specs/widgets.json`). */
 export const LOOK: Readonly<Record<LookProp, { readonly prop: string; readonly kinds: readonly ScreenKind[] }>> =
@@ -425,6 +429,7 @@ const propCommands = (o: ScreenObject, before?: ScreenObject): ScreenCommand[] =
     if ((before?.span ?? 0) !== (o.span ?? 0)) out.push(set(o.id, 'SPAN', le(o.span ?? 0, 2)))
     if ((before?.fit ?? false) !== (o.fit ?? false)) out.push(set(o.id, 'FIT', [o.fit ? 1 : 0]))
     if ((before?.axes ?? false) !== (o.axes ?? false)) out.push(set(o.id, 'AXES', [o.axes ? 1 : 0]))
+    if ((before?.oneScale ?? false) !== (o.oneScale ?? false)) out.push(set(o.id, 'ONE_SCALE', [o.oneScale ? 1 : 0]))
   }
   if (hasValue(o.kind) && (!before || ranged || before.value !== o.value)) out.push(set(o.id, 'VALUE', le(o.value ?? valueRange(o).min, 4)))
   if (hasShape(o.kind)) {
@@ -583,8 +588,9 @@ export const screensSection = (catalog: ServiceCatalog, s: ProjectScreens, displ
 /** `LV_DPI_DEF` of the board's LVGL (`sys_render/lvgl_impl/lv_conf.h`, from `firmware.json`). */
 export const LVGL_DPI = getFirmware().lvgl.dpi
 
-/** The default theme's primary (`lv_palette_main(LV_PALETTE_BLUE)`) and grey (`lv_palette_lighten(LV_PALETTE_GREY, 2)`). */
+/** The default theme's primary (`lv_palette_main(LV_PALETTE_BLUE)`), secondary (`LV_PALETTE_RED`, as `lv_display.c` starts it) and grey (`lv_palette_lighten(LV_PALETTE_GREY, 2)`). */
 const PRIMARY = '#2196f3'
+const SECONDARY = '#f44336'
 const GREY = '#e0e0e0'
 
 /** `LV_DPX_CALC(LV_DPI_DEF, n)` (lv_display.h). */
@@ -607,8 +613,8 @@ export const lvglLook = (width: number) => {
     arc: { color: PRIMARY, track: GREY, width: dpx(15), start: 135, sweep: 270 },
     // `led`: its colour (the primary) darkened by its brightness, a glow of its colour.
     led: { color: PRIMARY, glow: dpx(15), spread: dpx(5) },
-    // A card (as a container) with `pad_small` and `chart_bg`: 3 grey lines across, 5 down; `chart_series`: the series' line, the primary, `LV_DPX(3)` wide; `chart_indic`: a dot `LV_DPX(8)` across at each point.
-    chart: { pad: dpx(size === 'large' ? 14 : size === 'medium' ? 12 : 10), line: GREY, rows: 3, columns: 5, color: PRIMARY, lineWidth: dpx(3), point: dpx(8) },
+    // A card (as a container) with `pad_small` and `chart_bg`: 3 grey lines across, 5 down; `chart_series`: the series' line, the primary (a second line's: the secondary), `LV_DPX(3)` wide; `chart_indic`: a dot `LV_DPX(8)` across at each point.
+    chart: { pad: dpx(size === 'large' ? 14 : size === 'medium' ? 12 : 10), line: GREY, rows: 3, columns: 5, color: PRIMARY, color2: SECONDARY, lineWidth: dpx(3), point: dpx(8) },
   }
 }
 
@@ -667,7 +673,7 @@ export const readScreens = (data: unknown): ProjectScreens | undefined => {
     const textTemplate = kind === 'label' ? readTextTemplate(r.textTemplate) : undefined
     const fields = {
       x: num(r.x), y: num(r.y), w: num(r.w), h: num(r.h), text: typeof r.text === 'string' ? r.text : undefined, parent: kind === 'screen' ? undefined : num(r.parent),
-      ...(hasValue(kind) ? { value: num(r.value) } : {}), ...(hasRange(kind) ? { min: num(r.min), max: num(r.max) } : {}), ...(hasPoints(kind) ? { points: num(r.points), span: spanNum(r.span), fit: r.fit === true || undefined, axes: r.axes === true || undefined } : {}), ...look,
+      ...(hasValue(kind) ? { value: num(r.value) } : {}), ...(hasRange(kind) ? { min: num(r.min), max: num(r.max) } : {}), ...(hasPoints(kind) ? { points: num(r.points), span: spanNum(r.span), fit: r.fit === true || undefined, axes: r.axes === true || undefined, oneScale: r.oneScale === true || undefined } : {}), ...look,
       ...(hasShape(kind) ? { radius: shapeNum(r.radius), borderWidth: shapeNum(r.borderWidth) } : {}),
       bindings, textTemplate,
     }

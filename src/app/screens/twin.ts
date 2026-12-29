@@ -61,17 +61,19 @@ const sourcesShown = (s: ProjectScreens, shown: number | undefined): ScreenSourc
 }
 
 /**
- * A chart's points kept per value: every chart of screen `shown` whose value is bound to one program (`board` as in
- * `twinSources`), its value's key in that program's telemetry and its points.
+ * A chart's points kept per value: every value of a chart of screen `shown` bound to one program (`board` as in
+ * `twinSources`), its key in that program's telemetry and the chart's points.
  */
 export const twinTrails = (s: ProjectScreens, shown: number | undefined, board?: number): Map<string, number> => {
   const out = new Map<string, number>()
   if (shown === undefined) return out
   for (const o of widgetsOf(s, shown)) {
-    const source = o.kind === 'chart' ? o.bindings?.value?.source : undefined
-    if (!source || source.board !== board) continue
-    const key = sourceLiveKey(unmarked(source))
-    out.set(key, Math.max(out.get(key) ?? 0, trailLength(o)))
+    if (o.kind !== 'chart') continue
+    for (const source of [o.bindings?.value?.source, o.bindings?.value2?.source]) {
+      if (!source || source.board !== board) continue
+      const key = sourceLiveKey(unmarked(source))
+      out.set(key, Math.max(out.get(key) ?? 0, trailLength(o)))
+    }
   }
   return out
 }
@@ -190,6 +192,7 @@ const boundChange = (o: ScreenObject, prop: BindProp, value: LiveValue | undefin
     case 'BG_COLOR': { const c = colorOf(value); return c === undefined ? {} : { bgColor: c } }
     case 'BORDER_COLOR': { const c = colorOf(value); return c === undefined ? {} : { borderColor: c } }
     case 'INDICATOR_COLOR': { const c = colorOf(value); return c === undefined ? {} : { indicatorColor: c } }
+    case 'INDICATOR_COLOR_2': { const c = colorOf(value); return c === undefined ? {} : { indicatorColor2: c } }
     case 'FONT': { const f = fontOf(value); return f === undefined ? {} : { font: f } }
     default: return {}
   }
@@ -241,15 +244,18 @@ export const renderTemplate = (template: TextTemplate, values: TwinValues, progr
 /** The properties a gesture in the design view edits: there they stay as designed. */
 const PLACE: readonly BindProp[] = ['x', 'y', 'w', 'h']
 
+/** What a chart's first and second line show, newest last; none of the second is no second line. */
+export type ChartLines = readonly [readonly ChartSample[], readonly ChartSample[]]
+
 export interface DrawnScreens {
   readonly screens: ProjectScreens
-  readonly charts: ReadonlyMap<number, readonly ChartSample[]>
+  readonly charts: ReadonlyMap<number, ChartLines>
 }
 
 /** The bound properties `take` lets through, with the program's values, in the widgets of screen `shown`; what each bound chart shows, newest last (without a time at most its points). */
 const withValues = (s: ProjectScreens, shown: number, values: TwinValues, take: (prop: BindProp) => boolean): DrawnScreens => {
   const inside = new Set(widgetsOf(s, shown).map((o) => o.id))
-  const charts = new Map<number, readonly ChartSample[]>()
+  const charts = new Map<number, ChartLines>()
   const objects = s.objects.map((o) => {
     if (!inside.has(o.id)) return o
     let next: ScreenObject = o
@@ -257,12 +263,14 @@ const withValues = (s: ProjectScreens, shown: number, values: TwinValues, take: 
       if (!take(prop)) continue
       const idx = source.kind === 'variable' ? source.idx ?? 0 : 0
       next = { ...next, ...boundChange(next, prop, elementOf(values.value(sourceLiveKey(source)), idx)) }
-      if (o.kind === 'chart' && prop === 'value') {
+      if (o.kind === 'chart' && (prop === 'value' || prop === 'value2')) {
         const samples = values.history(sourceLiveKey(source)).flatMap(({ at, value }) => {
           const y = numberOf(elementOf(value, idx))
           return y === undefined ? [] : [{ at, y }]
         })
-        charts.set(o.id, next.span ? samples : samples.slice(-chartPoints(next)))
+        const line = next.span ? samples : samples.slice(-chartPoints(next))
+        const [first, second] = charts.get(o.id) ?? [[], []]
+        charts.set(o.id, prop === 'value' ? [line, second] : [first, line])
       }
     }
     return next

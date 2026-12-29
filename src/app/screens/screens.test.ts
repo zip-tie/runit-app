@@ -37,6 +37,11 @@ describe('screens', () => {
     const prop = (name: string) => bundledEnumValue('sys_screen_prop_e', `SYS_SCREEN_PROP_${name}`)
     expect(sent(base, screens)).toEqual(expect.arrayContaining([[prop('POINTS'), [100, 0]], [prop('SPAN'), [60, 0]], [prop('FIT'), [1]], [prop('AXES'), [1]]]))
     expect(sent(screens, updateObject(screens, id!, { span: undefined, fit: undefined }))).toEqual([[prop('SPAN'), [0, 0]], [prop('FIT'), [0]]])
+
+    const two = updateObject(screens, id!, { oneScale: true, indicatorColor2: '#102030' })
+    expect(readScreens(JSON.parse(JSON.stringify(two)))).toEqual(two)
+    expect(sent(screens, two)).toEqual([[prop('ONE_SCALE'), [1]], [prop('INDICATOR_COLOR_2'), [0x30, 0x20, 0x10, 0]]])
+    expect(sent(two, screens)).toEqual([[prop('ONE_SCALE'), [0]], [prop('INDICATOR_COLOR_2'), []]])
   })
 
   it('starts the render adapter with the pool and the refresh rate of the project', () => {
