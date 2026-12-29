@@ -1,8 +1,8 @@
 import type { SupplyRange } from '@backend'
 import type { Point } from '@ui/canvas/geometry'
-import { baseConfig, deviceProblems, isBuiltinType } from '../devices/devices'
+import { baseConfig, busAddress, deviceProblems, isBuiltinType } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
-import { activate, busAddress, controllers, devicesOnBus, holderOf } from '../interfaces/interfaces'
+import { activate, controllers, devicesOnBus, holderOf } from '../interfaces/interfaces'
 import type { BoardPart } from '../project/projectFile'
 import { pinPoint } from './placement'
 import { openPins, supplyOf } from './supply'
@@ -142,8 +142,8 @@ export const missingWires = ({ ctx, wires, cables }: WiredCanvas, item: CanvasPa
 
 /** Another device with the same address on a bus: the two would answer at once. */
 const twinOn = ({ ctx }: Draft, device: DeviceInfo, bus: number): DeviceInfo | undefined => {
-  const address = (d: DeviceInfo) => busAddress({ ...d, config: configOf(d) })
-  return address(device) === undefined ? undefined : devicesOnBus(ctx.devices, bus).find((d) => d.id !== device.id && address(d) === address(device))
+  const address = busAddress(device)
+  return address === undefined ? undefined : devicesOnBus(ctx.devices, bus).find((d) => d.id !== device.id && busAddress(d) === address)
 }
 
 /** The project with one more bus for a device: one that is on but has no pins yet, else the chip's next free one, its lines on the free pins nearest to the device's. */

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChoiceField, ColorField, colorHex, colorNumber, FormGrid, FormRow, HexField, NumberField, Slider, Switch, TextField } from '@ui/components'
+import { ChoiceField, ColorField, colorHex, colorNumber, FieldError, FormGrid, FormRow, HexField, NumberField, Slider, Switch, TextField } from '@ui/components'
 import type { Choice } from '@ui/components'
 import { BitmaskField, BytesField, ColorListField } from '@ui/framework'
 import { bundledServiceCatalog, PIN_REF_SIZE } from '@backend'
@@ -196,8 +196,9 @@ function FieldControl({ field, value, onChange, context, missing, disabled, layo
 }
 
 /** A form of a layout's fields; `onChange` gets every value set so far with the changed one. `disabled` shows them locked (a board device's own settings).
- *  `required` names optional fields painted red while unset too (a controller's pins while it has none). */
-export function FieldsForm({ layout, values, onChange, context, hide, disabled = false, grid = true, required }: { layout: Layout; values: FieldValues; onChange: (values: FieldValues) => void; context: PinContext; hide?: (field: WireField) => boolean; disabled?: boolean; grid?: boolean; required?: ReadonlySet<string> }) {
+ *  `required` names optional fields painted red while unset too (a controller's pins while it has none); `errors`: what is wrong with a field's
+ *  value, by the field's id. */
+export function FieldsForm({ layout, values, onChange, context, hide, disabled = false, grid = true, required, errors }: { layout: Layout; values: FieldValues; onChange: (values: FieldValues) => void; context: PinContext; hide?: (field: WireField) => boolean; disabled?: boolean; grid?: boolean; required?: ReadonlySet<string>; errors?: Readonly<Record<string, string | undefined>> }) {
   const color = colorFields(layout.fields)
   const rows = layout.fields.filter((field) => !hide?.(field) && forConfig(field.configWhen, context.own)).flatMap((field) => {
     const fieldDisabled = disabled || !isFieldEnabled(field, values, layout)
@@ -209,7 +210,8 @@ export function FieldsForm({ layout, values, onChange, context, hide, disabled =
     )
     const row = (
       <FormRow key={field.id} className={field.pinRef ? 'is-wide' : ''} label={`${field.label}${field.unit ? ` (${field.unit})` : ''}`} note={field.description}>
-        <FieldControl field={field} value={fieldValue(field, values)} context={context} missing={!fieldDisabled && isMissing(field, values, required)} disabled={fieldDisabled} layout={layout} values={values} onChange={(value) => onChange({ ...values, [field.id]: value })} />
+        <FieldControl field={field} value={fieldValue(field, values)} context={context} missing={!fieldDisabled && (isMissing(field, values, required) || errors?.[field.id] !== undefined)} disabled={fieldDisabled} layout={layout} values={values} onChange={(value) => onChange({ ...values, [field.id]: value })} />
+        {errors?.[field.id] && <FieldError>{errors[field.id]}</FieldError>}
       </FormRow>
     )
     return dial ? [dial, row] : [row]

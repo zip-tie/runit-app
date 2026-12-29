@@ -100,7 +100,3 @@ export const devicesOnBus = (devices: readonly DeviceInfo[], bus: number): Devic
     if (d.i2c === undefined && d.config.i2c_bus === bus) return true
     return (d.type?.config?.fields ?? []).some((f) => f.type === 'device' && d.config[f.id] === bus)
   })
-
-/** The address of a device on a bus. */
-export const busAddress = (device: DeviceInfo): number | undefined =>
-  device.i2c?.address ?? (typeof device.config.i2c_addr === 'number' ? device.config.i2c_addr : undefined)
