@@ -1,8 +1,8 @@
 import { bundledEnumValue, bundledLimit, requestFrame, serviceCall } from '@backend'
 import widgetsSpec from '../ui-specs/widgets.json'
 import type { FieldValues, ServiceCatalog } from '@backend'
-import { doneKey, locate, outputKey, SLOT_FORMAT_WIRE, TEMPLATE_DECIMALS_MAX, templateBytes, templateRuns, variableKey } from '@engine'
-import type { Catalog, CompileResult, Project, SlotOf, TemplateOf, ValueKind, ValueType, Variable } from '@engine'
+import { doneKey, isSlotFormat, locate, outputKey, SLOT_FORMAT_WIRE, TEMPLATE_DECIMALS_MAX, templateBytes, templateRuns, variableKey } from '@engine'
+import type { Catalog, CompileResult, Project, SlotFormat, SlotOf, TemplateOf, ValueKind, ValueType, Variable } from '@engine'
 import { blockName, blockPinName, pinsOf } from '../code/blocks'
 import { VARIABLE_DRAG_TYPE } from '../code/VariablesExplorer'
 import { pathOf } from '../code/variables'
@@ -71,15 +71,24 @@ export type TemplateSlot = SlotOf<ScreenSource>
 
 const pad2 = (n: number): string => String(n).padStart(2, '0')
 
-/** Seconds as the board shows a `time` or `duration` slot (`vm_text.c`). */
-export const formatSlotSeconds = (seconds: number, format: 'time' | 'duration'): string => {
+/** The seconds since 1970 where the board's dates begin and end: the years 1 to 9999 (`vm_text.c`). */
+const DATE_SECONDS = [-62135596800, 253402300800] as const
+
+/** Seconds as the board shows a slot of any format but `number` (`vm_text.c`). */
+export const formatSlotSeconds = (seconds: number, format: Exclude<SlotFormat, 'number'>): string => {
   if (!Number.isFinite(seconds) || Math.abs(seconds) > 1e15) return '--'
-  if (format === 'time') {
-    const day = ((Math.floor(seconds) % 86400) + 86400) % 86400
-    return `${pad2(Math.floor(day / 3600))}:${pad2(Math.floor(day / 60) % 60)}:${pad2(day % 60)}`
+  if (format === 'duration') {
+    const t = Math.floor(Math.abs(seconds))
+    return `${seconds < 0 ? '-' : ''}${Math.floor(t / 3600)}:${pad2(Math.floor(t / 60) % 60)}:${pad2(t % 60)}`
   }
-  const t = Math.floor(Math.abs(seconds))
-  return `${seconds < 0 ? '-' : ''}${Math.floor(t / 3600)}:${pad2(Math.floor(t / 60) % 60)}:${pad2(t % 60)}`
+  const day = ((Math.floor(seconds) % 86400) + 86400) % 86400
+  const short = `${pad2(Math.floor(day / 3600))}:${pad2(Math.floor(day / 60) % 60)}`
+  if (format === 'time') return `${short}:${pad2(day % 60)}`
+  if (format === 'time_short') return short
+  if (seconds < DATE_SECONDS[0] || seconds >= DATE_SECONDS[1]) return '--'
+  const at = new Date(Math.floor(seconds) * 1000)
+  const date = `${pad2(at.getUTCDate())}.${pad2(at.getUTCMonth() + 1)}.${String(at.getUTCFullYear()).padStart(4, '0')}`
+  return format === 'date' ? date : `${date} ${short}`
 }
 
 /** Formatted label text with `{0}`, `{1}`, ... tokens referencing `slots[i]`. */
@@ -563,7 +572,7 @@ export const readTextTemplate = (data: unknown): TextTemplate | undefined => {
     const dec = Number.isInteger(s.decimals) && (s.decimals as number) >= 0 && (s.decimals as number) <= TEMPLATE_DECIMALS_MAX
       ? (s.decimals as number)
       : undefined
-    const format = s.format === 'time' || s.format === 'duration' ? s.format : undefined
+    const format = isSlotFormat(s.format) && s.format !== 'number' ? s.format : undefined
     slots.push({ source, ...(dec !== undefined ? { decimals: dec } : {}), ...(format ? { format } : {}) })
   }
   if (slots.length === 0) return undefined

@@ -10,6 +10,14 @@ import type { ProjectScreens } from './screens'
 import { emptyPart } from '../project/projectFile'
 
 describe('screenBindings', () => {
+  it('formats dates and short times as the board does', () => {
+    expect(formatSlotSeconds(0, 'date_time')).toBe('01.01.1970 00:00')
+    expect(formatSlotSeconds(-1, 'date_time')).toBe('31.12.1969 23:59')
+    expect(formatSlotSeconds(1709164800, 'date')).toBe('29.02.2024')
+    expect(formatSlotSeconds(3661, 'time_short')).toBe('01:01')
+    expect(formatSlotSeconds(1e12, 'date')).toBe('--')
+  })
+
   it('formats time and duration slots and handles negative and non-finite inputs', () => {
     expect(formatSlotSeconds(0, 'time')).toBe('00:00:00')
     expect(formatSlotSeconds(3661, 'time')).toBe('01:01:01')

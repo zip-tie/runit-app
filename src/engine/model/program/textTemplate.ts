@@ -20,13 +20,16 @@ export const TEMPLATE_DECIMALS_MAX = firmwareConst('VM_TEXT_DECIMALS_MAX')
 export const BLOCK_TEXT_MAX = firmwareConst('VM_BLOCK_TEXT_MAX')
 
 /**
- * How a slot shows a number (`vm_text_format_e`): in decimal, as a time of day (`HH:MM:SS` of seconds, the day dropped: the Clock
- * block's Time) or as a duration (`H:MM:SS` of seconds, the hours unbounded: an uptime).
+ * How a slot shows a number (`vm_text_format_e`): in decimal, or as seconds since 1970 (the Clock block's Time): their time of day
+ * (`time` HH:MM:SS, `time_short` HH:MM), their day (`date` DD.MM.YYYY) or both (`date_time`, without seconds), or as a duration
+ * (H:MM:SS, the hours unbounded: an uptime).
  */
-export type SlotFormat = 'number' | 'time' | 'duration'
+export type SlotFormat = 'number' | 'time' | 'duration' | 'time_short' | 'date' | 'date_time'
 
 /** The wire value of each format (`vm_text_format_e`, from `firmware.json`). */
 export const SLOT_FORMAT_WIRE: Readonly<Record<SlotFormat, number>> = getFirmware().tables.vm_text_format as Readonly<Record<SlotFormat, number>>
+
+export const isSlotFormat = (v: unknown): v is SlotFormat => typeof v === 'string' && Object.hasOwn(SLOT_FORMAT_WIRE, v)
 
 /** How a slot is shown. */
 export interface SlotLook {
@@ -68,10 +71,15 @@ export const templateBytes = (text: string): number[] => {
   return templateRuns(text).flatMap((run) => (run.kind === 'slot' ? [TEMPLATE_SLOT_MARK] : [...utf8.encode(run.text)]))
 }
 
+/** The longest each format of seconds is written by the board. */
+const LONGEST_TIME: Readonly<Record<Exclude<SlotFormat, 'number'>, number>> = {
+  time: 'HH:MM:SS'.length, time_short: 'HH:MM'.length, date: 'DD.MM.YYYY'.length, date_time: 'DD.MM.YYYY HH:MM'.length,
+  duration: '-277777777777:46:40'.length, // 1e15 s, the longest it writes
+}
+
 /** The longest a value is written by the board (`append_value` in `vm_text.c`): `--` stands for one it cannot read. */
 const longestValue = (type: ValueType, { decimals = 1, format = 'number' }: SlotLook): number => {
-  if (format === 'time') return 'HH:MM:SS'.length
-  if (format === 'duration') return '-277777777777:46:40'.length // 1e15 s, the longest it writes
+  if (format !== 'number') return LONGEST_TIME[format]
   if (type === 'f32') return '-'.length + 39 + (decimals > 0 ? 1 + Math.min(decimals, TEMPLATE_DECIMALS_MAX) : 0) // FLT_MAX has 39 digits
   return { bool: 2, u8: 3, u32: 10, i32: 11 }[type as Exclude<ValueType, 'f32' | 'str'>]
 }

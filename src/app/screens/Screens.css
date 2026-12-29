@@ -110,7 +110,13 @@
 .tpl-input { width: 100%; height: 34px; padding: 0 8px; border: 1px solid var(--accent); border-radius: 6px; background: var(--background); color: var(--active); font: var(--text-md) var(--font-mono); outline: none; }
 .tpl-chip { display: inline-flex; align-items: center; border-radius: 4px; background: color-mix(in srgb, var(--accent) 20%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent); }
 .tpl-chip-label { display: inline-flex; align-items: center; gap: 3px; width: auto; height: auto; padding: 1px 5px; border: 0; background: transparent; color: var(--active); font: var(--text-sm) var(--font-mono); cursor: pointer; }
-.tpl-chip-fmt { color: var(--accent); font-weight: 600; }
+.tpl-chip-label:disabled { cursor: default; opacity: 1; }
+.tpl-chip-look { display: inline-flex; align-items: center; gap: 3px; width: auto; height: 20px; padding: 0 5px; border: 0; border-left: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); background: transparent; color: var(--accent); font: 600 var(--text-sm) var(--font-mono); cursor: pointer; }
+.tpl-chip-look svg { width: 13px; height: 13px; }
+.tpl-chip-look:hover, .tpl-chip-look[aria-expanded='true'] { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+.tpl-values { display: flex; flex-wrap: wrap; gap: 6px; }
+.tpl-looks { padding: 4px; }
+.tpl-look-example { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tpl-chip-remove { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
 .tpl-chip-remove svg { width: 11px; height: 11px; }
 .tpl-chip-remove:hover { color: var(--error); }

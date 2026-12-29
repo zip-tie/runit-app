@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Plus, Shapes, X } from 'lucide-react'
+import { CalendarClock, Hash, Plus, Shapes, X } from 'lucide-react'
 import { compactTemplate, templateBytes, templateRuns } from '@engine'
-import type { SlotLook, SlotOf, TemplateOf, ValueType } from '@engine'
+import type { SlotFormat, SlotLook, SlotOf, TemplateOf, ValueType } from '@engine'
 import { MenuOption, OptionMenu, TextField, ToggleChip, searchScore } from '@ui/components'
-import { defaultSlotDecimals } from './screenBindings'
+import { defaultSlotDecimals, formatSlotSeconds } from './screenBindings'
 import type { BindMode } from './screenBindings'
 import { LVGL_SYMBOLS } from './lvglSymbols'
 import { textBytes } from './screens'
@@ -14,8 +14,8 @@ import './Screens.css'
  * read from there; `TemplateValues` says what can be chosen and what each is called.
  * - Plain text while no value is in it, else a template (`{0}`, `{1}` internally, shown as named chips). A value goes in via
  *   `+ <picked>`, a drop from the VM tree, or by typing its name and choosing from the suggestions.
- * - Clicking a number's chip cycles how it is shown: a float's precision (`.0` -> `.1` -> `.2` -> `.3`), then, for any number,
- *   seconds as a time of day (`hh:mm:ss`) and as a duration (`h:mm:ss`); `{}` is never sent to the board.
+ * - The icon on a number's chip opens how it can be shown, each with an example: a float's decimals, then, for any number of
+ *   seconds, a time, a date or a duration. While the text is typed the chips stand under it. `{}` is never sent to the board.
  */
 
 /** The values a text can show, and how the editor names them. */
@@ -46,17 +46,36 @@ const WORD_BEFORE = /[\p{L}_][\p{L}\p{N}_.[\]]*$/u
 const MAX_SUGGESTIONS = 6
 const PRECISION_STEPS = [0, 1, 2, 3] as const
 
-/** What a chip's click steps through for a value of `type`: none for a text or a bool. */
-const shownSteps = (type: ValueType | undefined): readonly SlotLook[] =>
-  type === 'f32'
-    ? [...PRECISION_STEPS.map((decimals) => ({ decimals })), { format: 'time' }, { format: 'duration' }]
-    : type === 'u8' || type === 'u32' || type === 'i32'
-      ? [{}, { format: 'time' }, { format: 'duration' }]
-      : []
+/** The formats of seconds in the order of the menu: how a chip writes each, and its name there. */
+const SECONDS: readonly { readonly format: Exclude<SlotFormat, 'number'>; readonly token: string; readonly name: string }[] = [
+  { format: 'time', token: 'hh:mm:ss', name: 'Time' },
+  { format: 'time_short', token: 'hh:mm', name: 'Time, no seconds' },
+  { format: 'date', token: 'dd.mm.yyyy', name: 'Date' },
+  { format: 'date_time', token: 'dd.mm.yyyy hh:mm', name: 'Date and time' },
+  { format: 'duration', token: 'h:mm:ss', name: 'Duration' },
+]
+/** What the menu's examples show: a number, a moment (29 December 2026, 14:05:09) and a length of time. */
+const EXAMPLE = { number: 21.4567, moment: 1798553109, duration: 93785 } as const
 
-/** How a slot is shown, as its chip and its token write it: `.1`, `hh:mm:ss`, `h:mm:ss`, or nothing for a plain value. */
-const shownAs = (slot: SlotLook, type: ValueType | undefined): string =>
-  slot.format === 'time' ? 'hh:mm:ss' : slot.format === 'duration' ? 'h:mm:ss' : type === 'f32' ? `.${slot.decimals ?? defaultSlotDecimals(type)}` : ''
+/** One way to show a value. */
+export interface LookChoice {
+  readonly look: SlotLook
+  readonly name: string
+  readonly example: string
+}
+
+/** The ways to show a value of `type`: none for a text or a bool, which have one. */
+export const lookChoices = (type: ValueType | undefined): readonly LookChoice[] => {
+  if (type !== 'f32' && type !== 'u8' && type !== 'u32' && type !== 'i32') return []
+  const numbers = type === 'f32'
+    ? PRECISION_STEPS.map((decimals) => ({ look: { decimals }, name: decimals === 0 ? 'Whole number' : `${decimals} decimal${decimals > 1 ? 's' : ''}`, example: EXAMPLE.number.toFixed(decimals) }))
+    : [{ look: {}, name: 'Number', example: EXAMPLE.number.toFixed(0) }]
+  return [...numbers, ...SECONDS.map(({ format, name }) => ({ look: { format }, name, example: formatSlotSeconds(format === 'duration' ? EXAMPLE.duration : EXAMPLE.moment, format) }))]
+}
+
+/** How a slot is shown, as its chip and its token write it: `.1`, `hh:mm:ss`, `dd.mm.yyyy`, or nothing for a plain value. */
+export const shownAs = (slot: SlotLook, type: ValueType | undefined): string =>
+  SECONDS.find((s) => s.format === slot.format)?.token ?? (type === 'f32' ? `.${slot.decimals ?? defaultSlotDecimals(type)}` : '')
 
 /** What is kept of a draft: its template when it shows a value. */
 const templateOfDraft = <S,>(draft: string, slots: readonly SlotOf<S>[], mode?: BindMode): EditedTemplate<S> | undefined => {
@@ -90,6 +109,8 @@ export function TemplateEditor<S>({ text, template, values, limits, modes = fals
   const [caret, setCaret] = useState(0)
   const [note, setNote] = useState('')
   const [symbols, setSymbols] = useState(false)
+  /** The slot whose ways to be shown are listed. */
+  const [looks, setLooks] = useState<number>()
   const field = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -207,25 +228,57 @@ export function TemplateEditor<S>({ text, template, values, limits, modes = fals
 
   const removeSlot = (slotIndex: number) => {
     const nextDraft = draft.replace(`{${slotIndex}}`, '')
+    setLooks(undefined)
     const compacted = templateOfDraft(nextDraft, slots, storedMode)
     setDraft(compacted ? compacted.text : nextDraft)
     setSlots(compacted ? compacted.slots : [])
     onCommit(compacted ? text : nextDraft, compacted)
   }
 
-  const cycleShown = (slotIndex: number) => {
-    const s = slots[slotIndex]
-    if (!s) return
-    const steps = shownSteps(typeOf(s.source))
-    if (steps.length === 0) return
-    const type = typeOf(s.source)
-    const at = steps.findIndex((step) => shownAs(step, type) === shownAs(s, type))
-    const next = steps[(at + 1) % steps.length]!
-    const nextSlots = slots.map((it, i) => (i === slotIndex ? { source: it.source, ...next } : it))
+  const setLook = (slotIndex: number, look: SlotLook) => {
+    const nextSlots = slots.map((it, i) => (i === slotIndex ? { source: it.source, ...look } : it))
+    setLooks(undefined)
     setSlots(nextSlots)
     commit(draft, nextSlots)
   }
 
+  /** A value of the text: its name, how it is shown with the button that changes it, and in the text itself its cross. */
+  const chip = (slotIndex: number, key: number) => {
+    const slot = slots[slotIndex]
+    if (!slot) return null
+    const type = typeOf(slot.source)
+    const name = labelOf(slot.source)
+    const as = shownAs(slot, type)
+    const Icon = slot.format && slot.format !== 'number' ? CalendarClock : Hash
+    return (
+      <span key={key} className="tpl-chip" onClick={(event) => event.stopPropagation()}>
+        <button // ui-raw: a part of the chip in the text, the template's own look
+          type="button" className="tpl-chip-label" title={name} disabled={editing} onClick={() => setEditing(true)}>{name}</button>
+        {lookChoices(type).length > 0 && (
+          <button // ui-raw: a part of the chip in the text, the template's own look
+            type="button"
+            className="tpl-chip-look"
+            aria-haspopup="listbox"
+            aria-expanded={looks === slotIndex}
+            aria-label={`Format of ${name}`}
+            title={`Format of ${name}`}
+            // The text keeps the caret while it is typed
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => { setSymbols(false); setLooks(looks === slotIndex ? undefined : slotIndex) }}
+          >
+            <Icon aria-hidden="true" />
+            {as}
+          </button>
+        )}
+        {!editing && (
+          <button // ui-raw: a part of the chip in the text, the template's own look
+            type="button" className="tpl-chip-remove" aria-label={`Remove ${name}`} title="Remove variable from template" onClick={() => removeSlot(slotIndex)}>
+            <X aria-hidden="true" />
+          </button>
+        )}
+      </span>
+    )
+  }
 
   // Autocomplete suggestions matching the word before the caret (same UX as ExpressionEditor).
   const fragment = editing ? WORD_BEFORE.exec(shown.slice(0, caret))?.[0] ?? '' : ''
@@ -239,6 +292,7 @@ export function TemplateEditor<S>({ text, template, values, limits, modes = fals
       .slice(0, MAX_SUGGESTIONS)
   }, [fragment, sources])
 
+  const looksOf = looks === undefined ? undefined : slots[looks]
   const pickedLabel = picked === undefined ? undefined : labelOf(picked)
   const activeTemplate = templateOfDraft(draft, slots, storedMode)
   const usedBytes = activeTemplate ? templateBytes(activeTemplate.text).length : textBytes(draft)
@@ -300,36 +354,7 @@ export function TemplateEditor<S>({ text, template, values, limits, modes = fals
               {...dropHandlers}
             >
               {segments.length === 0 && <span className="expr-placeholder">Type text or drop a VM variable…</span>}
-              {segments.map((seg, i) => {
-                if (seg.kind === 'text') return <span key={i}>{seg.text}</span>
-                const slotIdx = seg.slot
-                const slot = slots[slotIdx]
-                if (!slot) return null
-                const shown = shownAs(slot, typeOf(slot.source))
-                const steps = shownSteps(typeOf(slot.source)).length > 0
-                return (
-                  <span key={i} className="tpl-chip" onClick={(event) => event.stopPropagation()}>
-                    <button
-                      type="button"
-                      className="tpl-chip-label"
-                      title={steps ? `Click to change how it is shown (now ${shown || 'a whole number'}); time formats read seconds` : labelOf(slot.source)}
-                      onClick={() => { if (steps) cycleShown(slotIdx); else setEditing(true) }}
-                    >
-                      {labelOf(slot.source)}
-                      {shown && <span className="tpl-chip-fmt">{shown}</span>}
-                    </button>
-                    <button
-                      type="button"
-                      className="tpl-chip-remove"
-                      aria-label={`Remove ${labelOf(slot.source)}`}
-                      title="Remove variable from template"
-                      onClick={() => removeSlot(slotIdx)}
-                    >
-                      <X aria-hidden="true" />
-                    </button>
-                  </span>
-                )
-              })}
+              {segments.map((seg, i) => (seg.kind === 'text' ? <span key={i}>{seg.text}</span> : chip(seg.slot, i)))}
             </div>
           ) : (
             <TextField
@@ -343,6 +368,7 @@ export function TemplateEditor<S>({ text, template, values, limits, modes = fals
               onChange={(event) => {
                 const nextRaw = fromShown(event.target.value, slots)
                 setDraft(nextRaw)
+                setLooks(undefined)
                 setCaret(event.target.selectionStart ?? 0)
               }}
               onSelect={(event) => setCaret(event.currentTarget.selectionStart ?? 0)}
@@ -377,11 +403,22 @@ export function TemplateEditor<S>({ text, template, values, limits, modes = fals
           aria-label="Insert a symbol"
           title="Insert a symbol of the board's fonts (Wi-Fi, battery, arrows…)"
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => setSymbols((v) => !v)}
+          onClick={() => { setLooks(undefined); setSymbols((v) => !v) }}
         >
           <Shapes aria-hidden="true" />
         </button>
       </div>
+      {editing && activeTemplate && <div className="tpl-values">{segments.map((seg, i) => (seg.kind === 'slot' ? chip(seg.slot, i) : null))}</div>}
+      {looksOf && looks !== undefined && (
+        <OptionMenu className="tpl-looks" aria-label={`Format of ${labelOf(looksOf.source)}`} onCancel={() => setLooks(undefined)}>
+          {lookChoices(typeOf(looksOf.source)).map(({ look, name, example }) => (
+            <MenuOption key={name} selected={shownAs(look, typeOf(looksOf.source)) === shownAs(looksOf, typeOf(looksOf.source))} keepInputFocus onChoose={() => setLook(looks, look)}>
+              <span>{name}</span>
+              <span className="tpl-look-example">{example}</span>
+            </MenuOption>
+          ))}
+        </OptionMenu>
+      )}
       {symbols && (
         <OptionMenu className="tpl-symbols" aria-label="Symbols" onCancel={() => setSymbols(false)}>
           {LVGL_SYMBOLS.map((sym) => (
