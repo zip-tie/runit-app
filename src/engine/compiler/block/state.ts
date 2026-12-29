@@ -1,4 +1,5 @@
 import { DEVICE_OP_STATE, DEVICE_STATE } from '../../catalog/layouts'
+import { ownFields } from '../../catalog/shape'
 import type { BlockType, Field, Operation, OperationRow, Variant } from '../../catalog/types'
 import type { Diagnostic } from '../../model/program/diagnostics'
 import type { ConcretePins } from '../../model/program/pins'
@@ -122,7 +123,7 @@ const encodeDevice = (ctx: StateContext, wired: WiredFields): Uint8Array | null 
   writeRaw(bytes, DEVICE_STATE.op, 'u16', operation.value)
   writeRaw(bytes, DEVICE_STATE.dir, 'u8', operation.dir)
   // block-level fields with an offset: `idle` is the idle operation, written at its place in the state
-  encodeFields(bytes, type.fields, ctx, wired)
+  encodeFields(bytes, ownFields(type, variant), ctx, wired)
   if (operation.row) encodeRow(bytes, operation, operation.row, type.idleArgs ?? 0)
 
   variant.fields.forEach((field, slot) => {

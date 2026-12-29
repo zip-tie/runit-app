@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen, Check, Link2, Minus, Plus, Search, X } from 'lucide-react'
-import { CASES_EDITOR, TEXT_EDITOR, casesOf, draftForVariable, flattenVariables, formatSteps, outputKey, sourceReads, toPath, variantOf } from '@engine'
+import { CASES_EDITOR, TEXT_EDITOR, casesOf, draftForVariable, flattenVariables, formatSteps, outputKey, shapeOf, sourceReads, toPath, variantOf } from '@engine'
 import type { BlockInstance, BlockType, CaseValue, Field, FieldValue, ObjectPath, PathStep, Pin, Source, SourceReads } from '@engine'
 import { MQTT_TOPIC_WIRE_SIZE, onboardActions } from '@backend'
 import { Badge, Button, Card, CardStack, ChoiceField, ColorField, colorHex, colorNumber, FieldError, FormRow, LinkPicker, NumberField, PanelHeader, SegmentedSwitch, Slider, Switch, TextField, TypeLead, useErrorToast } from '@ui/components'
@@ -351,10 +351,8 @@ function LiveObjectTree({ node, pathPrefix, depth = 0 }: { node: LiveTreeNode; p
 }
 
 /** The fields the user sets: the block's and its variant's, not those the variant fixes or hides. */
-const settingFields = (type: BlockType, block: BlockInstance): Field[] => {
-  const variant = variantOf(type, block.variant)
-  return [...type.fields, ...(variant?.fields ?? [])].filter((f) => f.fixed === undefined && !f.hidden && f.type !== 'accessor')
-}
+const settingFields = (type: BlockType, block: BlockInstance): Field[] =>
+  shapeOf(type, block.variant).fields.filter((f) => f.fixed === undefined && !f.hidden && f.type !== 'accessor')
 
 /**
  * The right panel of the Code view for the selected block: its name, what it is, its settings (the operation and the device of a

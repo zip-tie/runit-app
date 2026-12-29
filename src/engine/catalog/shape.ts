@@ -73,12 +73,24 @@ export const variantOf = (block: BlockType, variantId?: string): Variant | undef
 }
 
 /**
+ * The block's own fields as a variant has them. What it does when disabled (`idle`) fits a setting, a speed: a reading has none, the
+ * board refuses it, and an action of a device type's own command leaves the device alone unless the user says otherwise (a Stop after
+ * Coast would brake the motor).
+ */
+export const ownFields = (block: BlockType, variant: Variant | undefined): readonly Field[] => {
+  if (!variant?.operation) return block.fields
+  const reads = variant.operation.side === 'read'
+  const acts = block.integration === 'device' && (variant.activation ?? block.activation).kind === 'enable-rising'
+  return block.fields.map((f) => (f.id !== 'idle' ? f : reads ? { ...f, fixed: 0 } : acts ? { ...f, default: 0 } : f))
+}
+
+/**
  * The shape of a block (and variant) as the board will check it. Pins that come from a variant's fields (a device command's
  * arguments) follow the pins the block lists itself, in the field order: that is the slot order of the block's inputs.
  */
 export const shapeOf = (block: BlockType, variantId?: string): BlockShape => {
   const variant = variantOf(block, variantId)
-  const fields = [...block.fields, ...(variant?.fields ?? [])]
+  const fields = [...ownFields(block, variant), ...(variant?.fields ?? [])]
   const own = [...block.inputs, ...(variant?.inputs ?? [])]
   // Block-level fields with an input are already pins of the block (fromGenerated.ts); only the variant's are added here.
   const derived = (variant?.fields ?? []).filter((f) => f.input !== 'none').map(pinOfField)
