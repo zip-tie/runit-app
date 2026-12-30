@@ -22,7 +22,7 @@ import type { LinkDefinitions } from '../definitions'
 
 export interface FrameHeader {
   readonly kind: number
-  /** The router's flags (`router_flag`) of a request or a push. */
+  /** The router's flags (`router_flag_e`) of a request or a push. */
   readonly flags: number
   /** An answer's status is ERROR. */
   readonly error: boolean

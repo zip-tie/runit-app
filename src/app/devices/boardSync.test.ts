@@ -52,7 +52,7 @@ describe('boardSync', () => {
     const asked: (string | undefined)[] = []
     const request = vi.fn(async (_req: unknown, opts?: { label?: string }) => {
       asked.push(opts?.label)
-      return new Uint8Array([1, 0, 0, 0, 0]) // sys_system_safe_t: SYS_SAFE_STOP, 0 ms
+      return new Uint8Array([1, 0, 0, 0, 0]) // sys_system_safe_t: SYS_SYSTEM_SAFE_STOP, 0 ms
     })
     const link = { defs, catalog, state: 'connected', request } as unknown as RunitLink
 

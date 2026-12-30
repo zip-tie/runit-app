@@ -15,8 +15,8 @@ export interface CustomProvider {
 export const customProviders = (catalog: ServiceCatalog, data: Uint8Array, type: 'ble' | 'mqtt'): CustomProvider[] => {
   const call = serviceCall(catalog, PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.list)
   const { providerType } = catalog.provider(type)
-  const system = bundledEnumValue('prov_state', 'SYS_DATA_PROVIDER_STATE_SYSTEM')
-  const framed = bundledEnumValue('prov_state', 'SYS_DATA_PROVIDER_STATE_FRAMED')
+  const system = bundledEnumValue('sys_data_provider_state_e', 'SYS_DATA_PROVIDER_STATE_SYSTEM')
+  const framed = bundledEnumValue('sys_data_provider_state_e', 'SYS_DATA_PROVIDER_STATE_FRAMED')
   return ((decodeAnswer(call, data) as LeadAnswer).rows as readonly FieldRecord[])
     .filter((r) => Number(r.type) === providerType && (Number(r.state) & system) === 0)
     .map((r) => ({ provider: Number(r.provider), framed: (Number(r.state) & framed) !== 0 }))

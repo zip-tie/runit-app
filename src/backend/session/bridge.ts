@@ -106,7 +106,7 @@ const linkCalls = (defs: LinkDefinitions, catalog: ServiceCatalog, target: LinkT
       addr: parseBleAddr(target.link.addr),
       svc: defs.gatt.service,
       chr: defs.gatt.session,
-      rx_flags: bundledEnumValue('cmd_send_flag', 'CMD_SEND_NOWAIT'),
+      rx_flags: bundledEnumValue('cmd_send_flag_e', 'CMD_SEND_NOWAIT'),
     })
     : createDeviceCall(catalog, bridgeDevice(target.wire.uart), uartDeviceType(catalog).id, {
       uart_num: target.wire.uart,
@@ -122,7 +122,7 @@ const linkCalls = (defs: LinkDefinitions, catalog: ServiceCatalog, target: LinkT
   const { safety, deadmanMs } = target.kind === 'ble' ? target.link : target.wire
   const attach = serviceCall(catalog, 'SESSION', 'ATTACH', {
     provider: linkProvider(target),
-    flags: safety ? bundledEnumValue('session_flag', 'SYS_SESSION_SAFETY') : 0,
+    flags: safety ? bundledEnumValue('sys_session_flag_e', 'SYS_SESSION_SAFETY') : 0,
     deadman_ms: deadmanMs ?? 0,
     modules: new Uint8Array(0), // a board's are the firmware's; the link is no client's
   }, 'write')

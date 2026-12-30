@@ -1,12 +1,12 @@
 import { bundledEnumValue } from '@backend'
 import type { BadgeTone } from '@ui/components'
 
-const CONNECTING = bundledEnumValue('sys_wifi_state_t', 'SYS_WIFI_STATE_CONNECTING')
-const CONNECTED = bundledEnumValue('sys_wifi_state_t', 'SYS_WIFI_STATE_CONNECTED')
+const CONNECTING = bundledEnumValue('sys_wifi_state_e', 'SYS_WIFI_STATE_CONNECTING')
+const CONNECTED = bundledEnumValue('sys_wifi_state_e', 'SYS_WIFI_STATE_CONNECTED')
 
 /** What WIFI STATUS says of the board's station. */
 export interface WifiStatus {
-  /** `sys_wifi_state_t`. */
+  /** `sys_wifi_state_e`. */
   readonly state: number
   readonly stateLabel: string
   readonly lastError: number

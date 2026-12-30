@@ -46,9 +46,9 @@ export interface BoardRun {
   readonly nextBlock?: number
 }
 
-/** The board's safe state as `SYS SAFE` answers it: why it entered it (`sys_safe_reason_e`) and since when. */
+/** The board's safe state as `SYS SAFE` answers it: why it entered it (`sys_system_safe_reason_e`) and since when. */
 export interface SafeState {
-  /** The reason's member name (`SYS_SAFE_POWER`). */
+  /** The reason's member name (`SYS_SYSTEM_SAFE_POWER`). */
   readonly reason: string
   /** As the user reads it, and what it means (the enum's alias and description). */
   readonly alias: string
@@ -77,8 +77,8 @@ const runModeNames = (): ReadonlyMap<number, string> => new Map(bundledEnums().v
 export const statusRuns = (status: unknown): boolean =>
   (runModeNames().get(Number((status as { readonly mode?: unknown } | undefined)?.mode)) ?? '') in STARTED
 
-/** The safe state's reasons (`sys_safe_reason_e`), by value and by name. */
-const safeReasons = () => bundledEnums().sys_safe_reason_e?.members ?? []
+/** The safe state's reasons (`sys_system_safe_reason_e`), by value and by name. */
+const safeReasons = () => bundledEnums().sys_system_safe_reason_e?.members ?? []
 
 /** The reason in a `SYS SAFE` answer; undefined when the board is not in its safe state (reason 0). */
 export const safeReasonOf = (answer: unknown) => {

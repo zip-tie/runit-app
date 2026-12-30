@@ -20,7 +20,7 @@ const textEncoder = new TextEncoder()
 export const mqttChannelsRecordId = (): number => bundledEnumValue('settings_record', 'SYS_ACTIONS_ID_MQTT_CHANNELS')
 
 /** `PROVIDER_MQTT_FRAMED` flag bit from `enums.json`. */
-const providerMqttFramed = (): number => bundledEnumValue('provider_mqtt_flag', 'PROVIDER_MQTT_FRAMED')
+const providerMqttFramed = (): number => bundledEnumValue('provider_mqtt_flag_e', 'PROVIDER_MQTT_FRAMED')
 
 /** Live custom MQTT channel read back from the board (`PROVIDER LIST` + own-ops `pub_topic` / `sub_topic`). */
 export interface LiveMqttChannel {

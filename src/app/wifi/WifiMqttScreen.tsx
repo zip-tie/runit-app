@@ -110,7 +110,7 @@ export function WifiMqttScreen({ link, catalog, connected, main, direct, wifi = 
       const wState = Number(w.state ?? 0)
       const nextWifi: WifiStatus = {
         state: wState,
-        stateLabel: enumLabel('sys_wifi_state_t', wState, `State ${wState}`),
+        stateLabel: enumLabel('sys_wifi_state_e', wState, `State ${wState}`),
         lastError: Number(w.last_error ?? 0),
         ip: String(w.ip ?? ''),
         ssid: String(w.ssid ?? ''),
@@ -134,7 +134,7 @@ export function WifiMqttScreen({ link, catalog, connected, main, direct, wifi = 
         enabled: Boolean(m.enabled),
         online: Boolean(m.online),
         clientState: cState,
-        clientStateLabel: enumLabel('sys_mqtt_client_state_t', cState, `State ${cState}`),
+        clientStateLabel: enumLabel('sys_mqtt_client_state_e', cState, `State ${cState}`),
         brokerPort: Number(m.broker_port ?? 1883),
         brokerHost: String(m.broker_host ?? ''),
         clientId: String(m.client_id ?? ''),

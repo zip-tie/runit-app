@@ -8,8 +8,8 @@ import { ServiceCatalog } from './catalog/services'
  * `enums.json`: the header of every frame (`cmd_frame`, `cmd_type`, `cmd_kind_e`, `cmd_src`: cmd.h), the direction byte
  * (`cmd_dir_e`), the router's flags and status, the session's control ops (`sys_session_control_e`), the module numbers that
  * are a request's key and a PUSH frame's stream (`module_id`), the runIT GATT UUIDs and the packet header bits (`ble_runit_uuid`,
- * `link_packet`), the flags of the board's GATT table and of a BLE provider (`ble_svc_flag`, `ble_chr_flag`, `provider_ble_flag`,
- * `cmd_send_flag`), the error record's header (`err_record_*`); then the errors (`errors.json`) and every command of every
+ * `link_packet`), the flags of the board's GATT table and of a BLE provider (`sys_ble_svc_flag_e`, `sys_ble_chr_flag_e`, `provider_ble_flag_e`,
+ * `cmd_send_flag_e`), the error record's header (`err_record_*`); then the errors (`errors.json`) and every command of every
  * router, device type and provider type (`bundledServiceCatalog`). Nothing here is a number typed in by hand: a symbol the
  * firmware stops publishing stops the load with a message that names it. The Kconfig limits (`limits.json`) are `bundledLimit`'s.
  */
@@ -101,7 +101,7 @@ const linkDefinitions = (enums: EnumTables): LinkDefinitions => {
     },
     streams: Object.fromEntries(STREAM_NAMES.map((name) => [name, v('module_id', STREAM_MODULES[name])])) as Record<StreamName, number>,
     status: { ok: v('router_status_e', 'ROUTER_STATUS_OK'), error: v('router_status_e', 'ROUTER_STATUS_ERROR') },
-    flags: { urgent: v('router_flag', 'ROUTER_FLAG_URGENT'), noReply: v('router_flag', 'ROUTER_FLAG_NOREPLY') },
+    flags: { urgent: v('router_flag_e', 'ROUTER_FLAG_URGENT'), noReply: v('router_flag_e', 'ROUTER_FLAG_NOREPLY') },
     gatt: {
       service: v('ble_runit_uuid', 'RUNIT_BLE_SERVICE'),
       session: v('ble_runit_uuid', 'RUNIT_BLE_SESSION'),
@@ -111,15 +111,15 @@ const linkDefinitions = (enums: EnumTables): LinkDefinitions => {
     providerPortKind: v('data_matrix_port_kind_e', 'DATA_MATRIX_PORT_PROVIDER'),
     frag: { last: v('link_packet', 'LINK_PACKET_LAST'), first: v('link_packet', 'LINK_PACKET_FIRST'), countMask: v('link_packet', 'LINK_PACKET_COUNT_MASK') },
     ble: {
-      service: { primary: v('ble_svc_flag', 'SYS_BLE_SVC_PRIMARY'), locked: v('ble_svc_flag', 'SYS_BLE_SVC_LOCKED') },
+      service: { primary: v('sys_ble_svc_flag_e', 'SYS_BLE_SVC_PRIMARY'), locked: v('sys_ble_svc_flag_e', 'SYS_BLE_SVC_LOCKED') },
       characteristic: {
-        write: v('ble_chr_flag', 'SYS_BLE_CHR_WRITE'),
-        indicate: v('ble_chr_flag', 'SYS_BLE_CHR_INDICATE'),
-        notify: v('ble_chr_flag', 'SYS_BLE_CHR_NOTIFY'),
-        framed: v('ble_chr_flag', 'SYS_BLE_CHR_FRAMED'),
+        write: v('sys_ble_chr_flag_e', 'SYS_BLE_CHR_WRITE'),
+        indicate: v('sys_ble_chr_flag_e', 'SYS_BLE_CHR_INDICATE'),
+        notify: v('sys_ble_chr_flag_e', 'SYS_BLE_CHR_NOTIFY'),
+        framed: v('sys_ble_chr_flag_e', 'SYS_BLE_CHR_FRAMED'),
       },
-      providerFramed: v('provider_ble_flag', 'PROVIDER_BLE_FRAMED'),
-      sendNoWait: v('cmd_send_flag', 'CMD_SEND_NOWAIT'),
+      providerFramed: v('provider_ble_flag_e', 'PROVIDER_BLE_FRAMED'),
+      sendNoWait: v('cmd_send_flag_e', 'CMD_SEND_NOWAIT'),
     },
     errorRecord: {
       srcInternal: v('err_record_src_e', 'ERR_RECORD_SRC_INTERNAL'),

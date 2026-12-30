@@ -3,8 +3,8 @@ import { bundledEnumValue } from '@backend'
 import { mqttBadge } from './mqttStatus'
 import { wifiTone } from './wifiStatus'
 
-const wifi = (name: string) => bundledEnumValue('sys_wifi_state_t', `SYS_WIFI_STATE_${name}`)
-const mqtt = (name: string) => ({ enabled: true, online: false, clientState: bundledEnumValue('sys_mqtt_client_state_t', `SYS_MQTT_STATE_${name}`), clientStateLabel: name })
+const wifi = (name: string) => bundledEnumValue('sys_wifi_state_e', `SYS_WIFI_STATE_${name}`)
+const mqtt = (name: string) => ({ enabled: true, online: false, clientState: bundledEnumValue('sys_mqtt_client_state_e', `SYS_MQTT_STATE_${name}`), clientStateLabel: name })
 
 describe('the badges of the board\'s Wi-Fi and MQTT', () => {
   it('colours the Wi-Fi state, red while a join that failed is tried again', () => {

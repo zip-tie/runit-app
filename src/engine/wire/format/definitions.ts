@@ -11,7 +11,7 @@ export interface WireDefinitions {
   readonly ops: Readonly<Record<'reset' | 'open' | 'addObjects' | 'setData' | 'addAccessors' | 'addBlock' | 'subscribe' | 'exec' | 'speed' | 'patchBlock', number>>
   /** `vm_obj_t_e`. */
   readonly objTypes: Readonly<Record<ObjType, number>>
-  /** `vm_obj_flag`: the bits of the object head's flag byte the app may set. */
+  /** `vm_obj_flag_e`: the bits of the object head's flag byte the app may set. */
   readonly headFlags: Readonly<Record<'mutable' | 'retentive' | 'usrProtected', number>>
   /** `vm_blk_en_mode_e`. */
   readonly enMode: Readonly<Record<'any' | 'all', number>>
@@ -31,7 +31,7 @@ export const WIRE_SYMBOLS = {
     symbols: { ptr: 'VM_OBJ_PTR', u8: 'VM_OBJ_U8', u32: 'VM_OBJ_U32', i32: 'VM_OBJ_I32', f32: 'VM_OBJ_F', bool: 'VM_OBJ_B', str: 'VM_OBJ_STR' },
   },
   headFlags: {
-    enum: 'vm_obj_flag',
+    enum: 'vm_obj_flag_e',
     symbols: {
       mutable: 'VM_OBJ_F_MUTABLE',
       retentive: 'VM_OBJ_F_RETENTIVE',

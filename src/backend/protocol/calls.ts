@@ -166,7 +166,7 @@ export const createDeviceCall = (catalog: ServiceCatalog, device: number, type: 
 /**
  * CREATE_REMOTE under `device`: an alias of device `remoteId` of type `type` on board `board`, reached through the session
  * (sys_device_remote.md). Its fields by their place in the descriptor: the type, the board, the remote id, the flag of how its calls go
- * (`device_remote_flag`): `wired` waits for every answer, `wireless` (the default) does not.
+ * (`sys_device_remote_flag_e`): `wired` waits for every answer, `wireless` (the default) does not.
  */
 export const createRemoteDeviceCall = (catalog: ServiceCatalog, device: number, type: string | number, board: number, remoteId: number, link: 'wired' | 'wireless' = 'wireless'): ServiceCall => {
   const deviceType = catalog.device(type)

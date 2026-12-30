@@ -10,8 +10,8 @@ import type { ServiceCall } from './calls'
  * and notified, its frames go out on and come in from (`chr`), and takes it with it when it is removed. So a way is a
  * provider, and a service is only the UUID its ways share. `BLE LIST` reads the table as the board has it.
  *
- * The config's fields are the descriptor's; the flags are the published ones (`provider_ble_flag`, `cmd_send_flag`,
- * `ble_svc_flag`, `ble_chr_flag`).
+ * The config's fields are the descriptor's; the flags are the published ones (`provider_ble_flag_e`, `cmd_send_flag_e`,
+ * `sys_ble_svc_flag_e`, `sys_ble_chr_flag_e`).
  */
 
 /** The BLE provider type (`provider_ble.json`) and its config's fields, and BLE's table read (`contract_ble.json`). */

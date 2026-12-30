@@ -14,10 +14,10 @@ const PORT_KIND = {
 } as const
 
 export const PROV_STATE = {
-  system: bundledEnumValue('prov_state', 'SYS_DATA_PROVIDER_STATE_SYSTEM'),
-  wired: bundledEnumValue('prov_state', 'SYS_DATA_PROVIDER_STATE_WIRED'),
-  up: bundledEnumValue('prov_state', 'SYS_DATA_PROVIDER_STATE_UP'),
-  framed: bundledEnumValue('prov_state', 'SYS_DATA_PROVIDER_STATE_FRAMED'),
+  system: bundledEnumValue('sys_data_provider_state_e', 'SYS_DATA_PROVIDER_STATE_SYSTEM'),
+  wired: bundledEnumValue('sys_data_provider_state_e', 'SYS_DATA_PROVIDER_STATE_WIRED'),
+  up: bundledEnumValue('sys_data_provider_state_e', 'SYS_DATA_PROVIDER_STATE_UP'),
+  framed: bundledEnumValue('sys_data_provider_state_e', 'SYS_DATA_PROVIDER_STATE_FRAMED'),
 } as const
 
 export const PROV_TYPE = {
@@ -28,8 +28,8 @@ export const PROV_TYPE = {
   bleCentral: bundledEnumValue('sys_data_provider_type_e', 'SYS_DATA_PROVIDER_TYPE_BLE_CENTRAL'),
 } as const
 
-export const SESSION_SAFETY_FLAG = bundledEnumValue('session_flag', 'SYS_SESSION_SAFETY')
-export const CMD_SEND_NOWAIT = bundledEnumValue('cmd_send_flag', 'CMD_SEND_NOWAIT')
+export const SESSION_SAFETY_FLAG = bundledEnumValue('sys_session_flag_e', 'SYS_SESSION_SAFETY')
+export const CMD_SEND_NOWAIT = bundledEnumValue('cmd_send_flag_e', 'CMD_SEND_NOWAIT')
 
 /** Encodes a data_matrix_port_id_t (`DATA_MATRIX_PORT(kind, id)`). */
 const makePort = (kind: number, id: number): number => (((kind & 0xff) << 8) | (id & 0xff)) >>> 0
