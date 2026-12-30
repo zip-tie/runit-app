@@ -202,6 +202,7 @@ function AppContent() {
   const [openedTabs, setOpenedTabs] = useState<OpenedTabs>(() => noTabs(current))
   const shownBoard = boards.find((b) => b.id === picked) ?? boards[0]!
   const shown = shownBoard.id
+  const catalog = bundledServiceCatalog()
   // The MQTT broker and its login are the project's, and the shown board's address names the topics of the session
   // Connect opens (connection/useLink.ts).
   const main = useLink(auto, useMemo<MqttSettings>(() => ({
@@ -213,8 +214,7 @@ function AppContent() {
       const addr = mqttMac(address)?.toUpperCase().replace(/(..)(?=.)/g, '$1:')
       if (addr) edit((p) => withBoardEntry(p, shown, (b) => (b.ble?.addr === addr ? b : { ...b, ble: { addr, addrType: 0 } })), 'address')
     },
-  }), [mqtt, shownBoard.ble?.addr, shownBoard.name, shown, edit]))
-  const catalog = bundledServiceCatalog()
+  }), [mqtt, shownBoard.ble?.addr, shownBoard.name, shown, edit]), () => storedBoard(shownBoard.part.profile, catalog).platform)
   const connected = useConnectedBoard(main, project, catalog, shown, setPicked)
   // Until it is known which board of the project the connected one is, nothing is linked through it nor remembered of
   // it.
@@ -403,8 +403,6 @@ function Workspace({ id, whole, connected, remotes, linked, reach, away, twins, 
   // Help mode for this session: notes over the fields and buttons of the screen (HelpOverlay).
   const [help, setHelp] = useState(false)
   const boardProfile = useBoardProfile(project, showError)
-  const { simulateChip } = main
-  useEffect(() => simulateChip(boardProfile.board.platform), [simulateChip, boardProfile.board.platform])
   // The aliases of other boards' devices get their board's profile and pin setup, so Code filters pins accurately.
   const library = useProfileLibrary()
   const profilesStored = useProfilesStored()
